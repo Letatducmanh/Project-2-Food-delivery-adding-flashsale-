@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: discovery-server
+
+server:
+  port: 8761
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose
+management:
+  server:
+    port: 8081
+
+eureka:
+  client:
+    # discovery-server không tự đăng ký vào chính nó
+    register-with-eureka: false
+    fetch-registry: false
