@@ -1,0 +1,65 @@
+# Phiên bản công nghệ đã dùng (tính năng 001)
+
+Ngày tra cứu: **2026-11-06**. Đáp ứng FR-013. Các phiên bản thư viện lấy từ cây phụ thuộc thật Maven đã giải (`.\mvnw -pl <module> dependency:tree`), nên đây là phiên bản **thực sự được nạp**, không phải phiên bản dự định. Phiên bản chọn lúc thiết kế có nguồn ở `specs/001-nen-tang-he-thong/research.md` mục 1 (start.spring.io, trang spring.io của từng dự án).
+
+Khi nâng phiên bản: sửa `pom.xml` gốc hoặc thẻ image, chạy lại hai lệnh nêu trên và cập nhật tệp này.
+
+## 1. Nền tảng và khung ứng dụng
+
+| Thành phần | Phiên bản | Nơi khai báo / ghi chú |
+|------------|-----------|------------------------|
+| Java | 21 (JDK máy dev: Oracle 21.0.12; trong container: Temurin 21.0.12.1) | `java.version` trong `pom.xml` gốc |
+| Maven | 3.10.0 (qua Maven Wrapper `mvnw`) | `.mvn/wrapper/maven-wrapper.properties` |
+| Spring Boot | 4.1.2 | `spring-boot-starter-parent` trong `pom.xml` gốc |
+| Spring Cloud (release train) | 2025.1.4 | `spring-cloud.version` trong `pom.xml` gốc |
+| Spring Cloud Gateway (`spring-cloud-gateway-server-webflux`) | 5.0.4 | BOM Spring Cloud; `api-gateway` |
+| Spring Cloud Commons | 5.0.4 | BOM Spring Cloud |
+| Spring Cloud Netflix Eureka (client và server) | 5.0.3 | BOM Spring Cloud; client ở `api-gateway`, server ở `discovery-server` |
+| Eureka (Netflix, `eureka-core-jersey3`) | 2.0.6 | kéo theo bởi starter Eureka server |
+| Spring Framework (`spring-webflux`, `spring-webmvc`) | 7.0.10 | `api-gateway` dùng WebFlux; `discovery-server` dùng WebMVC (Eureka server là servlet) |
+| Spring Security (core, web, oauth2-resource-server, oauth2-jose) | 7.1.2 | `api-gateway` |
+| Nimbus JOSE + JWT | 10.9.1 | kéo theo `spring-security-oauth2-jose`; dùng cả `DefaultJWTClaimsVerifier` |
+| Netty (`netty-handler`, `netty-codec-http`, `netty-transport`) | 4.2.19.Final | kéo theo Reactor Netty |
+| Reactor Netty (`reactor-netty-http`) | 1.3.8 | `api-gateway` |
+| Lettuce (`lettuce-core`) | 7.5.2.RELEASE | máy khách Redis của `api-gateway` |
+| Jackson 3 (`tools.jackson.core:jackson-databind`) | 3.1.7 | Spring Boot 4 dùng Jackson 3 làm mặc định |
+| Jackson 2 (`com.fasterxml.jackson.core:jackson-databind`) | 2.21.7 | còn trong cây vì Eureka client dùng Jackson 2 |
+| Tomcat nhúng (`tomcat-embed-core`) | 11.0.27 | `discovery-server` |
+| Jersey | 4.0.3 (server, client), 3.0.5 (`jersey-apache-connector`) | kéo theo Eureka |
+
+## 2. Thư viện kiểm thử
+
+| Thành phần | Phiên bản |
+|------------|-----------|
+| JUnit Jupiter | 6.0.3 |
+| Mockito (`mockito-junit-jupiter`) | 5.23.0 |
+| Testcontainers (`testcontainers`, `testcontainers-junit-jupiter`) | 2.0.5 |
+| `spring-boot-testcontainers` | 4.1.2 |
+
+Test của `api-gateway` dùng Redis thật qua Testcontainers với image `redis:8` (xem `RedisTestSupport`).
+
+## 3. Image Docker
+
+Thẻ có phiên bản đầy đủ thì tự xác định. Thẻ **nổi** (chỉ ghi chính, ví dụ `postgres:16`) trỏ tới bản khác nhau theo thời điểm kéo, nên bảng ghi thêm **phiên bản thực tế của bản đã kéo về máy** ngày 2026-11-06 và digest của nó (lấy bằng `docker run --rm --entrypoint … <image>` và `docker image inspect`).
+
+| Image (thẻ khai báo) | Nơi dùng | Thẻ nổi? | Phiên bản thực tế đã kéo | Digest | Ngày tạo image |
+|----------------------|----------|----------|--------------------------|--------|----------------|
+| `postgres:16` | `docker-compose.yml` | Có | PostgreSQL 16.15 (Debian 16.15-1.pgdg13+2) | `sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c` | 2026-10-28 |
+| `redis:8` | `docker-compose.yml`, Testcontainers | Có | Redis server 8.10.3 | `sha256:4764ce37931aac77c0d033680b339b19b4a4a81772204d268947cb851212d0ac` | 2026-10-28 |
+| `apache/kafka:4.3.1` | `docker-compose.yml` | Không (cố định) | Kafka 4.3.1 (`kafka-topics.sh --version` trong container trả `4.3.1`; jar `kafka_2.13-4.3.1`, `kafka-clients-4.3.1`) | `sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837` | 2026-06-17 |
+| `ghcr.io/kafbat/kafka-ui:v1.5.0` | `docker-compose.yml` | Không (cố định) | Kafka UI v1.5.0 (chạy trên Java 25.0.2 trong image) | `sha256:7cda86a33344160309fdb65146332e4da65db81a945614f2fe32e210803f6fd1` | 2026-04-20 |
+| `maven:3-eclipse-temurin-21` | tầng build của `Dockerfile` hai module | Có | Apache Maven 3.10.0; Java 21.0.13 (Eclipse Adoptium) | `sha256:9673eef9ed503146591667ffb92eaaa22f1b8899ed60d9df0df4da3f3a1214a6` | 2026-11-03 |
+| `eclipse-temurin:21-jre` | tầng chạy của `Dockerfile` hai module | Có | OpenJDK Temurin 21.0.12.1+1 (LTS) | `sha256:f37956012e0cb88400e5b3689aeae2d2d735364c1922ae2225536163b5a99f56` | 2026-10-26 |
+
+Lưu ý:
+
+- Thẻ nổi kéo lại sau này có thể ra bản vá khác (ví dụ `postgres:16` lên 16.16). Muốn tái lập đúng, ghim bằng digest: `image: postgres@sha256:…`. Tính năng này chưa ghim vì bản vá nhỏ của cùng dòng chính được chấp nhận và thẻ nổi nhận được bản vá bảo mật.
+- Image `maven:3-eclipse-temurin-21` tại thời điểm tra có JDK 21.0.13 còn `eclipse-temurin:21-jre` có JRE 21.0.12.1: hai bản vá khác nhau của cùng Java 21 (build bằng JDK mới hơn, chạy trên JRE cũ hơn một bản vá). Không gây lỗi vì cùng dòng 21 và mã nhắm `release 21`.
+- Kafka và Kafka UI đã ghim đủ phiên bản. Muốn ghim bằng thẻ phiên bản thay vì digest cho Redis và PostgreSQL, dùng `redis:8.10.3` và `postgres:16.15` (kiểm tra thẻ có tồn tại trên Docker Hub trước khi đổi).
+
+## 4. Nguồn tra cứu
+
+- start.spring.io (`/metadata/client`, và POM do start.spring.io sinh ngày 2026-10-29): Spring Boot 4.1.2, Spring Cloud 2025.1.4.
+- https://spring.io/projects/spring-boot và https://spring.io/projects/spring-cloud: phiên bản GA, ma trận tương thích Boot và Cloud.
+- Cây phụ thuộc Maven đã giải ngày 2026-11-06 (bảng 1 và 2).
+- Docker: `docker image inspect` và chạy lệnh phiên bản trong từng image ngày 2026-11-06 (bảng 3).

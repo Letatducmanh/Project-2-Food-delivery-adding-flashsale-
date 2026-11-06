@@ -65,6 +65,7 @@ Kiểm tra lại sau Phase 1: không phát sinh vi phạm. Bảng Complexity Tra
 10. **Nhiều chuỗi bảo mật** (đường bị chặn → công khai → WebSocket → còn lại); thứ tự filter: mã truy vết → CORS → chuỗi bảo mật; chi tiết ở research.md D17.
 11. **Yêu cầu chưa xác thực tới đường không tồn tại trả 401**; 404 chỉ cho yêu cầu đã xác thực (xem contracts/gateway-http.md mục 4).
 12. **Hai chế độ chạy gateway** (sinh viên chọn hướng 1): khi phát triển, `api-gateway` chạy từ máy host (`mvnw` hoặc IDE); Compose mặc định chỉ dựng `postgres`, `redis`, `kafka`, `kafka-ui`, `discovery-server` (5 cổng publish). Service `api-gateway` nằm trong profile Compose `gateway`: `docker compose --profile gateway up -d --build` dùng cho demo và kiểm thử tích hợp (6 cổng). Gateway chạy ngoài container phải nối Redis qua `localhost:6380` và Eureka qua `localhost:8761`; `JWT_PUBLIC_KEY_LOCATION` là đường dẫn tuyệt đối vì thư mục làm việc của `mvnw -pl` là thư mục module.
+13. **Giới hạn kích thước và bộ đếm** (sinh viên chấp nhận 2026-11-06): (a) `RequestSize` chỉ đo `Content-Length`; thân chunked do **Nginx giới hạn ở lớp ngoài ở tuần 11** (`client_max_body_size 1m` cho `/api`, `10m` cho đường tải giấy tờ), và mỗi service về sau đặt giới hạn riêng của framework; (b) bộ đếm rate limit tính theo "mỗi người dùng trên mỗi nhóm route" (Gateway ghép mã route vào khóa Redis); (c) hai nơi chứa đường dẫn VNPay (route và `public-paths`) phải sửa cùng lúc.
 
 ## Project Structure
 

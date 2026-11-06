@@ -81,7 +81,7 @@ Là hệ thống, cổng kiểm tra mã xác thực (JWT) của mỗi yêu cầu
 
 ### User Story 4 - Giới hạn tần suất yêu cầu tại cổng (Priority: P2)
 
-Là hệ thống, cổng giới hạn số yêu cầu mỗi người dùng (hoặc mỗi địa chỉ khi chưa đăng nhập) trong một khoảng thời gian, để bảo vệ các service phía sau khỏi bị quá tải hoặc bị lạm dụng. Giới hạn có thể đặt chặt hơn cho từng nhóm route (ví dụ route mua Flash Sale làm ở tính năng sau).
+Là hệ thống, cổng giới hạn số yêu cầu mỗi người dùng trên mỗi nhóm route (hoặc mỗi địa chỉ trên mỗi nhóm route khi chưa đăng nhập) trong một khoảng thời gian, để bảo vệ các service phía sau khỏi bị quá tải hoặc bị lạm dụng. Giới hạn có thể đặt chặt hơn cho từng nhóm route (ví dụ route mua Flash Sale làm ở tính năng sau).
 
 **Why this priority**: Cần cho Flash Sale về sau, nhưng hệ thống vẫn chạy và xác thực được khi chưa có giới hạn.
 
@@ -172,13 +172,13 @@ Là nhà phát triển, tôi có một kho mã duy nhất gồm dự án cha và
 
 **Giới hạn tần suất**
 
-- **FR-028**: Cổng MUST giới hạn số yêu cầu theo người dùng (đã đăng nhập) hoặc theo địa chỉ nguồn (chưa đăng nhập) trong một khoảng thời gian, trả 429 khi vượt.
-- **FR-029**: Ngưỡng giới hạn MUST cấu hình được theo từng nhóm route mà không sửa mã; giá trị mặc định chung là 10 yêu cầu/giây, tối đa dồn 20, ngưỡng riêng cho route mua Flash Sale để tính năng Flash Sale cấu hình sau.
+- **FR-028**: Cổng MUST giới hạn số yêu cầu theo người dùng (đã đăng nhập) hoặc theo địa chỉ nguồn (chưa đăng nhập), mỗi người dùng hoặc địa chỉ tính riêng trên mỗi nhóm route, trong một khoảng thời gian, trả 429 khi vượt.
+- **FR-029**: Ngưỡng giới hạn MUST cấu hình được theo từng nhóm route mà không sửa mã; giá trị mặc định chung là 10 yêu cầu/giây, tối đa dồn 20, áp cho mỗi người dùng trên mỗi nhóm route, ngưỡng riêng cho route mua Flash Sale để tính năng Flash Sale cấu hình sau.
 - **FR-030**: Trạng thái đếm giới hạn MUST dùng chung giữa các bản sao của cổng (không tính riêng từng bản).
 
 **Bảo vệ tại cổng**
 
-- **FR-031**: Cổng MUST giới hạn kích thước nội dung yêu cầu theo từng route, cấu hình được không cần sửa mã: mặc định 1 MB; route upload giấy tờ MUST cho tối thiểu 10 MB. Yêu cầu vượt giới hạn MUST bị từ chối (413) theo định dạng lỗi chung trước khi tới service đích.
+- **FR-031**: Cổng MUST giới hạn kích thước nội dung yêu cầu theo từng route, cấu hình được không cần sửa mã: mặc định 1 MB; route upload giấy tờ MUST cho tối thiểu 10 MB. Kích thước được đo bằng header `Content-Length`: yêu cầu có `Content-Length` vượt giới hạn MUST bị từ chối (413) theo định dạng lỗi chung trước khi tới service đích. Thân chunked (không có `Content-Length`) nằm ngoài phạm vi của cổng; Nginx ở lớp ngoài giới hạn chúng ở tuần 11 (`client_max_body_size 1m` cho `/api`, `10m` cho đường tải giấy tờ) và mỗi service về sau đặt giới hạn riêng của framework.
 - **FR-032**: Danh sách route công khai MUST gồm callback IPN và trang trả về của VNPay (không có token). Giới hạn tần suất theo địa chỉ MUST NOT chặn nhầm các route này: chúng được miễn giới hạn mặc định hoặc có ngưỡng riêng đủ cao, cấu hình được. Tính hợp lệ của callback do payment-service kiểm tra ở tính năng thanh toán.
 - **FR-033**: Cổng MUST NOT chuyển tiếp yêu cầu từ ngoài tới đường quản trị nội bộ của service (ví dụ actuator). Không có đường quản trị nào công khai; mọi yêu cầu tới đường này bị từ chối theo định dạng lỗi chung. Cổng cũng áp dụng hướng này cho chính nó (kiểm tra sức khỏe cho Docker chỉ có ở cổng quản trị nội bộ, không publish ra ngoài).
 - **FR-034**: Cổng MUST chuyển tiếp được kết nối WebSocket (STOMP) tới service đích và MUST xác thực lúc bắt tay bằng cùng quy tắc như yêu cầu thường (chữ ký, hạn dùng, danh sách đăng xuất, thu hồi theo người dùng, gắn `X-User-Id` và `X-User-Roles`). Chỉ phần chuyển tiếp và xác thực thuộc tính năng này; nội dung thông báo làm ở tính năng sau.

@@ -75,7 +75,7 @@ Test của `api-gateway` dùng Redis thật qua Testcontainers, cặp khóa RSA 
 | US3 | WebSocket có / không có `access_token` | Bắt tay thành công / bị từ chối |
 | US4 | Gọi quá 20 yêu cầu trong 1 giây cho một người dùng | Có yêu cầu 429; người dùng khác vẫn 200; hết giây thì gọi lại được |
 | US4 | Gọi dồn dập 100 lần tới route VNPay từ một địa chỉ | Không có 429 |
-| US5 / FR-031 | Gửi thân 2 MB tới route thường, thân 10 MB tới route upload | 413; 200 |
+| US5 / FR-031 | Gửi thân 2 MB (có `Content-Length`) tới route thường, thân 10 MB tới route upload | 413; 200. Thân chunked không bị cổng giới hạn: **việc của Nginx ở tuần 11** (`client_max_body_size 1m` cho `/api`, `10m` cho đường tải giấy tờ) |
 | US1 | `docker compose down` rồi `up -d` | Dữ liệu PostgreSQL, Redis và Kafka (topic thử) còn nguyên |
 | US4 / FR-030 | Sau khi gọi qua cổng, `redis-cli keys "request_rate_limiter.*"` | Có khóa `.tokens` và `.timestamp` của người dùng |
 

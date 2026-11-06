@@ -41,9 +41,11 @@ class RateLimitTest extends GatewayIntegrationTest {
         Burst burst = burst(userA, PATH, 60);
 
         assertThat(burst.count(429)).as("có yêu cầu bị 429").isGreaterThan(0);
-        // Tối đa burstCapacity (20) cộng số token hồi lại trong thời gian gọi (10/giây)
+        // Script Lua của Gateway tính theo GIÂY NGUYÊN (request_rate_limiter.lua nhận epoch giây): mỗi lần đợt gọi
+        // đi qua một ranh giới giây, bộ đếm hồi nguyên 10 token một lần. Chặn trên = burstCapacity (20) cộng
+        // 10 token cho mỗi ranh giới giây có thể gặp (tối đa floor(thời gian/1s) + 1).
         assertThat(burst.count(200)).as("số yêu cầu qua")
-                .isLessThanOrEqualTo(20 + (int) Math.ceil(burst.elapsed.toMillis() / 100.0) + 1);
+                .isLessThanOrEqualTo(20 + 10 * (burst.elapsed.toSeconds() + 1));
 
         EntityExchangeResult<byte[]> rejected = firstRejected(userA);
         assertStandardError(rejected, "TOO_MANY_REQUESTS");
@@ -100,7 +102,7 @@ class RateLimitTest extends GatewayIntegrationTest {
         assertThat(outcomes.stream().filter(outcome -> outcome.contains("429")).count())
                 .as("bắt tay bị 429 trước khi nâng cấp giao thức").isGreaterThan(0);
         assertThat(outcomes.stream().filter("ok"::equals).count()).as("bắt tay thành công")
-                .isGreaterThan(0).isLessThanOrEqualTo(22);
+                .isGreaterThan(0).isLessThanOrEqualTo(30); // 20 + 10 token hồi khi qua một ranh giới giây
     }
 
     @Test
