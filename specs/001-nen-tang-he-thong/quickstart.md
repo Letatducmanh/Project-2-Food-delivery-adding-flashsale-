@@ -36,7 +36,7 @@ Kỳ vọng:
 - Mỗi tài khoản `<service>_svc` chỉ kết nối được database của chính nó.
 - Kafka UI mở được tại http://localhost:8089, Eureka tại http://localhost:8761.
 - Từ máy host chỉ truy cập được các cổng đã liệt kê ở mục 1; `docker compose ps` không hiển thị cổng nào khác được publish (chế độ mặc định không publish 8080 vì gateway chạy trên máy host).
-- Kiểm tự động: `.\scriptserify-infra.ps1` (chế độ mặc định, 5 cổng) hoặc `.\scriptserify-infra.ps1 -WithGateway` (6 cổng).
+- Kiểm tự động: `.\scripts\verify-infra.ps1` (chế độ mặc định, 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng).
 
 Dừng và giữ dữ liệu: `docker compose down` (thêm `--profile gateway` nếu đã bật gateway trong container). Xóa sạch dữ liệu: `docker compose down -v` (bắt buộc khi sửa script khởi tạo database).
 

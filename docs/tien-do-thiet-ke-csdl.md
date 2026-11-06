@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-11-07:** tính năng `001-nen-tang-he-thong` đã làm xong (Maven nhiều module, `discovery-server`, `api-gateway`, Docker Compose); quyết định và hạn chế đã biết ở **mục 10**.
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
 > **Claude / Claude Code:** đọc file này **sau** `ke-hoach-do-an-2.md` (phạm vi, use case, quy ước chung, nhật ký quyết định) và **trước** khi viết code liên quan đến database, entity JPA, Flyway, Kafka consumer/producer hoặc Docker Compose.
 > - Kế hoạch `ke-hoach-do-an-2.md` đã đồng bộ ngày 2026-10-28; nếu vẫn thấy lệch giữa hai file thì theo file này.
@@ -46,7 +47,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Chưa tạo repo mã nguồn, chưa chạy `specify init`.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 đã xong (mục 10). Còn lại: `002-tai-khoan` và `003-giao-dien-xac-thuc`.
 
 ### 1.3 Thời gian biểu
 
@@ -228,7 +229,7 @@ Dữ liệu lưu UTC (`TIMESTAMPTZ`); hiển thị theo `Asia/Ho_Chi_Minh` ở t
 
 Đã kiểm chứng từ hướng dẫn nâng cấp Spring Boot 4.0: Java tối thiểu 17 (dự án dùng 21); đổi tên starter (`spring-boot-starter-webmvc` thay `starter-web`, `spring-boot-starter-flyway`, `-data-jpa`, `-data-redis`, `-kafka`, `-validation`, `-actuator`, `-zipkin`, `-security`); Jackson 3 mặc định (groupId `tools.jackson`, `@JsonComponent` → `@JacksonComponent`, thay mapper cần bean `JsonMapper`); Spring Cloud không do Boot quản lý phiên bản, dùng 2025.1.x.
 
-**Chưa kiểm chứng, không được đoán:** artifact Spring Cloud Gateway/OpenFeign của 2025.1.x, Resilience4j, springdoc, Testcontainers, MapStruct, Lombok, phiên bản Hibernate đi kèm. Tra start.spring.io hoặc tài liệu chính thức rồi ghi phiên bản đã dùng vào repo.
+**Đã kiểm chứng ở tính năng 001** (phiên bản thật ở `docs/phien-ban-cong-nghe.md`): Spring Cloud Gateway (`spring-cloud-starter-gateway-server-webflux`, 5.0.4), Eureka (5.0.3), Spring Security 7.1.2, Testcontainers 2.0.5. **Chưa kiểm chứng, không được đoán:** artifact OpenFeign của 2025.1.x, Resilience4j, springdoc, MapStruct, Lombok, phiên bản Hibernate đi kèm. Tra start.spring.io hoặc tài liệu chính thức rồi ghi phiên bản đã dùng vào repo.
 
 ### 5.8 Spec Kit
 
@@ -283,12 +284,16 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 | `FATAL: invalid value for parameter "TimeZone": "Asia/Saigon"` (DBeaver) | Java gửi tên múi giờ cũ `Asia/Saigon` | Thêm `-Duser.timezone=Asia/Ho_Chi_Minh` bên dưới dòng `-vmargs` trong `dbeaver.ini`, rồi mở lại DBeaver |
 | `00-create-databases.sql` lỗi trong Query Tool của pgAdmin | File dùng lệnh `\connect` của psql | Chạy bằng `psql` hoặc dùng `chay-thu.sh` trong container |
 | Flyway: "non-empty schema without schema history table" | Database đã có bảng tạo tay | Dùng database/container sạch cho Flyway |
+| Gateway chạy từ `mvnw -pl api-gateway` không đọc được khóa công khai | `file:./secrets/...` tính từ thư mục module `api-gateway/`, không phải gốc kho mã | Đặt `JWT_PUBLIC_KEY_LOCATION` là đường dẫn tuyệt đối (README, mục "Chạy nhanh") |
+| Sửa script khởi tạo database nhưng database không đổi | Script chỉ chạy ở lần khởi tạo đầu của volume | `docker compose --profile gateway down -v` rồi `up -d --build` (chỉ project `food-delivery`) |
+| Token thiếu `iat` vẫn lọt qua | Spring Security tự điền `iat = exp - 1s` khi thiếu | Kiểm claim bắt buộc trên claim thô bằng Nimbus `DefaultJWTClaimsVerifier` (`JwtDecoderConfig`) |
+| Test WebSocket/Upgrade chập chờn "Connection prematurely closed" | Reactor Netty đóng kết nối sau khi từ chối yêu cầu `Upgrade: websocket`, client test dùng lại kết nối trong pool | Client test dùng `HttpClient.newConnection()` |
 
 ## 8. Việc tiếp theo
 
 1. **Sinh viên:** mở `csdl-erd.drawio` và `use-case-phan-ra.drawio` bản đã sửa, xuất lại `csdl-hinh-ve.pdf`, `png/` và `use-case-hinh-ve.pdf`.
-2. **Sinh viên:** tạo repo, chép tài liệu vào `docs/`, đặt `CLAUDE.md`, cài Spec Kit (`specify init --here --integration claude`), chạy `/speckit-constitution` với bản nháp trong hướng dẫn.
-3. **Tuần 3:** làm theo thứ tự `001-nen-tang-he-thong` → `002-tai-khoan` → `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5): Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
+2. ~~Tạo repo, đặt `CLAUDE.md`, cài Spec Kit~~ **Xong** (repo đã đẩy lên GitHub).
+3. **Tuần 3:** `001-nen-tang-he-thong` **đã xong** (mục 10); còn `002-tai-khoan` → `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
 4. Hoàn tất các phần còn lại của tuần 2 sát tuần cần dùng: API spec (OpenAPI), sequence diagram (đặt hàng, kiểm duyệt món, Flash Sale), danh sách Kafka topic chi tiết, wireframe.
 5. Sau tuần 3: đánh giá có giữ Spec Kit không (tiêu chí ở hướng dẫn, mục 9).
 6. Trước khi demo: đổi mật khẩu dev của 6 role và mật khẩu Admin seed, truyền qua biến môi trường.
@@ -304,3 +309,56 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 | `docs/thiet-ke-csdl.md` | Thiết kế CSDL: nguyên tắc, thiết kế từng database, quan hệ, Redis, chỉ mục, từ điển dữ liệu |
 | `docs/ma-sql-tao-database.md` | Mã SQL nguyên văn (bản sao của các file trong `database/`, trừ file kiểm thử) |
 | `docs/huong-dan-spec-kit-claude-code.md` | Cách dùng Spec Kit với Claude Code, bản nháp constitution |
+
+## 10. Tính năng 001-nen-tang-he-thong: đã xong (2026-11-07)
+
+Đặc tả, kế hoạch, hợp đồng và kết quả kiểm chứng nằm ở `specs/001-nen-tang-he-thong/` (đối chiếu từng yêu cầu: `doi-chieu.md`). Phiên bản đã dùng: `docs/phien-ban-cong-nghe.md`. Cách chạy: `README.md` và `quickstart.md`.
+
+### 10.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Khung Maven | `pom.xml` cha (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21), Maven Wrapper, đúng hai module `discovery-server`, `api-gateway` |
+| Hạ tầng | `docker-compose.yml` (project `food-delivery`): PostgreSQL 16, Redis 8, Kafka 4.3.1 (KRaft), Kafka UI, `discovery-server`, `api-gateway` (profile `gateway`); `.env.example`; `scripts/gen-dev-keys.ps1`, `scripts/verify-infra.ps1` |
+| `discovery-server` | Eureka server, health ở cổng quản trị |
+| `api-gateway` | Định tuyến 6 service theo tên, xác thực JWT RS256, thu hồi token qua Redis, chuyển danh tính, vai trò theo route, rate limit, giới hạn kích thước, CORS, WebSocket, lỗi chuẩn, mã truy vết |
+| Kiểm thử | 106 test của gateway và 2 test của discovery-server, Redis thật qua Testcontainers; `mvnw verify` xanh liên tiếp 3 lần (T081) |
+
+### 10.2 Quyết định mới
+
+| Chủ đề | Quyết định |
+| --- | --- |
+| Hai chế độ chạy | Mặc định: Compose dựng 5 dịch vụ (PostgreSQL, Redis, Kafka, Kafka UI, `discovery-server`), gateway chạy từ máy host (`mvnw` hoặc IDE). Profile `gateway` (`docker compose --profile gateway up -d --build`): thêm `api-gateway` trong container, dùng cho demo và kiểm thử tích hợp |
+| Nền tảng gateway | WebFlux (`spring-cloud-starter-gateway-server-webflux`) |
+| Cổng ngoài (chỉ `127.0.0.1`) | 8080 gateway, 8761 Eureka, 5434 PostgreSQL, 6380 Redis, 9094 Kafka, 8089 Kafka UI. Cổng quản trị `8081` (health cho Docker) không bao giờ publish. Tránh 5432, 15432 (`pg-csdl`), 5433, 6379, 9092, 8088 (bộ `exp-*`) |
+| Đường dẫn | `/api/<tên-service>/<đường-dẫn>`; gateway cắt hai đoạn đầu (`StripPrefix=2`); tìm service qua Eureka theo `lb://<tên-service>` |
+| Token | Chỉ nhận `RS256`, chỉ có khóa công khai ở gateway; claim bắt buộc `sub`, `jti`, `iat`, `exp`; vai trò ở claim `roles` |
+| Header danh tính | `X-User-Id` = `sub`; `X-User-Roles` = vai trò viết hoa cách nhau dấu phẩy (`CUSTOMER,MERCHANT`), **rỗng nghĩa là không có vai trò**; gateway xóa mọi giá trị do người gọi gửi, kể cả ở route công khai |
+| Thu hồi token | Đọc `auth:blacklist:{jti}` và `auth:user-revoked:{sub}` trong một lệnh MGET, thời hạn 500 ms; Redis lỗi thì **503** ở route cần đăng nhập, không cho qua |
+| Xóa thông tin xác thực | Gateway xóa `Authorization` trước khi chuyển xuống service, ở mọi route; gỡ tham số `access_token` khỏi URL ở mọi route |
+| WebSocket | Token qua `?access_token=<JWT>`, chỉ đọc ở đường `/api/*/ws/**` và phương thức GET; gửi cả header lẫn tham số thì 401; không dùng SockJS; chỉ kiểm tra lúc bắt tay; bắt tay chịu rate limit như yêu cầu thường |
+| Chuỗi bảo mật | Nhiều `SecurityWebFilterChain` theo thứ tự: quản trị (health ở cổng 8081) → đường bị chặn (`/api/*/actuator/**`, luôn 403 kể cả không token) → route công khai → WebSocket → còn lại. Mã truy vết chạy trước CORS, CORS chạy trước bảo mật (preflight không bao giờ 401) |
+| Mã trạng thái | Chưa xác thực tới đường không tồn tại: 401 (không dò được đường); đã xác thực: 404. Service chưa đăng ký: 503. Chậm: 504. Lỗi chuẩn gồm `code`, `message`, `timestamp`, `traceId` |
+| Rate limit | 10 yêu cầu/giây, dồn tối đa 20, khóa `user:<sub>` (đã xác thực) hoặc `ip:<địa chỉ>`, **không bao giờ** lấy từ `X-User-Id`; tính **mỗi người dùng trên mỗi route**; route VNPay miễn |
+| Kích thước | `RequestSize` 1 MB mặc định theo route, đo bằng `Content-Length`; thân chunked do Nginx giới hạn ở tuần 11 |
+| VNPay tạm | `/api/payment-service/vnpay/ipn`, `/api/payment-service/vnpay/return`; nằm ở **hai nơi** (route `payment-service-vnpay` và `app.gateway.public-paths`), đổi cả hai khi tính năng thanh toán chốt đường dẫn |
+| Bí mật | `.env` và `secrets/` bị Git loại; container gateway chỉ nhận `jwt-public.pem`; mật khẩu dev chỉ theo mẫu `<tên>_dev_pwd` (ngoại lệ FR-008) |
+
+### 10.3 Hạn chế đã biết
+
+- **Thân chunked** không bị gateway giới hạn (đã chấp nhận). Nginx tuần 11: `client_max_body_size 1m` cho `/api`, `10m` cho đường tải giấy tờ; mỗi service về sau đặt giới hạn riêng của framework.
+- **Bộ đếm theo từng route**: Gateway ghép mã route vào khóa Redis nên 10/20 tính riêng mỗi (người dùng, route). Đã chấp nhận.
+- **Burst thực tế tới khoảng 30**: script Lua của Gateway tính theo giây nguyên, token hồi từng bước 10 mỗi lần qua ranh giới giây.
+- **Redis dừng**: route cần đăng nhập 503; route công khai có giới hạn chạy tiếp nhưng chậm thêm khoảng 0,5 giây và không có giới hạn tần suất.
+- **Lệch đồng hồ khi kiểm `exp`**: gateway chấp nhận độ lệch 60 giây (đo thực nghiệm: hết hạn 55 giây trước vẫn qua, 65 giây trước bị 401).
+- **WebSocket đang mở** không bị ngắt khi token hết hạn hoặc bị thu hồi (chỉ kiểm tra lúc bắt tay).
+- **Địa chỉ nguồn qua Docker Desktop**: khóa `ip:` có thể chung cho mọi yêu cầu chưa đăng nhập từ máy dev.
+- **Phản hồi bị cắt giữa chừng** không đổi được sang 502 sau khi đã gửi đầu phản hồi.
+- **Route upload giấy tờ 10 MB** chưa có route thật (chỉ route mẫu trong test); tạo ở tính năng cần nó.
+
+### 10.4 Việc kế tiếp cho các tính năng sau
+
+- `002-tai-khoan` (identity-service): cấp token đúng hợp đồng `contracts/auth-token.md`, ghi `auth:blacklist:{jti}` và `auth:user-revoked:{userId}`; thêm `role-rules` thật cho gateway.
+- Mỗi service mới: thêm route trong `application.yml` của gateway (chỉ cấu hình), thêm dòng `COPY <module>/pom.xml` vào Dockerfile của các module khác.
+- Tuần 11: Nginx đứng trước gateway; chỉ tin `X-Forwarded-For` do Nginx đặt.
+- Trước khi demo: đổi mật khẩu dev (`POSTGRES_PASSWORD`, sáu mật khẩu role, Admin seed).

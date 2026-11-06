@@ -158,7 +158,7 @@ Chuỗi 3 và 4 dùng chung bộ giải mã JWT và `WebFilter` kiểm tra thu h
 
 ## 4. Hạn chế đã biết
 
-- **Lệch đồng hồ khi kiểm `exp`:** cổng chấp nhận độ lệch mặc định của Spring Security khi kiểm hạn token. Lệch lớn hơn có thể gây 401 sai hoặc cho qua token vừa hết hạn. Giá trị mặc định thật phải tra khi làm (T081) và ghi vào đây. Không xử lý thêm ở tính năng này.
+- **Lệch đồng hồ khi kiểm `exp`:** cổng chấp nhận độ lệch mặc định của Spring Security khi kiểm hạn token. Lệch lớn hơn có thể gây 401 sai hoặc cho qua token vừa hết hạn. **Giá trị thật (đo 2026-11-07 trên gateway chạy trong Compose):** 60 giây; token hết hạn 55 giây trước vẫn qua, 65 giây trước bị 401. Không xử lý thêm ở tính năng này.
 - **Địa chỉ nguồn qua Docker Desktop:** xem D6; bộ đếm theo `ip:` có thể chung cho mọi yêu cầu chưa đăng nhập từ máy dev.
 - **WebSocket đang mở:** chỉ kiểm tra lúc bắt tay (D10).
 - **Giới hạn tần suất theo từng route:** khóa Redis của `RequestRateLimiter` có kèm mã route (`{order-service.user:<sub>}`), nên 10 yêu cầu/giây, dồn tối đa 20, tính riêng cho mỗi cặp (người dùng, route), không phải tổng trên mọi route. Phù hợp FR-029 (ngưỡng theo nhóm route) nhưng một người dùng gọi rải nhiều route có thể vượt 10 yêu cầu/giây tổng cộng. Muốn một bộ đếm chung cần thay `RedisRateLimiter`; chưa làm. **Sinh viên chấp nhận (2026-11-06):** spec đã sửa thành "mỗi người dùng trên mỗi nhóm route" (US4, FR-028, FR-029).

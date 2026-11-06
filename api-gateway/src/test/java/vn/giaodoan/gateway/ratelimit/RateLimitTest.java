@@ -156,11 +156,15 @@ class RateLimitTest extends GatewayIntegrationTest {
         return new Burst(statuses, Duration.ofNanos(System.nanoTime() - start));
     }
 
-    /** Gọi liên tiếp ngay sau đợt dồn cho tới khi gặp 429 (token hồi chậm, tối đa 1 token mỗi 100 ms). */
+    /**
+     * Gọi liên tiếp ngay sau đợt dồn cho tới khi gặp 429. Token hồi theo bước 10 mỗi lần qua ranh giới giây
+     * (script Lua tính theo giây nguyên), nên nếu đợt gọi này vừa qua ranh giới, 10 lần đầu có thể đều qua:
+     * thử tới 30 lần (khoảng 0,3 giây, qua tối đa một ranh giới giây nữa) để chắc chắn gặp 429.
+     */
     private EntityExchangeResult<byte[]> firstRejected(String token) {
         WebTestClient client = withToken(token);
         EntityExchangeResult<byte[]> result = null;
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             result = client.get().uri(PATH).exchange().expectBody().returnResult();
             if (result.getStatus().value() == 429) {
                 break;
