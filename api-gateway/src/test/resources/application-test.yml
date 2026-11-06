@@ -1,0 +1,16 @@
+# Profile test của api-gateway. Giá trị động (Redis, khóa công khai) được GatewayIntegrationTest đặt qua
+# @DynamicPropertySource. Instance tĩnh của sáu service cũng đặt ở đó vì cổng của service giả chọn lúc chạy.
+# Không khai báo route ở đây: dùng đúng các route thật trong application.yml (danh sách route ở tệp
+# profile sẽ thay thế cả danh sách của application.yml). Route chỉ có trong test nằm ở TestRoutesConfig.
+eureka:
+  client:
+    enabled: false
+
+app:
+  gateway:
+    # Giữ hai đường VNPay thật (danh sách này thay thế danh sách của application.yml) và thêm đường công khai
+    # có giới hạn tần suất của TestRoutesConfig
+    public-paths:
+      - /api/payment-service/vnpay/ipn
+      - /api/payment-service/vnpay/return
+      - /api/public-limited/**

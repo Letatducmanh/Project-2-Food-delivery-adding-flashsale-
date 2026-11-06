@@ -1,0 +1,145 @@
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      # Cổng mà service dùng để nối Redis: 6380 khi chạy từ IDE (cổng host của Compose); Compose đặt 6379 cho container
+      port: ${REDIS_PORT:6380}
+      # Redis dừng thì cổng trả 503 nhanh, không treo (research.md mục 3 việc 14)
+      timeout: 500ms
+      connect-timeout: 500ms
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            # Chờ kết nối tối đa 2 giây (mili giây), chờ phản hồi tối đa 10 giây rồi trả 504 (FR-017)
+            connect-timeout: 2000
+            response-timeout: 10s
+          # Quy ước /api/<tên-service>/** -> lb://<tên-service>, bỏ 2 đoạn đầu (/api/<tên>).
+          # Mỗi route tự khai báo RequestSize (1MB) và RequestRateLimiter (10 yêu cầu/giây, dồn tối đa 20, khóa theo
+          # người dùng hoặc địa chỉ); không dùng default-filters vì route VNPay phải miễn giới hạn tần suất.
+          # Neo YAML &size và &limit chỉ để khỏi chép lại; mỗi route vẫn có đủ hai filter.
+          routes:
+            - id: identity-service
+              uri: lb://identity-service
+              predicates:
+                - Path=/api/identity-service/**
+              filters:
+                - StripPrefix=2
+                - &size
+                  name: RequestSize
+                  args:
+                    maxSize: 1MB
+                - &limit
+                  name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 10
+                    redis-rate-limiter.burstCapacity: 20
+                    redis-rate-limiter.requestedTokens: 1
+                    key-resolver: "#{@principalOrIpKeyResolver}"
+                    status-code: TOO_MANY_REQUESTS
+            - id: restaurant-service
+              uri: lb://restaurant-service
+              predicates:
+                - Path=/api/restaurant-service/**
+              filters:
+                - StripPrefix=2
+                - *size
+                - *limit
+            - id: order-service
+              uri: lb://order-service
+              predicates:
+                - Path=/api/order-service/**
+              filters:
+                - StripPrefix=2
+                - *size
+                - *limit
+            # Hai route VNPay (TẠM, khớp app.gateway.public-paths) đứng TRƯỚC route payment-service và KHÔNG có
+            # RequestRateLimiter: từ chối nhầm IPN sẽ làm mất đơn đã trả tiền. Vẫn giới hạn kích thước.
+            - id: payment-service-vnpay
+              uri: lb://payment-service
+              predicates:
+                - Path=/api/payment-service/vnpay/ipn,/api/payment-service/vnpay/return
+              filters:
+                - StripPrefix=2
+                - *size
+            - id: payment-service
+              uri: lb://payment-service
+              predicates:
+                - Path=/api/payment-service/**
+              filters:
+                - StripPrefix=2
+                - *size
+                - *limit
+            - id: flashsale-service
+              uri: lb://flashsale-service
+              predicates:
+                - Path=/api/flashsale-service/**
+              filters:
+                - StripPrefix=2
+                - *size
+                - *limit
+            # WebSocket (STOMP) phải đứng TRƯỚC route thường của notification-service để khớp trước.
+            # Token đã được chuỗi bảo mật WebSocket kiểm lúc bắt tay. Bước bắt tay chịu RequestRateLimiter như yêu cầu
+            # thường (một lần bắt tay đếm một yêu cầu; khung STOMP sau đó không đếm). Authorization, X-User-* và
+            # access_token trên URL do filter chung xử lý ở mọi route.
+            - id: notification-service-ws
+              uri: lb:ws://notification-service
+              predicates:
+                - Path=/api/notification-service/ws/**
+                - Header=Upgrade, websocket
+              filters:
+                - StripPrefix=2
+                - RemoveRequestParameter=access_token
+                - *size
+                - *limit
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notification-service/**
+              filters:
+                - StripPrefix=2
+                - *size
+                - *limit
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Chỉ khóa công khai; khóa bí mật do identity-service giữ (contracts/auth-token.md). Không có giá trị mặc định: thiếu biến thì cổng không khởi động.
+          public-key-location: ${JWT_PUBLIC_KEY_LOCATION}
+
+# Cấu hình riêng của cổng (GatewayProperties). Mẫu đường dẫn theo PathPattern của Spring.
+app:
+  gateway:
+    # Route công khai: không cần token, bỏ qua header Authorization, không có danh tính.
+    # Hai đường VNPay dưới đây là TẠM; tên thật do tính năng thanh toán chốt, đổi ở đây.
+    public-paths:
+      - /api/payment-service/vnpay/ipn
+      - /api/payment-service/vnpay/return
+    # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
+    denied-paths:
+      - /api/*/actuator
+      - /api/*/actuator/**
+    # Đường WebSocket được đọc token từ tham số access_token trên URL
+    ws-token-paths:
+      - /api/*/ws/**
+    # Vai trò bắt buộc theo nhóm route (pattern, methods rỗng = mọi phương thức, roles). Để trống ở tính năng này.
+    role-rules: []
+    cors:
+      # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+server:
+  port: 8080
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose
+management:
+  server:
+    port: 8081
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}

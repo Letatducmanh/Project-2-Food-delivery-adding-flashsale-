@@ -1,0 +1,100 @@
+package vn.giaodoan.gateway.mockservice;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.AbstractServerHttpResponse;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.netty.Connection;
+import reactor.netty.http.server.HttpServerResponse;
+
+/**
+ * Service giả cho test của gateway. Chỉ nằm trong {@code src/test}, không phải module chính thức.
+ * Đường dẫn ở đây là đường dẫn service thật sự nhận được sau khi cổng cắt tiền tố {@code /api/<tên>}.
+ */
+@RestController
+public class MockDownstreamController {
+
+    /** Trả 200 kèm đường dẫn đã nhận. */
+    @RequestMapping("/ping")
+    public Mono<Map<String, Object>> ping(ServerHttpRequest request) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "pong");
+        body.put("path", request.getPath().value());
+        return Mono.just(body);
+    }
+
+    /** Trả lại phương thức, đường dẫn, tham số truy vấn và toàn bộ header đã nhận (khóa header viết thường). */
+    @RequestMapping({"/echo", "/vnpay/ipn", "/vnpay/return"})
+    public Mono<Map<String, Object>> echo(ServerHttpRequest request) {
+        Map<String, Object> headers = new LinkedHashMap<>();
+        request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("method", request.getMethod().name());
+        body.put("path", request.getPath().value());
+        body.put("query", new LinkedHashMap<>(request.getQueryParams()));
+        body.put("headers", headers);
+        return Mono.just(body);
+    }
+
+    /** Ngủ {@code ms} mili giây rồi trả 200, để kiểm tra hết thời gian chờ (504). */
+    @RequestMapping("/slow")
+    public Mono<Map<String, Object>> slow(@RequestParam(defaultValue = "1000") long ms) {
+        return Mono.delay(Duration.ofMillis(ms)).map(ignored -> Map.of("sleptMs", (Object) ms));
+    }
+
+    /** Trả đúng mã trạng thái yêu cầu. */
+    @RequestMapping("/status/{code}")
+    public Mono<ResponseEntity<Map<String, Object>>> status(@PathVariable int code) {
+        return Mono.just(ResponseEntity.status(HttpStatusCode.valueOf(code)).body(Map.of("status", (Object) code)));
+    }
+
+    /**
+     * Đóng kết nối TRƯỚC khi gửi bất cứ byte nào của phản hồi, để cổng thấy "kết nối đóng trước phản hồi"
+     * và trả 502. Nếu đã gửi đầu phản hồi 200 thì cổng không còn đổi được trạng thái nữa.
+     */
+    @RequestMapping("/abort")
+    public Mono<Void> abort(ServerWebExchange exchange) {
+        if (exchange.getResponse() instanceof AbstractServerHttpResponse response
+                && response.getNativeResponse() instanceof HttpServerResponse nativeResponse) {
+            nativeResponse.withConnection(Connection::dispose);
+            return Mono.never();
+        }
+        return Mono.error(new IllegalStateException("Không lấy được kết nối gốc để ngắt"));
+    }
+
+    /** Nhận thân và trả số byte đã đọc, để kiểm tra giới hạn kích thước. */
+    @PostMapping("/upload")
+    public Mono<Map<String, Object>> upload(ServerHttpRequest request, @RequestBody Flux<DataBuffer> body) {
+        // Báo lại cách thân được gửi tới service để test biết gateway chuyển tiếp dạng Content-Length hay chunked
+        String transferEncoding = request.getHeaders().getFirst("Transfer-Encoding");
+        long contentLength = request.getHeaders().getContentLength();
+        return body.map(buffer -> {
+                    int size = buffer.readableByteCount();
+                    DataBufferUtils.release(buffer);
+                    return (long) size;
+                })
+                .reduce(0L, Long::sum)
+                .map(total -> {
+                    Map<String, Object> result = new LinkedHashMap<>();
+                    result.put("bytes", total);
+                    result.put("transferEncoding", transferEncoding == null ? "" : transferEncoding);
+                    result.put("contentLength", contentLength);
+                    return result;
+                });
+    }
+}
