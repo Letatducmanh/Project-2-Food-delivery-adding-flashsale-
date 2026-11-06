@@ -1,0 +1,151 @@
+# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway.
+#
+# Hai chế độ:
+#   Mặc định (phát triển): docker compose up -d --build
+#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway
+#       (gateway chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
+#   Demo / kiểm thử tích hợp: docker compose --profile gateway up -d --build
+#       dựng thêm api-gateway trong container.
+# Dừng:       docker compose down         (giữ dữ liệu; thêm --profile gateway nếu đã bật gateway)
+# Xóa sạch:   docker compose down -v      (xóa cả dữ liệu; bắt buộc sau khi sửa database/postgres-init
+#                                          vì script khởi tạo chỉ chạy lần đầu)
+#
+# Biến môi trường lấy từ tệp .env (mẫu: .env.example). Chỉ bind 127.0.0.1; các service nghiệp vụ
+# về sau KHÔNG mở cổng ra máy host. Cổng quản trị 8081 của discovery-server và api-gateway không publish.
+# Chạy trước lần đầu: .\scripts\gen-dev-keys.ps1 (tạo secrets/jwt-public.pem cho api-gateway).
+
+name: food-delivery
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      # Mật khẩu dev mặc định (ngoại lệ đã biết của FR-008, cùng sáu mật khẩu <tên>_dev_pwd trong database/postgres-init); phải đổi trước khi demo hoặc triển khai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_pwd}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Tạo 6 database và 6 tài khoản riêng khi khởi tạo lần đầu (FR-004)
+      - ./database/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1: máy chủ tạm lúc khởi tạo chỉ nghe socket nên chưa báo sẵn sàng cho tới khi script chạy xong
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:8
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:4.3.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # INTERNAL: container nối với nhau (kafka:19092). HOST: ứng dụng chạy từ IDE trên máy host (localhost:9094)
+      KAFKA_LISTENERS: HOST://:9094,INTERNAL://:19092,CONTROLLER://:9093
+      # Cổng HOST quảng bá phải trùng cổng publish ra máy host, nên dùng chung biến KAFKA_PORT với mục ports bên dưới
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_PORT:-9094},INTERNAL://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9094}:9094"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  kafka-ui:
+    # Ghim tag cụ thể (bản ổn định v1.5.0, phát hành 2026-04-20); không dùng latest
+    image: ghcr.io/kafbat/kafka-ui:v1.5.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      DYNAMIC_CONFIG_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080"
+    healthcheck:
+      # Image có wget, không có curl
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  discovery-server:
+    build:
+      context: .
+      dockerfile: discovery-server/Dockerfile
+    ports:
+      - "127.0.0.1:${EUREKA_PORT:-8761}:8761"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api-gateway:
+    # Chỉ dựng khi dùng --profile gateway (demo, kiểm thử tích hợp). Khi phát triển, gateway chạy từ máy host.
+    profiles: ["gateway"]
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      EUREKA_URL: http://discovery-server:8761/eureka
+      JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt-public.pem
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+    secrets:
+      - source: jwt_public_key
+        target: jwt-public.pem
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+secrets:
+  jwt_public_key:
+    # Chỉ khóa công khai; khóa bí mật không vào container này. Tạo bằng scripts/gen-dev-keys.ps1
+    file: ./secrets/jwt-public.pem
+
+volumes:
+  pgdata:
+  redisdata:
+  kafkadata:
