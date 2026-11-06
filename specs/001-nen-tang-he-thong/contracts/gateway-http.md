@@ -1,0 +1,90 @@
+# Hợp đồng HTTP của API Gateway
+
+Áp dụng cho frontend và mọi service về sau. Thay đổi mục này là thay đổi hợp đồng, phải cập nhật tính năng đang dùng.
+
+## 1. Đường dẫn
+
+| Loại | Dạng URL ngoài | Service nhận được | Ví dụ |
+|------|---------------|-------------------|-------|
+| API | `/api/<tên-service>/<đường-dẫn>` | `/<đường-dẫn>` (cổng cắt 2 đoạn đầu) | `GET /api/restaurant-service/restaurants` → `GET /restaurants` |
+| WebSocket (STOMP) | `/api/notification-service/ws/**` | `/ws/**` | `ws://localhost:8080/api/notification-service/ws?access_token=<JWT>` |
+
+`<tên-service>` là một trong: `identity-service`, `restaurant-service`, `order-service`, `payment-service`, `flashsale-service`, `notification-service`. Cổng tìm service qua Eureka theo đúng tên này.
+
+Route trong 001 tồn tại cho cả 6 tên trên dù service chưa chạy: gọi tới service chưa đăng ký nhận `503 SERVICE_UNAVAILABLE`.
+
+## 2. Route công khai, cần đăng nhập, theo vai trò
+
+| Nhóm | Quy tắc |
+|------|---------|
+| Công khai | Khớp `app.gateway.public-paths`. Không cần token. Gồm tạm: `/api/payment-service/vnpay/ipn`, `/api/payment-service/vnpay/return`. |
+| Cần đăng nhập | Mọi đường còn lại. Token ở header `Authorization: Bearer <JWT>`. |
+| Theo vai trò | Khớp một mục của `app.gateway.role-rules`. Thiếu vai trò ⇒ 403. |
+| Bị chặn | Khớp `app.gateway.denied-paths` (đường quản trị nội bộ). Kiểm **trước xác thực**: luôn 403, có hay không có token. |
+
+Thứ tự xử lý: mã truy vết → CORS (preflight) → đường bị chặn → đường công khai → đường WebSocket → các đường còn lại.
+
+Chỉ đường kiểm tra sức khỏe cần cho Docker là công khai, và nó nằm ở cổng quản trị nội bộ `8081` không publish ra ngoài.
+
+## 3. Header
+
+| Header | Chiều | Quy tắc |
+|--------|-------|---------|
+| `Authorization` | vào | `Bearer <JWT>`; chỉ đường WebSocket còn nhận `access_token` trên URL. Route công khai bỏ qua hoàn toàn header này (token hết hạn hay sai không gây 401). Cổng **xóa** `Authorization` trước khi chuyển xuống service, và **gỡ tham số `access_token` khỏi URL ở mọi route** (kể cả route công khai và route thường, nơi tham số này không có tác dụng xác thực), các tham số khác giữ nguyên. |
+| `X-User-Id` | cổng → service | Giá trị claim `sub`. Cổng xóa mọi giá trị do người gọi gửi, kể cả ở route công khai. Route công khai không có header này. |
+| `X-User-Roles` | cổng → service | Mã vai trò viết hoa, cách nhau dấu phẩy, không khoảng trắng, không tiền tố. Ví dụ `CUSTOMER,MERCHANT`. **Giá trị rỗng nghĩa là người dùng đã đăng nhập nhưng không có vai trò nào** (token có `roles` rỗng); route công khai thì không có header này. Cổng cũng xóa giá trị do người gọi gửi. |
+| `X-Correlation-Id` | vào / ra | UUID. Cổng tự sinh khi thiếu hoặc sai định dạng; luôn có trong phản hồi và chuyển cho service. |
+| `X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity`, `X-RateLimit-Requested-Tokens` | ra | Do `RequestRateLimiter` đặt trên route có rate limit. |
+
+## 4. Định dạng lỗi
+
+Mọi lỗi do cổng sinh ra có `Content-Type: application/json` và thân:
+
+```json
+{
+  "code": "UNAUTHENTICATED",
+  "message": "Chưa đăng nhập hoặc phiên đã hết hạn",
+  "timestamp": "2026-10-29T03:15:42Z",
+  "traceId": "0b1c6e0e-7f6d-4f0f-9a42-5f1a3c2e9a11"
+}
+```
+
+| HTTP | `code` | Khi nào |
+|------|--------|---------|
+| 401 | `UNAUTHENTICATED` | Token thiếu, sai định dạng, sai chữ ký, hết hạn, đã đăng xuất, hoặc cấp trước thời điểm khóa tài khoản. |
+| 403 | `FORBIDDEN` | Thiếu vai trò, hoặc đường dẫn bị chặn. |
+| 404 | `NOT_FOUND` | Không route nào khớp, **chỉ với yêu cầu đã xác thực**. Yêu cầu chưa xác thực tới đường không tồn tại nhận 401 (đường không công khai đều cần đăng nhập), nên bên ngoài không dò được đường nào có thật. |
+| 413 | `PAYLOAD_TOO_LARGE` | Nội dung vượt giới hạn route. |
+| 429 | `TOO_MANY_REQUESTS` | Vượt ngưỡng tần suất. |
+| 502 | `BAD_GATEWAY` | Service phía sau trả phản hồi không hợp lệ. |
+| 503 | `SERVICE_UNAVAILABLE` | Service chưa đăng ký hoặc không kết nối được; Redis lỗi khi route cần đăng nhập. |
+| 504 | `GATEWAY_TIMEOUT` | Service phía sau không trả lời đúng hạn. |
+| 400 | `BAD_REQUEST` | Dự phòng: lỗi 4xx khác do cổng sinh ra (ví dụ yêu cầu sai cú pháp). |
+| 500 | `INTERNAL_ERROR` | Dự phòng: lỗi không lường trước của cổng. |
+
+**Hạn chế đã biết: phản hồi bị cắt giữa chừng.** Cổng chỉ đổi được mã trạng thái khi phản hồi chưa commit. Nếu service phía sau đã gửi đầu phản hồi (ví dụ `200`) rồi mới đóng kết nối, cổng đã chuyển đầu đó cho người gọi nên không đổi sang 502 được: người gọi nhận `200` kèm thân bị cắt. Chỉ trường hợp service đóng kết nối **trước khi gửi đầu phản hồi** mới ra `502 BAD_GATEWAY`. Tính năng này không xử lý trường hợp cắt giữa chừng; client cần kiểm `Content-Length`/độ đầy đủ của thân khi quan trọng.
+
+Lỗi do chính service phía sau sinh ra (nghiệp vụ) được chuyển nguyên vẹn; định dạng của chúng do từng tính năng quy định và nên theo cùng bốn trường trên.
+
+## 5. Giới hạn
+
+| Mục | Giá trị | Ghi chú |
+|-----|---------|---------|
+| Kích thước nội dung | `1MB` mặc định theo route; route upload giấy tờ `10MB` | Cấu hình `RequestSize.maxSize` từng route. Vượt ⇒ 413. **Hạn chế đã biết:** chỉ áp cho thân có `Content-Length`; thân chunked (không có `Content-Length`) không bị cổng giới hạn. |
+| Tần suất | `10` yêu cầu/giây, dồn tối đa `20`, mỗi người dùng (hoặc địa chỉ khi chưa đăng nhập) | Route VNPay không áp. Route Flash Sale sẽ đặt ngưỡng chặt hơn ở tính năng sau. Khóa đếm lấy từ người dùng đã xác thực, **không** từ header `X-User-Id`. Bộ đếm tính **riêng cho mỗi route** (Redis: `request_rate_limiter.{<mã-route>.user:<sub>}.*`). Khi Redis không trả lời: route công khai có giới hạn **cho qua** (không trả lỗi), route cần đăng nhập trả 503. Bước bắt tay WebSocket đếm như một yêu cầu (route `notification-service-ws`). |
+
+Khi sau này có Nginx đứng trước cổng: chỉ tin `X-Forwarded-For` do Nginx đặt, không tin giá trị do bên ngoài gửi.
+
+## 6. CORS
+
+Cổng trả header CORS cho các nguồn gốc trong `app.gateway.cors.allowed-origins` (mặc định `http://localhost:5173`), cho phép các phương thức thông dụng và header `Authorization`, `Content-Type`, `X-Correlation-Id`. CORS chạy **trước** xác thực nên preflight `OPTIONS` không bao giờ nhận 401; mã truy vết chạy trước CORS nên phản hồi preflight cũng có `X-Correlation-Id`. Header lộ cho trình duyệt (`Access-Control-Expose-Headers`): `X-Correlation-Id`, `X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity`, `X-RateLimit-Requested-Tokens`.
+
+## 7. WebSocket
+
+- Frontend dùng WebSocket thuần với `@stomp/stompjs` (tùy chọn `brokerURL`), **không dùng SockJS**; service nhận không bật SockJS.
+- Token gửi qua `?access_token=<JWT>` trên URL bắt tay, chỉ ở đường khớp `app.gateway.ws-token-paths`. Đường này có `SecurityWebFilterChain` riêng.
+- **Gửi cả header `Authorization` lẫn tham số `access_token` trên đường WebSocket thì cổng trả 401** (hai token trong một yêu cầu là yêu cầu không hợp lệ). Tham số chỉ được đọc ở phương thức GET.
+- Cổng xóa tham số `access_token` (ở mọi route) và header `Authorization` trước khi chuyển; không ghi chuỗi truy vấn vào log.
+- Redis không trả lời lúc bắt tay (không kiểm được thu hồi) thì cổng trả 503, không chuyển tiếp bắt tay.
+- Bước bắt tay chịu giới hạn tần suất như yêu cầu thường (mỗi lần bắt tay đếm một yêu cầu, khóa đếm là người dùng đã xác thực); khung STOMP sau bắt tay không bị đếm.
+- Chỉ kiểm tra lúc bắt tay; kết nối đang mở khi token hết hạn không bị ngắt ở tính năng này.

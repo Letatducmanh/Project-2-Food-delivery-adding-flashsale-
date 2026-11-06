@@ -1,0 +1,25 @@
+# Bí mật và biến môi trường thật (chỉ .env.example được vào Git)
+.env
+secrets/
+
+# Build
+target/
+*.class
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# Hệ điều hành
+.DS_Store
+Thumbs.db
+
+# Khóa riêng/chứng chỉ: không bao giờ vào Git
+*.pem
+*.key
