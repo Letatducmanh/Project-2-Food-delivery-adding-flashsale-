@@ -38,8 +38,11 @@ public class MockDownstreamController {
         return Mono.just(body);
     }
 
-    /** Trả lại phương thức, đường dẫn, tham số truy vấn và toàn bộ header đã nhận (khóa header viết thường). */
-    @RequestMapping({"/echo", "/vnpay/ipn", "/vnpay/return"})
+    /**
+     * Trả lại phương thức, đường dẫn, tham số truy vấn và toàn bộ header đã nhận (khóa header viết thường).
+     * {@code /auth/**} đóng vai các đường của identity-service (đăng ký, đăng nhập, làm mới, đăng xuất).
+     */
+    @RequestMapping({"/echo", "/vnpay/ipn", "/vnpay/return", "/auth/**"})
     public Mono<Map<String, Object>> echo(ServerHttpRequest request) {
         Map<String, Object> headers = new LinkedHashMap<>();
         request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values));
