@@ -23,3 +23,6 @@ Thumbs.db
 # Khóa riêng/chứng chỉ: không bao giờ vào Git
 *.pem
 *.key
+
+# Spec Kit: trang thai cuc bo cua cong cu, khong dua vao repo
+**/.spec-context.json
