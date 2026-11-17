@@ -19,10 +19,13 @@ public class AuthController {
 
     private final RegistrationService registrationService;
     private final LoginService loginService;
+    private final RefreshService refreshService;
 
-    public AuthController(RegistrationService registrationService, LoginService loginService) {
+    public AuthController(RegistrationService registrationService, LoginService loginService,
+            RefreshService refreshService) {
         this.registrationService = registrationService;
         this.loginService = loginService;
+        this.refreshService = refreshService;
     }
 
     /** Đăng ký khách hàng: vai trò luôn là CUSTOMER, mọi trường vai trò gửi thừa bị bỏ qua. */
@@ -36,5 +39,11 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         return loginService.login(request, ClientInfo.from(httpRequest));
+    }
+
+    /** Làm mới: chỉ cấp token truy cập mới, token làm mới giữ nguyên (không xoay vòng). Không đòi Authorization. */
+    @PostMapping("/refresh")
+    public RefreshResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return refreshService.refresh(request);
     }
 }
