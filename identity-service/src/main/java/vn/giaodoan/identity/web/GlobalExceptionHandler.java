@@ -1,0 +1,96 @@
+package vn.giaodoan.identity.web;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * Đổi mọi lỗi thành thân lỗi chung của contracts/identity-api.md mục 5. Không bao giờ đưa thân yêu cầu, mật khẩu,
+ * token hay chi tiết nội bộ (tên lớp, chuỗi ngoại lệ, SQL) vào thân lỗi hay log.
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    static final String CORRELATION_ID = "X-Correlation-Id";
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiError> handleApi(ApiException ex, HttpServletRequest request) {
+        return respond(ex.status(), ex.code(), ex.getMessage(), ex.errors(), request);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        // Không đưa ex.getMessage() ra ngoài: có thể chứa đoạn thân yêu cầu
+        return respond(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu yêu cầu không hợp lệ", List.of(),
+                request);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiError> handleInvalid(MethodArgumentNotValidException ex, HttpServletRequest request) {
+        List<FieldError> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
+                .toList();
+        return respond(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors, request);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiError> handleConstraint(ConstraintViolationException ex, HttpServletRequest request) {
+        List<FieldError> errors = ex.getConstraintViolations().stream()
+                .map(violation -> new FieldError(lastNode(violation.getPropertyPath().toString()), violation.getMessage()))
+                .toList();
+        return respond(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors, request);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleOther(Exception ex, HttpServletRequest request) {
+        // Lỗi 4xx của khung Spring MVC (sai phương thức 405, không có đường 404, sai kiểu nội dung 415, ...)
+        // giữ nguyên mã HTTP thay vì bị đổi thành 500
+        if (ex instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+            HttpStatusCode status = errorResponse.getStatusCode();
+            return respond(HttpStatus.valueOf(status.value()), codeFor(status), "Yêu cầu không hợp lệ", List.of(),
+                    request);
+        }
+        log.error("Lỗi không dự kiến khi xử lý {} {}", request.getMethod(), request.getRequestURI(), ex);
+        return respond(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR,
+                "Đã xảy ra lỗi, vui lòng thử lại sau", List.of(), request);
+    }
+
+    private static ErrorCode codeFor(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 404 -> ErrorCode.NOT_FOUND;
+            case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
+            case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            default -> ErrorCode.VALIDATION_ERROR;
+        };
+    }
+
+    private static String lastNode(String path) {
+        int dot = path.lastIndexOf('.');
+        return dot < 0 ? path : path.substring(dot + 1);
+    }
+
+    private static ResponseEntity<ApiError> respond(HttpStatus status, ErrorCode code, String message,
+            List<FieldError> errors, HttpServletRequest request) {
+        String correlationId = request.getHeader(CORRELATION_ID);
+        String traceId = correlationId == null || correlationId.isBlank() ? UUID.randomUUID().toString() : correlationId;
+        ApiError body = new ApiError(code.name(), message, Instant.now().toString(), traceId, errors);
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
+    }
+}
