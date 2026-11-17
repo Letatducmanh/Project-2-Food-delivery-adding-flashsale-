@@ -1,0 +1,5 @@
+# Profile test của identity-service. Datasource, Redis và khóa ký (cặp RSA sinh tạm) do IdentityIntegrationTest
+# đặt qua @DynamicPropertySource vì cổng của container chọn lúc chạy; không đặt ở đây.
+eureka:
+  client:
+    enabled: false
