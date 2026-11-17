@@ -88,7 +88,8 @@ class RefreshTest extends IdentityIntegrationTest {
         List<Map<String, Object>> after = sessionRows(session.userId());
         assertThat(after).isEqualTo(before);
         assertThat(after.get(0).get("revoked_at")).isNull();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class,
+                session.userId())).isEqualTo(1);
     }
 
     @Test
