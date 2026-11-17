@@ -93,3 +93,43 @@ Ngày tra cứu: **2026-11-18**. Lấy từ cây phụ thuộc Maven đã giải
 `api-gateway` giữ nguyên bảng 1: Spring Security 7.1.2, Nimbus 10.9.1, Lettuce 7.5.2.RELEASE, Spring Data Redis 4.1.2, Testcontainers 2.0.5 (không đổi so với 2026-11-06).
 
 Image `identity-service`: tầng build `maven:3-eclipse-temurin-21`, tầng chạy `eclipse-temurin:21-jre` (cùng thẻ với `api-gateway` và `discovery-server`; thẻ nổi, xem lưu ý ở mục 3).
+
+## 6. Tính năng 003 (frontend `frontend/`)
+
+Ngày tra cứu: **2026-11-18**. Nguồn: npm registry (`npm view <gói> version`, `peerDependencies`, `engines`), trang cài đặt chính thức của Vite, Tailwind CSS, shadcn/ui, và **một lần cài thử thật trong thư mục tạm** (dựng bằng `create-vite` 9.3.4 mẫu `react-ts`, cài đủ các gói dưới đây, chạy `shadcn init` và `shadcn add`, rồi `npm run build` đạt). Cột "Phiên bản" là bản đã cài thử; khi dựng `frontend/` thật, `package-lock.json` là nguồn chuẩn và bảng này được cập nhật lại bằng `npm ls --depth=0`.
+
+Môi trường dev: Node.js **24.19.0**, npm **11.17.0**. Yêu cầu `engines` của các gói: Vite 8 và `@vitejs/plugin-react` 6 cần Node ^20.19 hoặc ≥22.12; `react-router` 8 cần ≥22.22; Vitest 5 cần ^22.12 hoặc ^24; jsdom 31 cần ^24.15. Node 24.19.0 thỏa tất cả.
+
+| Thành phần | Phiên bản | Ghi chú |
+|------------|-----------|---------|
+| Vite | 8.3.8 | Cổng dev mặc định 5173 (khớp CORS của Gateway); biến môi trường phải có tiền tố `VITE_` |
+| `create-vite` (khung dự án) | 9.3.4 | `npm create vite@9.3.4 frontend -- --template react-ts` |
+| React, React DOM | 19.3.1 | |
+| TypeScript | 7.0.2 (mẫu ghim `~7.0.2`) | Bản mới (trình biên dịch gốc); build `tsc -b` đạt khi cấu hình `paths` mà không có `baseUrl` |
+| `@vitejs/plugin-react` | 6.3.0 | peer `vite ^8` |
+| Tailwind CSS, `@tailwindcss/vite` | 4.3.5 | Cài bằng plugin Vite, `@import "tailwindcss";` trong CSS, **không có** `tailwind.config.js` |
+| shadcn CLI (`shadcn`) | 4.23.0 | `npx shadcn@4.23.0 init -b radix -p nova -y --no-monorepo`; kiểu `radix-nova`; thành phần chép vào `src/components/ui/`. Cần cấu hình bí danh `@/*` trước khi `init` |
+| `radix-ui` | 1.8.1 | gói gộp mà thành phần shadcn kiểu radix dùng |
+| `class-variance-authority`, `clsx`, `tailwind-merge` | 0.7.1, 2.1.1, 3.7.0 | |
+| `cn` | 0.5.2 | `src/lib/utils.ts` do shadcn 4.23.0 sinh ra `export { cn } from "cn"`. Gói này thuộc tổ chức `shadcn-ui` (repo `shadcn-ui/cn`, maintainer shadcn) |
+| `tw-animate-css` | 1.4.0 | shadcn `init` thêm vào CSS |
+| `lucide-react` | 1.74.0 | Biểu tượng |
+| `react-router` | 8.5.1 | Gói chính thức là `react-router` (gói `react-router-dom` còn bản 7.18.5, không dùng) |
+| `react-hook-form` | 7.92.0 | |
+| `@hookform/resolvers` | 7.0.7 | peer `zod ^3.25 \|\| ^4` |
+| `zod` | 4.6.7 | |
+| `axios` | 1.21.1 | |
+| `@tanstack/react-query` | 5.108.0 | |
+| `@fontsource/be-vietnam-pro` | 5.3.0 | Font tự lưu trong gói (đề xuất, chờ sinh viên duyệt); có tập ký tự `vietnamese`, `latin`, `latin-ext`, trọng lượng 400, 500, 600, 700 |
+| `oxlint` | 1.94.0 | Công cụ lint do mẫu `create-vite` 9.3.4 chọn sẵn |
+
+Thư viện kiểm thử (**đề xuất, chờ sinh viên duyệt**, xem `specs/003-giao-dien-xac-thuc/research.md` D7): `vitest` 5.1.0, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.12, `msw` 3.0.6 (`msw` chỉ dùng nếu chọn phương án B).
+
+Chưa thêm thư viện STOMP (thuộc tính năng thông báo).
+
+Quan sát khi cài thử:
+
+- `shadcn init` đặt gói `shadcn` vào `dependencies` và `npm audit` báo 6 lỗ hổng mức cao/vừa trong các gói công cụ của nó (`picomatch`, `minimatch` qua `ts-morph`, `@dotenvx/dotenvx`). Gói `shadcn` ở đây chỉ cấp tệp CSS (`shadcn/tailwind.css`) lúc build, không vào mã chạy trên trình duyệt. Khi dựng thật: chuyển `shadcn` sang `devDependencies`, chạy `npm audit` và ghi kết quả ở đây; không chạy `npm audit fix --force` (nó đòi hạ Vite xuống 6).
+- `shadcn init` với kiểu `nova` cài sẵn font Geist (không có tập ký tự tiếng Việt đầy đủ): phải gỡ khi chọn font khác.
+
+Nguồn: https://vite.dev/guide/, https://tailwindcss.com/docs/installation/using-vite, https://ui.shadcn.com/docs/installation/vite, npm registry.
