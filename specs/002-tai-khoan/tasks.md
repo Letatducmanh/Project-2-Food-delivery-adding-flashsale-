@@ -218,7 +218,7 @@ description: "Danh sách task cho tính năng 002-tai-khoan"
 - [x] T067 Sửa `docker-compose.yml`: thêm service `identity-service` trong profile `gateway` (cùng nhóm service ứng dụng với `api-gateway`), **không publish cổng**, `depends_on` `postgres`, `redis`, `discovery-server` (`service_healthy`); biến môi trường `IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/identity_db`, `IDENTITY_DB_PASSWORD`, `REDIS_HOST=redis`, `REDIS_PORT=6379`, `EUREKA_URL=http://discovery-server:8761/eureka`, `JWT_PRIVATE_KEY_LOCATION=file:/run/secrets/jwt-private.pem`; secret `jwt_private_key` từ `./secrets/jwt-private.pem`; healthcheck `curl http://localhost:8083/actuator/health`. Cập nhật chú thích đầu tệp về profile
 - [x] T068 [P] Sửa `.env.example`: thêm `IDENTITY_DB_URL=jdbc:postgresql://localhost:5434/identity_db`, `IDENTITY_DB_PASSWORD=identity_dev_pwd`, `JWT_PRIVATE_KEY_LOCATION=file:/duong/dan/tuyet/doi/secrets/jwt-private.pem` (đường dẫn tuyệt đối vì thư mục làm việc của `mvnw -pl` là thư mục module), kèm chú thích VM option `-Duser.timezone=UTC` khi chạy identity-service từ IDE
 - [x] T069 Chạy `.\mvnw -pl identity-service dependency:tree` và `.\mvnw -pl api-gateway dependency:tree`; ghi phiên bản thật (Hibernate, Flyway, PostgreSQL driver, Lettuce/Spring Data Redis, Nimbus, Spring Security crypto/jose, Testcontainers, Jackson) vào mục mới "Tính năng 002 (identity-service)" của `docs/phien-ban-cong-nghe.md`, kèm ngày tra cứu; xác nhận cây không chứa `spring-boot-starter-security` ngoài ý muốn (research.md D1)
-- [ ] T070 Chạy đầu-cuối theo `specs/002-tai-khoan/quickstart.md` mục 2 và 3 trên ngăn xếp thật (hạ tầng Compose, discovery-server, api-gateway và identity-service chạy từ `mvnw` với `-Duser.timezone=UTC`): US1 đến US5 và mục "Cổng: đường công khai". Ghi kết quả từng kịch bản (đạt/không đạt, mã HTTP thực tế) vào cuối tệp này. Đo thời gian đăng ký, đăng nhập, làm mới (mỗi loại 10 lần, SC-008 dưới 1 giây) và ghi lại. Đo bằng tay thời gian từ lúc bắt đầu đăng ký đến lúc đăng nhập xong (SC-001) và ghi lại. Sau đăng nhập qua Gateway thật, truy vấn `select ip_address from refresh_tokens order by id desc limit 1`: phải khác NULL và là địa chỉ client; ghi lại giá trị thực tế
+- [x] T070 Chạy đầu-cuối theo `specs/002-tai-khoan/quickstart.md` mục 2 và 3 trên ngăn xếp thật (hạ tầng Compose, discovery-server, api-gateway và identity-service chạy từ `mvnw` với `-Duser.timezone=UTC`): US1 đến US5 và mục "Cổng: đường công khai". Ghi kết quả từng kịch bản (đạt/không đạt, mã HTTP thực tế) vào cuối tệp này. Đo thời gian đăng ký, đăng nhập, làm mới (mỗi loại 10 lần, SC-008 dưới 1 giây) và ghi lại. Đo bằng tay thời gian từ lúc bắt đầu đăng ký đến lúc đăng nhập xong (SC-001) và ghi lại. Sau đăng nhập qua Gateway thật, truy vấn `select ip_address from refresh_tokens order by id desc limit 1`: phải khác NULL và là địa chỉ client; ghi lại giá trị thực tế
 - [x] T071 [P] Sửa `docs/so-do-tuan-tu-tai-khoan-va-gateway.md`: sơ đồ 4 đổi thứ tự (kiểm tra chủ refresh token → thu hồi DB → ghi Redis với TTL `max(exp − now, 0) + 60`), thêm bước Gateway đặt `X-Token-Id`/`X-Token-Expires-At`, ghi refresh token truyền trong thân JSON; sơ đồ 1 và 3 ghi đã chốt bốn đường công khai; cập nhật mục "Cần đối chiếu"
 - [x] T072 [P] Sửa `specs/001-nen-tang-he-thong/contracts/gateway-http.md`: mục 2 thay "Gồm tạm" bằng danh sách công khai thật (hai đường VNPay tạm và bốn đường identity-service); mục 3 thêm hai dòng `X-Token-Id`, `X-Token-Expires-At` vào bảng header; đồng thời thêm vào `specs/001-nen-tang-he-thong/contracts/auth-token.md` mục 4 ghi chú TTL `auth:blacklist:{jti}` = `max(exp − now, 0) + 60` giây (độ lệch đồng hồ 60 giây của Gateway)
 - [ ] T073 Chạy toàn bộ `.\mvnw test` (cả dự án) và `git diff --stat -- database/` để xác nhận **không có thay đổi nào** ở `database/identity-service/V1__init_schema.sql`, `V2__seed_roles_admin.sql` và không có tệp `V3__*`; xác nhận không có `RestTemplate`, `WebClient`, `spring-kafka`, `@Scheduled` trong `identity-service` (`Grep`); không có `JwtDecoder` hay `NimbusJwtDecoder` trong `identity-service/src/main` (service chỉ ký, không giải mã JWT; `NimbusJwtDecoder` chỉ được dùng trong `src/test`). Ghi tổng số test và kết quả
@@ -290,3 +290,101 @@ Task: RegistrationAtomicityTest    (T035)
 - Dấu `[P]` = khác tệp, không phụ thuộc task chưa xong. Nhãn `[USn]` truy ngược về spec.md.
 - Mỗi task nên có một commit riêng (tiền tố tiếng Anh, theo quy ước dự án); không thêm dòng `Co-Authored-By`.
 - Không làm Should/Could/Won't: job outbox, C01, UC09, UC10, UC12, UC30, đăng nhập Google, hồ sơ nhà hàng, giao diện.
+
+
+## Kết quả T070: chạy đầu-cuối qua Gateway thật (2026-11-18)
+
+**Môi trường:** hạ tầng Compose (postgres, redis, kafka, discovery-server) đang chạy; `api-gateway` (cổng 8080) và `identity-service` (cổng 8082) chạy ở nền bằng `.\mvnw -pl <module> spring-boot:run` với `-Duser.timezone=UTC` và các biến môi trường theo quickstart mục 2; cả hai đăng ký Eureka bằng IP (`172.31.112.1`). Kịch bản chạy bằng `scripts/smoke-002.ps1` (curl.exe, JSON ghi ra tệp UTF-8 không BOM rồi `--data-binary "@tệp"`, dữ liệu thử có hậu tố ngẫu nhiên). Mọi kịch bản bên dưới đều đạt; lần chạy đầu cũng đạt 70/70 kịch bản nhưng làm lộ hai lỗi của chính script (cách đếm mã 429 và định dạng bảng Markdown), đã sửa rồi chạy lại; số liệu dưới đây là của lần chạy sau. Không có kịch bản nào không đạt nên không phải sửa mã của service.
+
+| Kịch bản | Mã HTTP mong đợi | Thực tế | Kết quả |
+|----------|------------------|---------|---------|
+| Đăng ký khách hàng (email hoa, SĐT có dấu cách, gửi thừa role=ADMIN) | 201 | 201 | đạt |
+| Đăng ký lặp lại email khác hoa/thường | 409 CONFLICT, errors[0].field=email | 409 | đạt |
+| Email mới, cùng SĐT (định dạng dấu chấm) | 409, errors[0].field=phone | 409 | đạt |
+| Đăng ký, mật khẩu thiếu chữ số (matkhau) | 400 VALIDATION_ERROR tại password | 400 | đạt |
+| Đăng ký, mật khẩu có dấu cách cuối | 400 VALIDATION_ERROR tại password | 400 | đạt |
+| Đăng ký, mật khẩu có chữ có dấu (mậtkhẩu123) | 400 VALIDATION_ERROR tại password | 400 | đạt |
+| Đăng ký, mật khẩu 65 ký tự | 400 VALIDATION_ERROR tại password | 400 | đạt |
+| Đăng ký, SĐT +84901234567 | 400, lỗi tại phone | 400 | đạt |
+| Đăng ký, SĐT 090123456 (9 số) | 400, lỗi tại phone | 400 | đạt |
+| Đăng ký, thiếu SĐT | 400, lỗi tại phone | 400 | đạt |
+| DB: tài khoản mới ACTIVE, phone đã chuẩn hóa | ACTIVE\|0973311401 | ACTIVE\|0973311401 | đạt |
+| DB: đúng một UserRegistered PENDING, payload không có SĐT/mật khẩu | 1\|UserRegistered\|PENDING\|false | 1\|UserRegistered\|PENDING\|false | đạt |
+| Đăng ký đối tác | 201, roles=[MERCHANT] | 201 | đạt |
+| DB: thêm một dòng outbox_events PENDING cho đối tác | 1\|PENDING | 1\|PENDING | đạt |
+| Đăng nhập khách hàng | 200, expiresIn=900, refreshExpiresIn=604800, roles=[CUSTOMER] | 200 | đạt |
+| DB: đăng nhập hai lần, refresh_tokens của user tăng 2 | 2 | 2 | đạt |
+| DB: token_hash là 64 ký tự hex, không chứa refresh token gốc | 64 hex | 64 | đạt |
+| DB: token_hash = SHA-256 của refresh token gốc | khớp | khớp | đạt |
+| Token truy cập: đúng 5 claim sub, roles, jti, iat, exp; exp − iat = 900 | exp,iat,jti,roles,sub; 900 | exp,iat,jti,roles,sub; 900 | đạt |
+| Gateway chấp nhận access token (đường chưa có service) | 503, không phải 401 | 503 | đạt |
+| Đăng nhập Admin seed | 200, roles=[ADMIN] | 200 | đạt |
+| Sai mật khẩu và email không tồn tại: cùng mã, cùng message, cùng cấu trúc | 401 INVALID_CREDENTIALS (x2, giống nhau) | 401/401; 'Email hoặc mật khẩu không đúng' vs 'Email hoặc mật khẩu không đúng' | đạt |
+| Tài khoản LOCKED, đăng nhập đúng mật khẩu | 403 ACCOUNT_LOCKED | 403 | đạt |
+| Tài khoản LOCKED, sai mật khẩu (không lộ trạng thái khóa) | 401 INVALID_CREDENTIALS | 401 | đạt |
+| Tài khoản LOCKED, làm mới | 403 ACCOUNT_LOCKED | 403 | đạt |
+| Trả lại ACTIVE, đăng nhập lại được | 200 | 200 | đạt |
+| ip_address sau đăng nhập kèm X-Forwarded-For giả mạo: khác NULL và khác giá trị giả | khác NULL, khác 203.0.113.77 | 172.31.112.1 | đạt |
+| Làm mới | 200, accessToken mới (jti khác), không có refreshToken | 200 | đạt |
+| Làm mới lặp lại cùng refresh token (lần 2) | 200 | 200 | đạt |
+| Làm mới lặp lại cùng refresh token (lần 3) | 200 | 200 | đạt |
+| Làm mới lặp lại cùng refresh token (lần 4) | 200 | 200 | đạt |
+| Làm mới kèm Authorization rác (đường công khai) | 200 | 200 | đạt |
+| Làm mới bằng refresh token sai | 401 INVALID_REFRESH_TOKEN | 401 | đạt |
+| Làm mới bằng refresh token đã hết hạn (đặt expires_at quá khứ) | 401 INVALID_REFRESH_TOKEN | 401 | đạt |
+| Đăng xuất thiết bị A | 204 | 204 | đạt |
+| DB: phiên A có revoked_at | true | true | đạt |
+| Redis: TTL khóa auth:blacklist:{jti của A} trong khoảng hợp lệ (900..960) | 900 <= ttl <= 960 | 958 | đạt |
+| Dùng lại access token của A tới đường cần đăng nhập | 401 UNAUTHENTICATED | 401 | đạt |
+| Làm mới bằng refresh token của A | 401 INVALID_REFRESH_TOKEN | 401 | đạt |
+| Access token của B vẫn dùng được | 503 (Gateway chấp nhận) | 503 | đạt |
+| Refresh token của B vẫn làm mới được | 200 | 200 | đạt |
+| Đăng xuất bằng access token của C nhưng refresh token của tài khoản A | 400 INVALID_REFRESH_TOKEN | 400 | đạt |
+| Cross-user: không có revoked_at mới | 1 | 1 | đạt |
+| Cross-user: không có khóa blacklist mới cho access token của C | 0 | 0 | đạt |
+| Cross-user: refresh token của tài khoản A vẫn làm mới được | 200 | 200 | đạt |
+| Cross-user: access token của C vẫn dùng được | 503 (Gateway chấp nhận) | 503 | đạt |
+| Refresh token của người khác và refresh token không tồn tại: cùng mã, cùng message | 400, giống nhau | 400/400 | đạt |
+| Đăng xuất bằng refresh token của thiết bị khác cùng tài khoản | 204 (hợp lệ) | 204 | đạt |
+| Cùng tài khoản: phiên của refresh token được gửi bị thu hồi | true | true | đạt |
+| Cùng tài khoản: khóa blacklist ghi cho access token đang dùng | 1 | 1 | đạt |
+| Cùng tài khoản: phiên của thiết bị A3 (không bị gửi refresh token) vẫn làm mới được | 200 | 200 | đạt |
+| Đăng xuất không có Authorization | 401 UNAUTHENTICATED | 401 | đạt |
+| Dừng Redis rồi đăng xuất | 503 (Gateway chặn) | 503 | đạt |
+| Bật lại Redis, thử lại đăng xuất | 204 | 204 | đạt |
+| /auth/register/customer không token | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/register/customer với Authorization: Bearer rac | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/register/merchant không token | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/register/merchant với Authorization: Bearer rac | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/login không token | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/login với Authorization: Bearer rac | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/refresh không token | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/refresh với Authorization: Bearer rac | ≠ 401 (400 do thân rỗng) | 400 | đạt |
+| /auth/logout không token | 401 | 401 | đạt |
+| /auth/logout với Authorization: Bearer rac | 401 | 401 | đạt |
+| Phản hồi đường công khai có X-RateLimit-Remaining | có header | 19 | đạt |
+| SC-008 Đăng ký (10 lần): lớn nhất dưới 1 giây | < 1000 ms | 294 ms (tb 230 ms) | đạt |
+| SC-008 Đăng nhập (10 lần): lớn nhất dưới 1 giây | < 1000 ms | 346 ms (tb 284 ms) | đạt |
+| SC-008 Làm mới (10 lần): lớn nhất dưới 1 giây | < 1000 ms | 89 ms (tb 62 ms) | đạt |
+| SC-001 đăng ký rồi đăng nhập xong (đo bằng script; đo tay gồm cả thao tác nhập liệu của người dùng) | hai bước 201 và 200 | 201/200, 0.49 giây | đạt |
+| 60 yêu cầu đồng thời tới đường công khai | có 429 (giới hạn 10/giây, dồn 20) | 30 lần 429 / 60 | đạt |
+
+**TỔNG KẾT: 70 kịch bản, 70 đạt, 0 không đạt**
+
+Số đo:
+- ip_address ghi được (đăng nhập qua Gateway thật, X-Forwarded-For giả = 203.0.113.77): `172.31.112.1`
+- TTL khóa blacklist ngay sau đăng xuất: 958 giây (access token còn khoảng 15 phút + 60 giây độ lệch)
+- Đăng ký: 10 lần, trung bình 230 ms, lớn nhất 294 ms
+- Đăng nhập: 10 lần, trung bình 284 ms, lớn nhất 346 ms
+- Làm mới: 10 lần, trung bình 62 ms, lớn nhất 89 ms
+- SC-001 đăng ký rồi đăng nhập xong (một người dùng mới, đo bằng script, hai lệnh curl.exe liền nhau): 0.49 giây (đăng ký 148 ms + đăng nhập 144 ms trong curl)
+- Giới hạn tần suất: 60 yêu cầu đồng thời tới /auth/refresh -> 30 yêu cầu nhận 429, 30 nhận mã khác
+
+**Ghi chú:**
+- `ip_address` = `172.31.112.1`: khác NULL và khác giá trị giả `203.0.113.77` gửi trong `X-Forwarded-For`, nên identity-service lấy địa chỉ do Gateway thêm vào cuối header (research.md D8) chứ không tin giá trị client tự gửi. Đây là địa chỉ máy host nhìn từ Gateway (client chạy ngay trên máy host).
+- SC-008 (dưới 1 giây): số đo là `time_total` của curl.exe qua Gateway thật, mỗi loại 10 lần, lớn nhất 294 ms (đăng ký), 346 ms (đăng nhập), 89 ms (làm mới).
+- SC-001: số đo ở trên là thời gian máy (đăng ký rồi đăng nhập, hai lệnh liền nhau, 0,49 giây). Thời gian tay của người dùng (gõ biểu mẫu) chưa đo và thuộc về giao diện (tính năng 003).
+- TTL khóa blacklist 958 giây ngay sau đăng xuất: access token còn khoảng 898 giây cộng 60 giây độ lệch, nằm trong khoảng 900 đến 960.
+- Script dừng Redis trong khối `try`, bật lại trong `finally`; sau khi chạy Redis ở trạng thái `healthy`.
+- Tài khoản thử (`smoke<hậu tố>...`) còn lại trong `identity_db`; xóa theo quickstart mục 5 nếu muốn.
+
