@@ -1,5 +1,8 @@
 package vn.giaodoan.identity.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -7,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.giaodoan.identity.user.RoleCode;
+import vn.giaodoan.identity.web.ClientInfo;
 
 /** Các đường {@code /auth/**} của identity-service (Gateway thêm tiền tố {@code /api/identity-service}). */
 @RestController
@@ -14,9 +18,11 @@ import vn.giaodoan.identity.user.RoleCode;
 public class AuthController {
 
     private final RegistrationService registrationService;
+    private final LoginService loginService;
 
-    public AuthController(RegistrationService registrationService) {
+    public AuthController(RegistrationService registrationService, LoginService loginService) {
         this.registrationService = registrationService;
+        this.loginService = loginService;
     }
 
     /** Đăng ký khách hàng: vai trò luôn là CUSTOMER, mọi trường vai trò gửi thừa bị bỏ qua. */
@@ -24,5 +30,11 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public RegistrationResponse registerCustomer(@RequestBody RegisterRequest request) {
         return registrationService.register(request, RoleCode.CUSTOMER);
+    }
+
+    /** Đăng nhập: cấp token truy cập (15 phút) và token làm mới (7 ngày), tạo một phiên cho thiết bị này. */
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        return loginService.login(request, ClientInfo.from(httpRequest));
     }
 }
