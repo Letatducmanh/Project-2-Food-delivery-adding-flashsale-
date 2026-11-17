@@ -7,6 +7,7 @@ COPY discovery-server/pom.xml discovery-server/
 # Khi POM cha thêm module mới, PHẢI thêm dòng COPY <module>/pom.xml tương ứng ở đây (và ở Dockerfile
 # của mọi module khác), nếu không build trong Docker báo thiếu module.
 COPY api-gateway/pom.xml api-gateway/
+COPY identity-service/pom.xml identity-service/
 COPY api-gateway/src api-gateway/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -pl api-gateway -am package -DskipTests
