@@ -6,4 +6,10 @@ package vn.giaodoan.identity.auth;
  * ở {@link RegistrationValidator}, nên không đặt chú thích kiểm tra ở đây.
  */
 public record RegisterRequest(String fullName, String email, String phone, String password) {
+
+    /** Che mật khẩu: Spring ghi log DEBUG đối tượng yêu cầu bằng {@code toString()}. */
+    @Override
+    public String toString() {
+        return "RegisterRequest[fullName=" + fullName + ", email=" + email + ", phone=" + phone + ", password=***]";
+    }
 }

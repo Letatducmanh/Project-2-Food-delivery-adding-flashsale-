@@ -14,6 +14,13 @@ public record LoginResponse(
         long refreshExpiresIn,
         UserSummary user) {
 
+    /** Che token truy cập và token làm mới gốc: Spring ghi log DEBUG đối tượng phản hồi bằng {@code toString()}. */
+    @Override
+    public String toString() {
+        return "LoginResponse[accessToken=***, tokenType=" + tokenType + ", expiresIn=" + expiresIn
+                + ", refreshToken=***, refreshExpiresIn=" + refreshExpiresIn + ", user=" + user + "]";
+    }
+
     public record UserSummary(Long id, String email, String fullName, List<String> roles) {
     }
 }
