@@ -32,6 +32,8 @@ $env:JWT_PUBLIC_KEY_LOCATION = "file:$PWD/secrets/jwt-public.pem"
 
 Chạy cả hai cùng từ máy host (xem research.md D13 về hạn chế khi gateway ở trong container còn identity-service ở host). Kiểm: `http://localhost:8761` thấy `IDENTITY-SERVICE` và `API-GATEWAY`, địa chỉ là IP (không phải tên máy). Flyway chạy `V1`, `V2` lần đầu: `SELECT version FROM flyway_schema_history` trong `identity_db` có hai dòng.
 
+Tắt service bằng Ctrl+C để hủy đăng ký ở Eureka. Nếu kill tiến trình thì Eureka giữ đăng ký cũ và Gateway có thể cân tải sang bản đã chết (lỗi 504); khi đó chờ vài phút hoặc xóa đăng ký cũ bằng REST: xem instanceId bằng `curl.exe -s -H "Accept: application/json" http://localhost:8761/eureka/apps/<TÊN-SERVICE>`, rồi chạy `curl.exe -X DELETE "http://localhost:8761/eureka/apps/<TÊN-SERVICE>/<instanceId>"` (TÊN-SERVICE viết hoa, ví dụ `IDENTITY-SERVICE` hoặc `API-GATEWAY`).
+
 Biến dùng ở các lệnh dưới: `$gw = "http://localhost:8080/api/identity-service"`.
 
 ## 3. Kịch bản theo user story
