@@ -35,6 +35,13 @@ public class AuthController {
         return registrationService.register(request, RoleCode.CUSTOMER);
     }
 
+    /** Đăng ký đối tác nhà hàng (chỉ bước tài khoản): cùng dịch vụ với khách hàng, chỉ khác vai trò MERCHANT. */
+    @PostMapping("/register/merchant")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RegistrationResponse registerMerchant(@RequestBody RegisterRequest request) {
+        return registrationService.register(request, RoleCode.MERCHANT);
+    }
+
     /** Đăng nhập: cấp token truy cập (15 phút) và token làm mới (7 ngày), tạo một phiên cho thiết bị này. */
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
