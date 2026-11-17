@@ -10,6 +10,7 @@ import static vn.giaodoan.identity.support.AccountRequests.registerCustomer;
 import static vn.giaodoan.identity.support.AccountRequests.validRegistration;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -68,7 +69,7 @@ class RefreshFailureTest extends IdentityIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
         String revokedMessage = messageOf(revoked);
 
-        assertThat(Set.of(unknownMessage, expiredMessage, revokedMessage)).hasSize(1);
+        assertThat(new TreeSet<>(List.of(unknownMessage, expiredMessage, revokedMessage))).hasSize(1);
     }
 
     @Test
