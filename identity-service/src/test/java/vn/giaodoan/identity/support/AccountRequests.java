@@ -32,6 +32,24 @@ public final class AccountRequests {
         return post(mockMvc, "/auth/register/customer", body);
     }
 
+    /** Đăng nhập; {@code userAgent} và {@code forwardedFor} có thể {@code null} (không gửi header). */
+    public static ResultActions login(MockMvc mockMvc, String email, String password, String userAgent,
+            String forwardedFor) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("email", email);
+        body.put("password", password);
+        var request = MockMvcRequestBuilders.post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(body).getBytes(StandardCharsets.UTF_8));
+        if (userAgent != null) {
+            request.header("User-Agent", userAgent);
+        }
+        if (forwardedFor != null) {
+            request.header("X-Forwarded-For", forwardedFor);
+        }
+        return mockMvc.perform(request);
+    }
+
     public static ResultActions post(MockMvc mockMvc, String path, Object body) throws Exception {
         return mockMvc.perform(MockMvcRequestBuilders.post(path)
                 .contentType(MediaType.APPLICATION_JSON)
