@@ -130,6 +130,25 @@ Cùng bốn trường với Gateway (`specs/001-nen-tang-he-thong/contracts/gate
 
 `traceId` = `X-Correlation-Id` do Gateway gắn (sinh mới nếu thiếu). Lỗi không dự kiến: `500 INTERNAL_ERROR` kèm thông báo chung, không lộ chi tiết nội bộ. Mật khẩu, token, bản băm không bao giờ xuất hiện trong thân lỗi hay log.
 
+### Bảng mã lỗi (trường `code`, mười mã của identity-service)
+
+Mã HTTP do thao tác đặt (cùng một `code` có thể đi với mã HTTP khác nhau). Thông báo của từng thao tác nằm ở mục 1 đến 4.
+
+| HTTP | `code` | Khi nào | Thông báo |
+|------|--------|---------|-----------|
+| 400 | `VALIDATION_ERROR` | Thiếu hoặc sai trường, JSON hỏng hoặc sai kiểu, header bắt buộc thiếu | "Dữ liệu không hợp lệ" (lỗi theo trường nằm ở `errors[]`); JSON hỏng: "Dữ liệu yêu cầu không hợp lệ" |
+| 409 | `CONFLICT` | Email và/hoặc số điện thoại đã dùng | Theo từng trường trong `errors[]` (mục 1) |
+| 401 | `INVALID_CREDENTIALS` | Sai email hoặc mật khẩu (không phân biệt) | "Email hoặc mật khẩu không đúng" |
+| 401 / 400 | `INVALID_REFRESH_TOKEN` | 401 khi làm mới; 400 khi đăng xuất (không tồn tại hoặc không thuộc người dùng) | Thông báo chung, không nói lý do |
+| 403 | `ACCOUNT_LOCKED` | Đúng thông tin nhưng tài khoản bị khóa | "Tài khoản đã bị khóa" |
+| 503 | `SERVICE_UNAVAILABLE` | Không ghi được blacklist ở Redis (đăng xuất) | Thông báo chung, báo thử lại |
+| 500 | `INTERNAL_ERROR` | Lỗi không dự kiến | "Đã xảy ra lỗi, vui lòng thử lại sau" |
+| 404 | `NOT_FOUND` | Không có đường nào khớp (lỗi của khung Spring MVC) | "Yêu cầu không hợp lệ" |
+| 405 | `METHOD_NOT_ALLOWED` | Đường có thật nhưng sai phương thức HTTP | "Yêu cầu không hợp lệ" |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Kiểu nội dung không được hỗ trợ (không phải JSON) | "Yêu cầu không hợp lệ" |
+
+Ba mã cuối (404, 405, 415) do khung xử lý trả ra, dùng chung một thông báo chung bằng tiếng Việt; thân lỗi không có chi tiết nội bộ (không tên lớp, chuỗi ngoại lệ, SQL). `UNAUTHENTICATED` (401) và `FORBIDDEN` (403) là mã của Gateway, không nằm trong mười mã này.
+
 ## 6. Header Gateway gắn cho service (đọc ở đăng xuất)
 
 | Header | Dùng để |
