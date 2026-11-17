@@ -1,6 +1,6 @@
 # Đồ án 2 – Hệ thống giao đồ ăn trực tuyến tích hợp Flash Sale
 
-Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng đã làm: `001-nen-tang-he-thong` (Maven nhiều module, `discovery-server`, `api-gateway`, hạ tầng Docker Compose). Phiên bản chi tiết: [docs/phien-ban-cong-nghe.md](docs/phien-ban-cong-nghe.md).
+Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng đã làm: `001-nen-tang-he-thong` (Maven nhiều module, `discovery-server`, `api-gateway`, hạ tầng Docker Compose) và `002-tai-khoan` (`identity-service`: đăng ký khách hàng và đối tác, đăng nhập, làm mới, đăng xuất). Phiên bản chi tiết: [docs/phien-ban-cong-nghe.md](docs/phien-ban-cong-nghe.md).
 
 ## Tài liệu
 
@@ -14,6 +14,7 @@ Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng �
 | `docs/frontend-quy-luat-giao-dien.md` | Quy luật giao diện (đọc trước mọi việc có giao diện) |
 | `docs/phien-ban-cong-nghe.md` | Phiên bản công nghệ và image Docker đã dùng |
 | `specs/001-nen-tang-he-thong/` | Spec, plan, tasks, hợp đồng HTTP của gateway, quickstart |
+| `specs/002-tai-khoan/` | Spec, plan, tasks, hợp đồng HTTP của identity-service, quickstart |
 | `database/<service>/V*.sql` | Nguồn chuẩn của cấu trúc bảng (tài liệu lệch SQL thì theo SQL) |
 
 ## Chạy nhanh
@@ -31,8 +32,8 @@ Hai chế độ chạy hạ tầng:
 
 | Chế độ | Lệnh | Dựng gì |
 |--------|------|---------|
-| Mặc định (phát triển) | `docker compose up -d --build` | PostgreSQL, Redis, Kafka, Kafka UI, `discovery-server`. **Không gồm `api-gateway`**: chạy gateway từ máy host bằng `mvnw` hoặc IDE |
-| Demo / kiểm thử tích hợp | `docker compose --profile gateway up -d --build` | Như trên, thêm `api-gateway` trong container |
+| Mặc định (phát triển) | `docker compose up -d --build` | PostgreSQL, Redis, Kafka, Kafka UI, `discovery-server`. **Không gồm `api-gateway` và `identity-service`**: chạy hai service này từ máy host bằng `mvnw` hoặc IDE |
+| Demo / kiểm thử tích hợp | `docker compose --profile gateway up -d --build` | Như trên, thêm `api-gateway` và `identity-service` trong container |
 
 Chạy gateway từ terminal (chế độ mặc định). `JWT_PUBLIC_KEY_LOCATION` phải là đường dẫn tuyệt đối, vì thư mục làm việc của `mvnw -pl` là thư mục module:
 
@@ -44,9 +45,25 @@ $env:JWT_PUBLIC_KEY_LOCATION = "file:$key"
 .\mvnw -pl api-gateway spring-boot:run "-Dspring-boot.run.jvmArguments=-Duser.timezone=UTC"
 ```
 
+Chạy identity-service từ terminal (cổng 8082, quản trị 8083; chạy cùng gateway từ máy host). `JWT_PRIVATE_KEY_LOCATION` cũng phải là đường dẫn tuyệt đối. Thứ tự: hạ tầng → `discovery-server` → identity-service → gateway. Kiểm tra `http://localhost:8761` thấy `IDENTITY-SERVICE` và `API-GATEWAY`:
+
+```powershell
+$priv = (Resolve-Path .\secrets\jwt-private.pem).Path.Replace('\', '/')
+$env:JWT_PRIVATE_KEY_LOCATION = "file:$priv"
+$env:IDENTITY_DB_URL = 'jdbc:postgresql://localhost:5434/identity_db'
+$env:IDENTITY_DB_PASSWORD = 'identity_dev_pwd'     # mật khẩu dev; đổi trước khi demo
+$env:REDIS_HOST = 'localhost'; $env:REDIS_PORT = '6380'
+$env:EUREKA_URL = 'http://localhost:8761/eureka'
+.\mvnw -pl identity-service spring-boot:run "-Dspring-boot.run.jvmArguments=-Duser.timezone=UTC"
+```
+
+Gateway trong container (profile `gateway`) không tới được identity-service chạy ở máy host (IP đăng ký Eureka không đi được từ container): chạy cả hai từ máy host, hoặc cả hai trong Compose. Biến mẫu cho identity-service nằm ở `.env.example`.
+
+Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md).
+
 **Chạy từ IDE trên Windows:** luôn thêm VM option `-Duser.timezone=UTC` (tránh lỗi múi giờ `Asia/Saigon` với PostgreSQL 16).
 
-Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` (cả hai module, cần Docker cho Testcontainers) hoặc `.\mvnw -pl api-gateway test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
+Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả ba module, cần Docker cho Testcontainers; 308 test ngày 2026-11-18) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
 
 ## Cổng ngoài (chỉ bind 127.0.0.1)
 
@@ -59,7 +76,7 @@ Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) ho�
 | 9094 | Kafka | `KAFKA_PORT` | |
 | 8089 | Kafka UI | `KAFKA_UI_PORT` | |
 
-Cổng quản trị `8081` của gateway (kiểm tra sức khỏe cho Docker) không bao giờ được publish.
+Cổng quản trị `8081` của gateway và `8083` của identity-service (kiểm tra sức khỏe cho Docker), cùng cổng API `8082` của identity-service, không bao giờ được publish ra máy host trong Compose: identity-service chỉ nhận yêu cầu qua Gateway. Chạy từ máy host thì 8082 và 8083 nghe trên máy dev.
 
 ## Xử lý xung đột cổng
 

@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-11-18:** tính năng `002-tai-khoan` (identity-service) đã làm xong; kết quả, quyết định mới và hạn chế đã biết ở **mục 11**.
 > **Cập nhật 2026-11-07:** tính năng `001-nen-tang-he-thong` đã làm xong (Maven nhiều module, `discovery-server`, `api-gateway`, Docker Compose); quyết định và hạn chế đã biết ở **mục 10**.
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
 > **Claude / Claude Code:** đọc file này **sau** `ke-hoach-do-an-2.md` (phạm vi, use case, quy ước chung, nhật ký quyết định) và **trước** khi viết code liên quan đến database, entity JPA, Flyway, Kafka consumer/producer hoặc Docker Compose.
@@ -47,7 +48,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 đã xong (mục 10). Còn lại: `002-tai-khoan` và `003-giao-dien-xac-thuc`.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10) và 002 (mục 11) đã xong. Còn lại: `003-giao-dien-xac-thuc`.
 
 ### 1.3 Thời gian biểu
 
@@ -293,7 +294,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 1. **Sinh viên:** mở `csdl-erd.drawio` và `use-case-phan-ra.drawio` bản đã sửa, xuất lại `csdl-hinh-ve.pdf`, `png/` và `use-case-hinh-ve.pdf`.
 2. ~~Tạo repo, đặt `CLAUDE.md`, cài Spec Kit~~ **Xong** (repo đã đẩy lên GitHub).
-3. **Tuần 3:** `001-nen-tang-he-thong` **đã xong** (mục 10); còn `002-tai-khoan` → `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
+3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10) và `002-tai-khoan` (mục 11) **đã xong**; còn `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
 4. Hoàn tất các phần còn lại của tuần 2 sát tuần cần dùng: API spec (OpenAPI), sequence diagram (đặt hàng, kiểm duyệt món, Flash Sale), danh sách Kafka topic chi tiết, wireframe.
 5. Sau tuần 3: đánh giá có giữ Spec Kit không (tiêu chí ở hướng dẫn, mục 9).
 6. Trước khi demo: đổi mật khẩu dev của 6 role và mật khẩu Admin seed, truyền qua biến môi trường.
@@ -358,7 +359,58 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 ### 10.4 Việc kế tiếp cho các tính năng sau
 
-- `002-tai-khoan` (identity-service): cấp token đúng hợp đồng `contracts/auth-token.md`, ghi `auth:blacklist:{jti}` và `auth:user-revoked:{userId}`; thêm `role-rules` thật cho gateway.
+- ~~`002-tai-khoan` (identity-service)~~ **Xong** (mục 11): cấp token đúng hợp đồng `contracts/auth-token.md`, ghi `auth:blacklist:{jti}`. Phần chưa làm của dòng này: ghi `auth:user-revoked:{userId}` (cần UC30 khóa tài khoản) và `role-rules` thật cho gateway (002 không có đường nào theo vai trò).
 - Mỗi service mới: thêm route trong `application.yml` của gateway (chỉ cấu hình), thêm dòng `COPY <module>/pom.xml` vào Dockerfile của các module khác.
 - Tuần 11: Nginx đứng trước gateway; chỉ tin `X-Forwarded-For` do Nginx đặt.
 - Trước khi demo: đổi mật khẩu dev (`POSTGRES_PASSWORD`, sáu mật khẩu role, Admin seed).
+
+
+## 11. Tính năng 002-tai-khoan: đã xong (2026-11-18)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/002-tai-khoan/` (kết quả chạy đầu-cuối ghi ở cuối `tasks.md`). Hợp đồng HTTP: `specs/002-tai-khoan/contracts/identity-api.md`. Phiên bản đã dùng: `docs/phien-ban-cong-nghe.md` mục 5.
+
+### 11.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| `identity-service` (module Maven thứ ba) | Cổng 8082, quản trị 8083, gói `vn.giaodoan.identity`. Đăng ký khách hàng và đối tác (chỉ bước tài khoản), đăng nhập, làm mới, đăng xuất. Flyway chạy `V1`, `V2` có sẵn (nguồn ở `database/identity-service`, Maven chép vào `db/migration` lúc build) |
+| Token | JWT RS256 đúng năm claim `sub`, `roles`, `jti`, `iat`, `exp` (hạn 15 phút), chỉ ký bằng khóa bí mật; refresh token 32 byte ngẫu nhiên Base64URL, DB chỉ lưu SHA-256 (hạn 7 ngày, không xoay vòng) |
+| Outbox | `UserRegistered` (`PENDING`, topic `user-events`) ghi cùng giao dịch với `users` và `user_roles` |
+| `api-gateway` | Thêm bốn đường công khai và hai header `X-Token-Id`, `X-Token-Expires-At`; cập nhật `application-test.yml` và test của cổng |
+| Docker | `identity-service/Dockerfile`; service `identity-service` trong profile `gateway` của `docker-compose.yml` (không publish cổng); biến identity trong `.env.example` |
+| Kiểm thử | **308 test, 0 lỗi, 0 bỏ qua** (`.\mvnw test`, 2026-11-18): `identity-service` 174, `api-gateway` 132 (106 của 001 cộng 26 của 002), `discovery-server` 2. PostgreSQL 16 và Redis 8 thật qua Testcontainers. Kịch bản đầu-cuối `scripts/smoke-002.ps1` qua Gateway thật: 70 kịch bản, 70 đạt |
+| Đo hiệu năng (SC-008) | Qua Gateway thật, mỗi loại 10 lần: đăng ký tb 230 ms / lớn nhất 294 ms, đăng nhập tb 284 / 346 ms, làm mới tb 62 / 89 ms (đều dưới 1 giây). Đăng ký rồi đăng nhập xong (SC-001, thời gian máy): 0,49 giây |
+| Tài liệu | Sơ đồ tuần tự `docs/so-do-tuan-tu-tai-khoan-va-gateway.md` và hợp đồng 001 (`gateway-http.md`, `auth-token.md`) đã cập nhật cho khớp; `docs/phien-ban-cong-nghe.md` mục 5 |
+
+### 11.2 Quyết định mới
+
+| Chủ đề | Quyết định |
+| --- | --- |
+| Truyền refresh token | Thân JSON `{"refreshToken": "..."}` ở làm mới và đăng xuất. Không đổi claim JWT của 001 |
+| Hai header mới của Gateway | `X-Token-Id` (= `jti`) và `X-Token-Expires-At` (= `exp`, giây epoch); Gateway xóa mọi giá trị do người gọi gửi. identity-service cần chúng để blacklist đúng access token đang dùng |
+| Thứ tự đăng xuất | Kiểm tra refresh token thuộc đúng `X-User-Id` → thu hồi ở DB (giao dịch riêng, commit) → ghi blacklist ở Redis. Redis không bao giờ nằm trong giao dịch DB. Redis lỗi sau khi DB đã commit: 503 và gọi lại là an toàn (refresh token đúng chủ đã thu hồi hoặc hết hạn vẫn được chấp nhận) |
+| Đăng xuất bằng refresh token của người khác | 400 `INVALID_REFRESH_TOKEN`, cùng mã, thông điệp và cấu trúc với "refresh token không tồn tại" (không lộ thông tin), không ghi gì. Refresh token của **thiết bị khác cùng tài khoản** thì hợp lệ (204), vì access token không mang mã phiên |
+| TTL khóa blacklist | `max(exp − now, 0) + 60` giây (`exp − now` làm tròn lên), luôn ghi kể cả khi `exp ≤ now`. 60 giây là thuộc tính `app.security.blacklist-clock-skew`, khớp độ lệch `exp` mà Gateway chấp nhận; đổi một bên thì đổi bên kia |
+| Bốn đường công khai | `/api/identity-service/auth/register/customer`, `/register/merchant`, `/login`, `/refresh`: khớp chính xác, không `/auth/**` (sẽ mở luôn đăng xuất) |
+| Cổng | identity-service 8082, quản trị 8083 (không publish). `eureka.instance.prefer-ip-address=true` |
+| Không có `V3` | `V1` và `V2` của identity không bị sửa; `status` đặt `ACTIVE` tường minh trong mã (mặc định cột là `UNVERIFIED`) |
+| Không dùng `spring-boot-starter-security` | identity-service chỉ có `spring-security-crypto` (BCrypt) và `spring-security-oauth2-jose` (ký). Không giải mã JWT: việc đó chỉ Gateway làm |
+| Mật khẩu và SĐT | Mật khẩu 8–64 ký tự ASCII in được (`0x21`–`0x7E`, không dấu cách), có chữ cái và chữ số. SĐT 10 chữ số bắt đầu bằng 0, chấp nhận khoảng trắng và dấu chấm rồi chuẩn hóa. Hai đường đăng ký riêng, không có trường vai trò do người gọi gửi |
+| Không rò bí mật vào log | `toString()` của mọi record mang mật khẩu hoặc token che giá trị bằng `***` (Spring ghi log DEBUG các đối tượng yêu cầu và phản hồi bằng `toString()`); có test `NoSecretLeakTest` với `org.springframework.web` ở DEBUG |
+| `ip_address` của phiên | Lấy phần tử cuối của `X-Forwarded-For` (do Gateway thêm), không tin giá trị client tự gửi; đã kiểm chứng qua Gateway thật với giá trị giả |
+
+### 11.3 Hạn chế đã biết
+
+- **Gateway trong container không tới được identity-service chạy ở host:** nếu `api-gateway` chạy trong container (profile `gateway`) còn identity-service chạy từ IDE hoặc `mvnw`, IP mà identity-service đăng ký với Eureka có thể không tới được từ container. Cách chạy hỗ trợ: gateway và identity-service cùng chạy từ `mvnw`/IDE, hoặc cả hai trong Compose.
+- **Job phát outbox chưa làm:** `outbox_events` chỉ được ghi (`PENDING`); không có `@Scheduled`, không có `spring-kafka`. Việc phát lên Kafka dời sang tính năng có notification-service.
+- **Mật khẩu Admin mặc định `Admin@123`** (từ `V2`) và mật khẩu dev của database phải đổi trước khi demo, truyền qua biến môi trường.
+- **Chưa có `auth:user-revoked`:** cần UC30 (khóa tài khoản); đăng nhập và làm mới đã từ chối tài khoản `LOCKED`, kiểm thử bằng cách đặt trạng thái trực tiếp trong DB.
+- **Đăng xuất chỉ thu hồi một thiết bị:** không có "đăng xuất mọi thiết bị" trong 002.
+- **SC-001 đo bằng tay** (gồm thời gian người dùng gõ biểu mẫu) chưa đo; chỉ có thời gian máy (0,49 giây). Thuộc về giao diện (tính năng 003).
+- **Dữ liệu thử của `scripts/smoke-002.ps1`** (tài khoản `smoke<hậu tố>...`) để lại trong `identity_db`; xóa theo quickstart mục 5.
+
+### 11.4 Việc kế tiếp
+
+- `003-giao-dien-xac-thuc`: giao diện đăng ký, đăng nhập, đăng xuất; nơi lưu token ở frontend (ĐM-08); phân biệt 401 `INVALID_CREDENTIALS` và 401 hết hạn bằng trường `code`.
+- UC30 (khóa/mở khóa) sẽ ghi `auth:user-revoked:{userId}` (hợp đồng 001 đã có); khi có notification-service thì làm job phát outbox.
+- Trước khi demo: đổi mật khẩu Admin seed và mật khẩu dev.
