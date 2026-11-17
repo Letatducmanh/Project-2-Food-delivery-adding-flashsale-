@@ -33,5 +33,7 @@ Token thiếu `sub`, `jti` hoặc `iat` bị coi là không hợp lệ (401).
 
 | Khóa | Giá trị | TTL |
 |------|---------|-----|
-| `auth:blacklist:{jti}` | `"1"` | thời gian còn lại của access token |
+| `auth:blacklist:{jti}` | `"1"` | `max(exp − now, 0) + 60` giây (xem ghi chú dưới) |
 | `auth:user-revoked:{userId}` | epoch giây lúc khóa | 15 phút (thời hạn access token) |
+
+**Ghi chú TTL của `auth:blacklist:{jti}` (cập nhật ở tính năng 002):** TTL = `max(exp − now, 0) + 60` giây, với `exp − now` làm tròn lên giây; luôn ghi khóa, kể cả khi `exp ≤ now`. Con số 60 là độ lệch đồng hồ 60 giây mà cổng chấp nhận cho `exp` (mục 3, bước 1): token đã hết hạn dưới 60 giây vẫn qua được bước xác thực của cổng, nên khóa phải sống thêm đúng khoảng đó, nếu không khóa hết hạn trước khi cổng ngừng chấp nhận token và token đã đăng xuất dùng lại được. Ở identity-service giá trị này là thuộc tính `app.security.blacklist-clock-skew` (mặc định 60 giây); đổi độ lệch ở một bên thì phải đổi bên kia.

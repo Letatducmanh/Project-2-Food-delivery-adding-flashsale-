@@ -17,7 +17,7 @@ Route trong 001 tồn tại cho cả 6 tên trên dù service chưa chạy: gọ
 
 | Nhóm | Quy tắc |
 |------|---------|
-| Công khai | Khớp `app.gateway.public-paths`. Không cần token. Gồm tạm: `/api/payment-service/vnpay/ipn`, `/api/payment-service/vnpay/return`. |
+| Công khai | Khớp chính xác một mục của `app.gateway.public-paths` (không ký tự đại diện). Không cần token. Gồm: hai đường VNPay tạm `/api/payment-service/vnpay/ipn`, `/api/payment-service/vnpay/return`, và bốn đường của identity-service (tính năng 002) `/api/identity-service/auth/register/customer`, `/api/identity-service/auth/register/merchant`, `/api/identity-service/auth/login`, `/api/identity-service/auth/refresh`. Đăng xuất `/api/identity-service/auth/logout` **không** công khai. |
 | Cần đăng nhập | Mọi đường còn lại. Token ở header `Authorization: Bearer <JWT>`. |
 | Theo vai trò | Khớp một mục của `app.gateway.role-rules`. Thiếu vai trò ⇒ 403. |
 | Bị chặn | Khớp `app.gateway.denied-paths` (đường quản trị nội bộ). Kiểm **trước xác thực**: luôn 403, có hay không có token. |
@@ -33,6 +33,8 @@ Chỉ đường kiểm tra sức khỏe cần cho Docker là công khai, và nó
 | `Authorization` | vào | `Bearer <JWT>`; chỉ đường WebSocket còn nhận `access_token` trên URL. Route công khai bỏ qua hoàn toàn header này (token hết hạn hay sai không gây 401). Cổng **xóa** `Authorization` trước khi chuyển xuống service, và **gỡ tham số `access_token` khỏi URL ở mọi route** (kể cả route công khai và route thường, nơi tham số này không có tác dụng xác thực), các tham số khác giữ nguyên. |
 | `X-User-Id` | cổng → service | Giá trị claim `sub`. Cổng xóa mọi giá trị do người gọi gửi, kể cả ở route công khai. Route công khai không có header này. |
 | `X-User-Roles` | cổng → service | Mã vai trò viết hoa, cách nhau dấu phẩy, không khoảng trắng, không tiền tố. Ví dụ `CUSTOMER,MERCHANT`. **Giá trị rỗng nghĩa là người dùng đã đăng nhập nhưng không có vai trò nào** (token có `roles` rỗng); route công khai thì không có header này. Cổng cũng xóa giá trị do người gọi gửi. |
+| `X-Token-Id` | cổng → service | Giá trị claim `jti` của access token (thêm ở tính năng 002). Chỉ có khi yêu cầu đã xác thực bằng JWT; route công khai không có. Cổng xóa mọi giá trị do người gọi gửi, kể cả ở route công khai. |
+| `X-Token-Expires-At` | cổng → service | Giá trị claim `exp` của access token: số nguyên giây epoch dạng chuỗi (thêm ở tính năng 002). Chỉ có khi đã xác thực bằng JWT. Cổng xóa mọi giá trị do người gọi gửi. Hai header `X-Token-Id` và `X-Token-Expires-At` để service ghi blacklist của đúng access token đang dùng (identity-service đăng xuất). |
 | `X-Correlation-Id` | vào / ra | UUID. Cổng tự sinh khi thiếu hoặc sai định dạng; luôn có trong phản hồi và chuyển cho service. |
 | `X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity`, `X-RateLimit-Requested-Tokens` | ra | Do `RequestRateLimiter` đặt trên route có rate limit. |
 
