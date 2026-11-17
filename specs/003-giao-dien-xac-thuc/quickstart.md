@@ -16,7 +16,7 @@ cd frontend
 npm install
 Copy-Item .env.example .env.local      # VITE_API_BASE_URL=http://localhost:8080
 npm run dev                            # http://localhost:5173 (strictPort: cổng bận thì báo lỗi, không tự đổi cổng)
-npm test                               # kiểm thử logic (công cụ theo phương án sinh viên chọn ở P1)
+npm test                               # kiểm thử logic (Vitest, P1 phương án A)
 npm run build                          # bản phát hành; trang dev phải biến mất (mục 7)
 ```
 

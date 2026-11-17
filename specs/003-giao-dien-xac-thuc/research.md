@@ -1,6 +1,6 @@
 # Nghiên cứu (Phase 0): Giao diện xác thực
 
-Ngày: 2026-11-18. Mọi phiên bản dưới đây lấy từ npm registry (`npm view`), từ trang cài đặt chính thức, và từ **một lần cài thử thật** trong thư mục tạm ngoài repo (`create-vite` 9.3.4 mẫu `react-ts`, cài đủ gói, chạy `shadcn init` và `shadcn add`, `npm run build` đạt). Không có dấu `NEEDS CLARIFICATION` nào còn lại; các điểm do sinh viên quyết được nêu ở D3, D7, D8 và ở mục "Điểm cần sinh viên duyệt" của plan.md.
+Ngày: 2026-11-18. Mọi phiên bản dưới đây lấy từ npm registry (`npm view`), từ trang cài đặt chính thức, và từ **một lần cài thử thật** trong thư mục tạm ngoài repo (`create-vite` 9.3.4 mẫu `react-ts`, cài đủ gói, chạy `shadcn init` và `shadcn add`, `npm run build` đạt). Không có dấu `NEEDS CLARIFICATION` nào còn lại; các điểm do sinh viên quyết (P1–P6, đã duyệt 2026-11-18) được nêu ở D2, D3, D7, D8 và ở mục "Quyết định của sinh viên" của plan.md.
 
 ## D1. Bộ công cụ và phiên bản
 
@@ -45,11 +45,11 @@ Ngày: 2026-11-18. Mọi phiên bản dưới đây lấy từ npm registry (`np
 
 1. **Font Geist do `init` cài sẵn** (`@fontsource-variable/geist`) không phủ tiếng Việt đầy đủ: gỡ gói và dòng `@import`, thay bằng font đã duyệt (D8).
 2. **Màu và bo góc mặc định của preset `nova` là xám trung tính**: ghi đè toàn bộ bằng token đã duyệt ở `contracts/design-tokens.md`, đặt trong `src/styles/theme.css` (một nơi). Bỏ khối `.dark` và `@custom-variant dark` (không làm chế độ tối).
-3. **`shadcn` nằm ở `dependencies`** và kéo theo gói công cụ có lỗ hổng đã biết (`npm audit`: 6 mức cao, từ `picomatch`, `minimatch` qua `ts-morph`, `@dotenvx/dotenvx`). Gói chỉ cấp `shadcn/tailwind.css` lúc build. **Đề xuất (P5):** chuyển sang `devDependencies`, chạy `npm audit` và ghi kết quả vào `docs/phien-ban-cong-nghe.md`; không dùng `npm audit fix --force` (đòi hạ Vite xuống 6).
+3. **`shadcn` nằm ở `dependencies`** và kéo theo gói công cụ có lỗ hổng đã biết (`npm audit`: 6 mức cao, từ `picomatch`, `minimatch` qua `ts-morph`, `@dotenvx/dotenvx`). Gói chỉ cấp `shadcn/tailwind.css` lúc build. **Quyết định (P5, đã duyệt 2026-11-18):** chuyển sang `devDependencies`, chạy `npm audit` **sau khi chuyển** và ghi kết quả vào `docs/phien-ban-cong-nghe.md`; không dùng `npm audit fix --force` (đòi hạ Vite xuống 6).
 4. **`src/lib/utils.ts` do shadcn 4.23.0 sinh ra `export { cn } from "cn"`** và thêm gói `cn` 0.5.2. Đã kiểm gói: maintainer `shadcn`, repo `github.com/shadcn-ui/cn`, mô tả "thay thế `clsx` + `tailwind-merge`". Chấp nhận như một phần của shadcn (P5); ghi phiên bản vào tài liệu.
 5. `init` ghi `components.json` với `style: radix-nova`, `iconLibrary: lucide`, `rsc: false`: giữ nguyên.
 
-## D3. Nơi lưu phiên và nội dung `localStorage` (cần duyệt: P3)
+## D3. Nơi lưu phiên và nội dung `localStorage` (P3, đã duyệt 2026-11-18)
 
 **Bối cảnh đã chốt (sinh viên, 2026-11-18, ĐM-08 phần 2):** access token chỉ trong bộ nhớ; refresh token ở `localStorage`.
 
@@ -57,11 +57,11 @@ Ngày: 2026-11-18. Mọi phiên bản dưới đây lấy từ npm registry (`np
 
 | Phương án | Mô tả | Hệ quả |
 |-----------|-------|--------|
-| **A (đề xuất)** | Lưu thêm **bản chụp người dùng** `{ id, email, fullName, roles }` (lấy từ phản hồi đăng nhập) cạnh refresh token trong cùng một bản ghi `localStorage` | Đủ để khôi phục giao diện ngay; vai trò trong bản chụp có thể cũ tới lần đăng nhập sau (tối đa 7 ngày). Chỉ ảnh hưởng chặn trang ở giao diện; Gateway và service vẫn kiểm vai trò thật. Dữ liệu cá nhân (email, họ tên) nằm ở `localStorage` cùng nơi với refresh token (rủi ro đánh cắp như spec đã ghi nhận) |
+| **A (đã chọn)** | Lưu thêm **bản chụp người dùng** `{ id, email, fullName, roles }` (lấy từ phản hồi đăng nhập) cạnh refresh token trong cùng một bản ghi `localStorage` | Đủ để khôi phục giao diện ngay; vai trò trong bản chụp có thể cũ tới lần đăng nhập sau (tối đa 7 ngày). Chỉ ảnh hưởng chặn trang ở giao diện; Gateway và service vẫn kiểm vai trò thật. Dữ liệu cá nhân (email, họ tên) nằm ở `localStorage` cùng nơi với refresh token (rủi ro đánh cắp như spec đã ghi nhận) |
 | B | Giải mã payload JWT của access token mới để đọc `roles`; họ tên lấy ở đâu đó khác | Vai trò luôn mới, nhưng frontend phải đọc token (trái tinh thần nguyên tắc III), và vẫn thiếu họ tên: **không giải quyết** được vấn đề |
 | C | Thêm API `GET /auth/me` ở identity-service | Đúng nhất, nhưng **đổi backend**, bị cấm ở tính năng này; nếu muốn thì phải dừng và hỏi |
 
-**Quyết định đề xuất: A.** Khóa: `giaodoan.session.v1`; giá trị JSON `{ v: 1, refreshToken, user }`. Kiểm tra bằng schema khi đọc; sai cấu trúc hoặc JSON hỏng thì coi như chưa đăng nhập và xóa bản ghi. Vai trò trong bản chụp chỉ dùng để điều hướng và chặn trang ở giao diện.
+**Quyết định (sinh viên duyệt 2026-11-18): A.** Khóa: `giaodoan.session.v1`; giá trị JSON `{ v: 1, refreshToken, user }`. Kiểm tra bằng schema khi đọc; sai cấu trúc hoặc JSON hỏng thì coi như chưa đăng nhập và xóa bản ghi. Vai trò trong bản chụp chỉ dùng để điều hướng và chặn trang ở giao diện.
 
 ## D4. Làm mới token một lần duy nhất và phân biệt 401
 
@@ -93,7 +93,7 @@ Máy trạng thái của phiên (xem data-model.md): `restoring` → `authentica
 - `storage` event chỉ kích hoạt ở **tab khác**; tab thực hiện đăng xuất tự cập nhật trực tiếp. Chỉ xử lý "bản ghi bị xóa" (đăng xuất, hết hạn ở tab khác). Đăng nhập ở tab khác không tự đăng nhập tab này (ngoài phạm vi).
 - Hạn chế đã biết: nếu người dùng đóng tab ngay lúc lệnh đăng xuất ở nền chưa chạy xong thì thu hồi ở máy chủ có thể không xảy ra; phiên ở máy vẫn đã xóa (nên chấp nhận, ghi ở quickstart).
 
-## D7. Công cụ kiểm thử tự động (P1, sinh viên chọn)
+## D7. Công cụ kiểm thử tự động (P1: sinh viên đã chọn phương án A, 2026-11-18)
 
 Phạm vi test (FR-031), **chỉ logic**, không test giao diện, không đặt mục tiêu độ phủ: (1) kho phiên: giữ, khôi phục, xóa, tab khác xóa; (2) làm mới một lần khi N yêu cầu cùng `401`; (3) phân biệt `INVALID_CREDENTIALS` / `UNAUTHENTICATED` / `INVALID_REFRESH_TOKEN`, không lặp vô hạn khi lệnh làm mới bị từ chối, thử lại tối đa một lần; (4) logic chặn trang theo đăng nhập và vai trò, khu mặc định theo vai trò; (5) schema form (họ tên, email, số điện thoại chuẩn hóa, mật khẩu); (6) `isSafeInternalPath`; (7) khóa gửi trùng; (8) ánh xạ lỗi máy chủ sang ô trong form.
 
@@ -105,11 +105,11 @@ Phạm vi test (FR-031), **chỉ logic**, không test giao diện, không đặt
 | Hệ quả xấu | Giả lập tay có thể lệch hành vi thật của Axios (cờ thử lại, phiên bản cấu hình) mà test vẫn xanh | Thêm một gói và một khái niệm mới (cú pháp handler); MSW 3 yêu cầu Node ≥22.12 (máy dev 24.19.0 thỏa) |
 | Tương thích đã kiểm | Vitest 5.1.0 `peer vite ^6.4 … ^8`, Node ^22.12 hoặc ^24 | MSW 3.0.6 `engines` Node ≥22.12 |
 
-Lệnh chạy dự kiến cho cả hai: `npm test` (Vitest). Claude **không** chọn; chờ sinh viên.
+**Quyết định (sinh viên, 2026-11-18): phương án A.** Vitest + jsdom + Testing Library; giả lập HTTP bằng adapter Axios tự viết; **không dùng MSW** (phương án B bị loại, không cài `msw`). Lệnh chạy: `npm test` (Vitest). Phạm vi test giữ nguyên danh sách (1)–(8) ở trên; không test giao diện, không đặt mục tiêu độ phủ.
 
 ## D8. Nền móng giao diện (P2, P4)
 
-Chi tiết và bảng token ở `contracts/design-tokens.md` (đề xuất, chờ duyệt). Tóm tắt các điểm đáng chú ý:
+Chi tiết và bảng token ở `contracts/design-tokens.md` (P2: sinh viên duyệt làm bản dựng đầu, chỉnh sau khi xem ảnh chụp giai đoạn A; P4: tên tạm `Giao Nhanh`). Tóm tắt các điểm đáng chú ý:
 
 - Font: **Be Vietnam Pro** qua gói `@fontsource/be-vietnam-pro` (tự lưu, không nhúng link ngoài), nạp tập `vietnamese` và `latin` (+ `latin-ext` nếu cần) ở trọng lượng 400, 500, 600, 700. Phương án thay: Inter bản biến thiên `@fontsource-variable/inter` 5.3.0 (có tập tiếng Việt).
 - Chữ trắng trên `#EE4D2D` chỉ đạt **3,66:1** (đã tính theo công thức WCAG), không đạt 4,5:1 cho chữ nhỏ. Xử lý: tách màu thương hiệu `#EE4D2D` (dùng cho icon, thanh nhấn, chữ lớn ≥24px, vòng focus) khỏi màu hành động `#D1361A` (nền nút, liên kết; trắng trên nó **4,94:1**).
@@ -133,7 +133,7 @@ Không có chỗ nào **mâu thuẫn** buộc đổi backend. Các chỗ lệch 
 | 2 | FR-005: đăng nhập kiểm email đúng định dạng | Đăng nhập chỉ đòi `email` và `password` không rỗng, `email` ≤255; **không** kiểm định dạng | Frontend kiểm chặt hơn máy chủ: chỉ chặn email vốn không thể tồn tại (đăng ký đã ép định dạng). Dùng đúng biểu thức của máy chủ `[^@\s]+@[^@\s.]+(\.[^@\s.]+)+` để không lệch; **không** dùng `z.email()` (quy tắc khác). Email của Admin có sẵn `admin@giaodoan.local` thỏa biểu thức |
 | 3 | FR-007: mật khẩu 8–64 ký tự ASCII in được, không dấu cách, ≥1 chữ cái và ≥1 chữ số | Khớp (`!`…`~`) | Giữ; thông báo dùng đúng câu quy tắc của máy chủ |
 | 4 | FR-007: số điện thoại bỏ khoảng trắng và dấu chấm rồi `0` + 9 chữ số | Khớp; máy chủ lưu 10 chữ số liền | Frontend chuẩn hóa trước rồi gửi dạng 10 chữ số |
-| 5 | FR-018/FR-020: làm mới phiên khôi phục người dùng | Hợp đồng làm mới **không trả người dùng** và không có API "tôi là ai" | Lưu bản chụp người dùng ở `localStorage` (D3, P3, cần duyệt). Không phải mâu thuẫn, nhưng mở rộng nội dung `localStorage` so với "chỉ refresh token" mà sinh viên chốt |
+| 5 | FR-018/FR-020: làm mới phiên khôi phục người dùng | Hợp đồng làm mới **không trả người dùng** và không có API "tôi là ai" | Lưu bản chụp người dùng ở `localStorage` (D3, P3, sinh viên đã duyệt 2026-11-18). Không phải mâu thuẫn, nhưng mở rộng nội dung `localStorage` so với "chỉ refresh token" mà sinh viên chốt trước đó |
 | 6 | FR-020 (US5 kịch bản 5): một thông báo chung khi phiên hết hạn, kể cả tài khoản bị khóa | Làm mới trả `401 INVALID_REFRESH_TOKEN` (không tồn tại, hết hạn, hoặc thu hồi: **không phân biệt**, cùng thông điệp) hoặc `403 ACCOUNT_LOCKED`, hoặc `400 VALIDATION_ERROR` (thiếu `refreshToken`) | Cả ba mã → xóa phiên. Hai thông báo: `ACCOUNT_LOCKED` → "Tài khoản đã bị khóa"; hai mã còn lại → "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại". Tinh chỉnh nhỏ so với spec (spec gộp một câu), nêu ở đây để sinh viên biết |
 | 7 | US7: đăng xuất khi access token đã hết hạn | `/auth/logout` **không công khai**; Gateway trả `401 UNAUTHENTICATED` nếu token hết hạn hoặc đã bị thu hồi | Làm mới rồi thử lại một lần (D6). Token đã bị thu hồi thì làm mới cũng thất bại → phiên đã xóa ở máy, báo "chưa xác nhận" |
 | 8 | Edge case: quá nhiều yêu cầu | Gateway trả `429 TOO_MANY_REQUESTS` (JSON bốn trường); `Retry-After` **không** nằm trong danh sách header CORS lộ ra | Hiển thị câu cố định "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút"; không đọc `Retry-After` |

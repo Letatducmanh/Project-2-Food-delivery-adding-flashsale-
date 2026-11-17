@@ -1,10 +1,10 @@
-# Đề xuất token thiết kế (giai đoạn A) — CHỜ SINH VIÊN DUYỆT
+# Token thiết kế (giai đoạn A)
 
-**Trạng thái: đề xuất, chưa chốt.** Sinh viên có thể sửa bất kỳ dòng nào; sau khi duyệt, các giá trị này được khai báo **một lần** trong `frontend/src/styles/theme.css` (biến theme của Tailwind v4/shadcn), cả giao diện chỉ dùng biến, **cấm mã màu tùy ý** trong thành phần (mục 5.1 file quy luật). Căn cứ: `docs/frontend-quy-luat-giao-dien.md` mục 5 và 11.4. Phong cách lấy *cảm giác* cam đỏ của ShopeeFood, không dùng logo, tên, ảnh, chữ của họ.
+**Trạng thái: sinh viên đã duyệt làm bản dựng đầu (P2, 2026-11-18).** Sinh viên sẽ chỉnh sau khi xem ảnh chụp giai đoạn A; vì mọi giá trị chỉ nằm ở một nơi nên việc chỉnh chỉ đụng `frontend/src/styles/theme.css`. Các giá trị được khai báo **một lần** trong `frontend/src/styles/theme.css` (biến theme của Tailwind v4/shadcn), cả giao diện chỉ dùng biến, **cấm mã màu tùy ý** trong thành phần (mục 5.1 file quy luật). Căn cứ: `docs/frontend-quy-luat-giao-dien.md` mục 5 và 11.4. Phong cách lấy *cảm giác* cam đỏ của ShopeeFood, không dùng logo, tên, ảnh, chữ của họ.
 
 Mọi tỷ lệ tương phản dưới đây **đã tính bằng công thức độ sáng tương đối của WCAG 2.x** (không ước lượng): chữ thường cần ≥4,5:1; chữ lớn (≥24px, hoặc ≥18,66px đậm) và thành phần giao diện không phải chữ (viền ô nhập, vòng focus) cần ≥3:1.
 
-## 1. Font (P2)
+## 1. Font (P2, bản dựng đầu)
 
 | Mục | Đề xuất |
 |-----|---------|
@@ -31,7 +31,7 @@ Mọi tỷ lệ tương phản dưới đây **đã tính bằng công thức đ
 
 Thứ bậc: tên > giá phụ > mô tả (mục 11.4). Giá sale lớn và đậm hơn một cấp so với giá gốc (giá sale `text-xl` 700; giá gốc `text-xs` 400 xám, gạch ngang). Chữ nội dung ≥14px, chữ phụ ≥12px.
 
-## 3. Màu (P2)
+## 3. Màu (P2, bản dựng đầu)
 
 | Token | Giá trị | Dùng cho | Tương phản đã tính |
 |-------|---------|----------|--------------------|
@@ -101,7 +101,7 @@ Sáu **tông** dùng thống nhất; cùng một loại trạng thái luôn cùn
 | | `PREPARING` | Đang chuẩn bị | info-light |
 | | `DELIVERING` | Đang giao | info |
 | | `COMPLETED` | Hoàn tất | success |
-| | `CANCELLED` | Đã hủy | neutral (**P6**: tài liệu ghi "xám/đỏ"; chọn xám, đỏ dành cho lỗi) |
+| | `CANCELLED` | Đã hủy | neutral (**P6, đã duyệt**: tài liệu ghi "xám/đỏ"; chọn xám, đỏ dành cho lỗi) |
 | Duyệt nhà hàng, món | `PENDING` | Chờ duyệt | warning |
 | | `APPROVED` | Đã duyệt | success |
 | | `REJECTED` | Bị từ chối | danger |
@@ -150,7 +150,7 @@ Hai kiểu: **viên tối** Flash Sale (`flash-surface`, chữ số trắng 24px
 |-----|---------|
 | Chế độ tối | **Không làm** (theo yêu cầu): bỏ khối `.dark`, đặt `color-scheme: light` |
 | Biểu tượng | `lucide-react`; không emoji thay icon; khung ảnh thay thế: nền `#F3F4F6` + biểu tượng chén đĩa |
-| Tên thương hiệu tạm (**P4**) | `Giao Nhanh`, logo chữ (một hằng số `BRAND_NAME`); sinh viên cung cấp tên và logo thật thì đổi một chỗ |
+| Tên thương hiệu tạm (**P4, đã duyệt**) | `Giao Nhanh`, logo chữ (một hằng số `BRAND_NAME`); sinh viên cung cấp tên và logo thật thì đổi một chỗ |
 | Trợ năng | Mọi nút, ô nhập thao tác bằng bàn phím và có nhãn; vòng focus luôn thấy (2px `ring`); thông báo lỗi dùng `role="alert"`, ô lỗi có `aria-invalid` và `aria-describedby` |
 
 ## 10. Tám thành phần cốt lõi và trạng thái trang dev phải hiện

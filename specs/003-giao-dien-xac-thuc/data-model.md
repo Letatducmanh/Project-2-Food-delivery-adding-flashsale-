@@ -24,7 +24,7 @@ Lấy từ trường `user` của phản hồi đăng nhập; không đổi tron
 | `user` (`SessionUser`) | Cùng bản ghi `localStorage` | Cập nhật mỗi lần đăng nhập |
 | `notice` (một thông báo hiển thị một lần) | Bộ nhớ (kho phiên) | Ví dụ "Phiên đăng nhập đã hết hạn…", "Tài khoản đã bị khóa", "Đã đăng xuất, chưa xác nhận với máy chủ" |
 
-Bản ghi `localStorage` (phụ thuộc vào duyệt P3):
+Bản ghi `localStorage` (P3, sinh viên đã duyệt 2026-11-18):
 
 ```json
 { "v": 1, "refreshToken": "<chuỗi 43 ký tự>", "user": { "id": 42, "email": "khach@example.com", "fullName": "Nguyễn Văn A", "roles": ["CUSTOMER"] } }

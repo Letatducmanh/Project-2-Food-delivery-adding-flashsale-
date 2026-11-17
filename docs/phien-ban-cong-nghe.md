@@ -120,10 +120,10 @@ Môi trường dev: Node.js **24.19.0**, npm **11.17.0**. Yêu cầu `engines` c
 | `zod` | 4.6.7 | |
 | `axios` | 1.21.1 | |
 | `@tanstack/react-query` | 5.108.0 | |
-| `@fontsource/be-vietnam-pro` | 5.3.0 | Font tự lưu trong gói (đề xuất, chờ sinh viên duyệt); có tập ký tự `vietnamese`, `latin`, `latin-ext`, trọng lượng 400, 500, 600, 700 |
+| `@fontsource/be-vietnam-pro` | 5.3.0 | Font tự lưu trong gói (bảng token đã duyệt làm bản dựng đầu, 2026-11-18); có tập ký tự `vietnamese`, `latin`, `latin-ext`, trọng lượng 400, 500, 600, 700 |
 | `oxlint` | 1.94.0 | Công cụ lint do mẫu `create-vite` 9.3.4 chọn sẵn |
 
-Thư viện kiểm thử (**đề xuất, chờ sinh viên duyệt**, xem `specs/003-giao-dien-xac-thuc/research.md` D7): `vitest` 5.1.0, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.12, `msw` 3.0.6 (`msw` chỉ dùng nếu chọn phương án B).
+Thư viện kiểm thử (**sinh viên đã chọn phương án A ngày 2026-11-18**, xem `specs/003-giao-dien-xac-thuc/research.md` D7): `vitest` 5.1.0, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.12. Giả lập HTTP bằng adapter Axios tự viết; **không dùng MSW**.
 
 Chưa thêm thư viện STOMP (thuộc tính năng thông báo).
 

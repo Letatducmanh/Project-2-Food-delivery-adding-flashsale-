@@ -13,17 +13,17 @@ Dựng ứng dụng web React đầu tiên của hệ thống, ở thư mục `f
 
 Không đổi `identity-service`, `api-gateway` hay bất kỳ backend nào. Frontend chỉ gọi năm đường đã có ở `specs/002-tai-khoan/contracts/identity-api.md` qua Gateway (`/api/identity-service/auth/...`).
 
-Phiên bản và cách cài đã được tra và **cài thử thật** ngoài repo (xem [research.md](research.md) D1, D2 và `docs/phien-ban-cong-nghe.md` mục 6). Ba điểm cần sinh viên duyệt trước `/speckit-tasks` nằm ở mục "Điểm cần sinh viên duyệt" bên dưới (kiểm thử, token thiết kế, nội dung `localStorage`).
+Phiên bản và cách cài đã được tra và **cài thử thật** ngoài repo (xem [research.md](research.md) D1, D2 và `docs/phien-ban-cong-nghe.md` mục 6). Sáu quyết định của sinh viên (P1–P6, đã duyệt 2026-11-18: kiểm thử, token thiết kế, nội dung `localStorage`, tên tạm, gói `shadcn`, màu `CANCELLED`) ghi ở mục "Quyết định của sinh viên" bên dưới.
 
 ## Technical Context
 
 **Language/Version**: TypeScript 7.0.2 (mẫu `create-vite` 9.3.4 ghim `~7.0.2`); React 19.3.1; Node.js 24.19.0 / npm 11.17.0 trên máy dev (mọi `engines` thỏa, xem `docs/phien-ban-cong-nghe.md` mục 6).
 
-**Primary Dependencies** (bản đã cài thử ngày 2026-11-18): Vite 8.3.8, `@vitejs/plugin-react` 6.3.0, Tailwind CSS 4.3.5 + `@tailwindcss/vite`, shadcn CLI 4.23.0 (kiểu `radix-nova`, gói `radix-ui` 1.8.1, `class-variance-authority`, `clsx`, `tailwind-merge`, `cn` 0.5.2, `tw-animate-css`), `lucide-react` 1.74.0, `react-router` 8.5.1 (data mode: `createBrowserRouter` từ `react-router`, `RouterProvider` từ `react-router/dom`), `react-hook-form` 7.92.0 + `@hookform/resolvers` 7.0.7 + `zod` 4.6.7, `axios` 1.21.1, `@tanstack/react-query` 5.108.0, `@fontsource/be-vietnam-pro` 5.3.0 (đề xuất, chờ duyệt). **Không** thêm STOMP, không thêm thư viện giao diện ngoài shadcn/ui.
+**Primary Dependencies** (bản đã cài thử ngày 2026-11-18): Vite 8.3.8, `@vitejs/plugin-react` 6.3.0, Tailwind CSS 4.3.5 + `@tailwindcss/vite`, shadcn CLI 4.23.0 (kiểu `radix-nova`, gói `radix-ui` 1.8.1, `class-variance-authority`, `clsx`, `tailwind-merge`, `cn` 0.5.2, `tw-animate-css`), `lucide-react` 1.74.0, `react-router` 8.5.1 (data mode: `createBrowserRouter` từ `react-router`, `RouterProvider` từ `react-router/dom`), `react-hook-form` 7.92.0 + `@hookform/resolvers` 7.0.7 + `zod` 4.6.7, `axios` 1.21.1, `@tanstack/react-query` 5.108.0, `@fontsource/be-vietnam-pro` 5.3.0 (theo bảng token đã duyệt làm bản dựng đầu, P2). **Không** thêm STOMP, không thêm thư viện giao diện ngoài shadcn/ui.
 
 **Storage**: Không có database. Trình duyệt: `localStorage` khóa `giaodoan.session.v1` (refresh token và bản chụp người dùng; xem data-model.md); access token chỉ trong biến bộ nhớ của module phiên.
 
-**Testing**: **Chờ sinh viên chọn** giữa hai phương án (A: Vitest + Testing Library + jsdom, mock HTTP bằng adapter Axios tự viết; B: như A cộng MSW). Xem research.md D7. Chỉ test logic (FR-031); không test giao diện, không đặt mục tiêu độ phủ.
+**Testing**: **Đã chọn phương án A (P1, 2026-11-18):** Vitest 5.1.0 + jsdom 31.0.1 + Testing Library (`@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.12); giả lập HTTP bằng **adapter Axios tự viết**; **không dùng MSW**. Xem research.md D7. Chỉ test logic (FR-031); không test giao diện, không đặt mục tiêu độ phủ.
 
 **Target Platform**: Trình duyệt hiện đại, điện thoại trước (390px), máy tính sau (1280px). Dev server Vite cổng **5173** với `strictPort: true` (khớp `CORS_ALLOWED_ORIGINS` mặc định `http://localhost:5173` của Gateway; mở bằng `localhost`, không dùng `127.0.0.1`).
 
@@ -46,20 +46,20 @@ Phiên bản và cách cài đã được tra và **cài thử thật** ngoài r
 | III | Xác thực tập trung tại Gateway | Đạt | Frontend **không giải mã JWT**: không đọc claim, không tính hạn; vai trò lấy từ phản hồi đăng nhập (xem D3). Token gửi bằng `Authorization: Bearer`. Việc chặn trang ở giao diện chỉ để trải nghiệm. Bí mật không vào Git. |
 | IV | Schema do Flyway quản lý | Đạt (không áp dụng) | Không có migration. |
 | V | Spec-Driven, từng bước có duyệt | Đạt | Plan dừng để duyệt; không viết code trước `tasks.md`. Giai đoạn A có cổng duyệt ảnh trước giai đoạn B. Không làm UC09, UC10 hay Should/Could. |
-| VI | Hỏi, không đoán | Đạt, có ba điểm chờ duyệt | Phiên bản tra npm registry, tài liệu chính thức và cài thử. Ba điểm do sinh viên quyết (kiểm thử, token thiết kế, nội dung `localStorage`) được nêu rõ, không tự chốt. ĐM-08 phần 2 đã do sinh viên chốt (bộ nhớ + `localStorage`). |
+| VI | Hỏi, không đoán | Đạt | Phiên bản tra npm registry, tài liệu chính thức và cài thử. Sáu điểm do sinh viên quyết (P1–P6) đã được duyệt 2026-11-18, không tự chốt. ĐM-08 phần 2 do sinh viên chốt (bộ nhớ + `localStorage`) và P3 mở rộng nội dung `localStorage` (đã duyệt). |
 
-**Kết quả sau Phase 1:** không có vi phạm; không cần mục Complexity Tracking. Điểm đáng chú ý: `localStorage` chứa thêm bản chụp người dùng (xem D3) mở rộng quyết định ĐM-08 phần 2, nên cần sinh viên duyệt.
+**Kết quả sau Phase 1:** không có vi phạm; không cần mục Complexity Tracking. Điểm đáng chú ý: `localStorage` chứa thêm bản chụp người dùng (xem D3) mở rộng quyết định ĐM-08 phần 2; đã được sinh viên duyệt (P3).
 
-## Điểm cần sinh viên duyệt (trước `/speckit-tasks`)
+## Quyết định của sinh viên (đã duyệt 2026-11-18)
 
-| # | Điểm | Plan đề xuất | Chi tiết |
-|---|------|--------------|----------|
-| P1 | Công cụ kiểm thử tự động (FR-031) | **Hai phương án A và B, chưa chọn** | research.md D7 |
-| P2 | Bảng token thiết kế giai đoạn A (font, thang chữ, màu, tương phản nút, chiều cao, safe-area, chuyển động) | Đề xuất đầy đủ, **chưa chốt** | [contracts/design-tokens.md](contracts/design-tokens.md) |
-| P3 | `localStorage` lưu thêm bản chụp người dùng (id, email, họ tên, vai trò) cạnh refresh token | Đề xuất lưu, vì hợp đồng làm mới không trả người dùng và không có API "tôi là ai" | research.md D3, data-model.md |
-| P4 | Tên thương hiệu tạm hiển thị ở logo chữ | `Giao Nhanh` (hằng số một nơi, đổi được) | design-tokens.md mục 9 |
-| P5 | Gói `shadcn` chuyển sang `devDependencies`; chấp nhận gói `cn` 0.5.2 do shadcn sinh | Có | research.md D2 |
-| P6 | Màu huy hiệu `CANCELLED` (tài liệu ghi "xám/đỏ") | Xám trung tính; đỏ dành cho lỗi, từ chối, thất bại | design-tokens.md mục 6 |
+| # | Điểm | Quyết định | Chi tiết |
+|---|------|------------|----------|
+| P1 | Công cụ kiểm thử tự động (FR-031) | **Phương án A:** Vitest + Testing Library + jsdom; giả lập HTTP bằng adapter Axios tự viết; **không dùng MSW** | research.md D7 |
+| P2 | Bảng token thiết kế giai đoạn A | **Duyệt bảng làm bản dựng đầu.** Sinh viên chỉnh sau khi xem ảnh chụp giai đoạn A; **mọi giá trị chỉ nằm ở `src/styles/theme.css`** nên chỉnh một nơi | [contracts/design-tokens.md](contracts/design-tokens.md) |
+| P3 | `localStorage` lưu thêm bản chụp người dùng (id, email, họ tên, vai trò) cạnh refresh token | **Có** | research.md D3, data-model.md |
+| P4 | Tên thương hiệu tạm hiển thị ở logo chữ | **`Giao Nhanh`**, hằng số `BRAND_NAME` ở một nơi | design-tokens.md mục 9 |
+| P5 | Gói `shadcn` chuyển sang `devDependencies`; chấp nhận gói `cn` 0.5.2 | **Có.** Sau khi chuyển, chạy `npm audit` và ghi kết quả vào `docs/phien-ban-cong-nghe.md` | research.md D2 |
+| P6 | Màu huy hiệu `CANCELLED` (tài liệu ghi "xám/đỏ") | **Xám** (tông `neutral`); đỏ dành cho lỗi, từ chối, thất bại | design-tokens.md mục 6 |
 
 ## Giai đoạn A: nền móng và điểm dừng
 
@@ -90,7 +90,7 @@ specs/003-giao-dien-xac-thuc/
 ├── contracts/
 │   ├── api-client.md             # Cách frontend gọi API identity, bảng mã lỗi, thuật toán làm mới
 │   ├── ui-routes.md              # Đường dẫn, khung trang, chặn trang, quay lại sau đăng nhập
-│   └── design-tokens.md          # Đề xuất token thiết kế giai đoạn A (chờ duyệt)
+│   └── design-tokens.md          # Token thiết kế giai đoạn A (đã duyệt làm bản dựng đầu)
 ├── checklists/requirements.md
 ├── screenshots/                  # Ảnh chụp 390px và 1280px (giai-doan-a/, giai-doan-b/)
 └── tasks.md                      # Do /speckit-tasks tạo, KHÔNG tạo ở bước plan
@@ -130,7 +130,7 @@ frontend/
     ├── mocks/                    # dữ liệu mẫu có kiểu cho trang dev
     ├── lib/                      # http.ts (Axios), env.ts, errors.ts, format.ts (tiền, thời gian), status.ts (24 nhãn), utils.ts (cn)
     ├── styles/                   # theme.css: biến màu, font, bo góc (một nơi)
-    └── test/                     # cấu hình test, dựng giả lập (theo phương án đã chọn ở P1)
+    └── test/                     # cấu hình test, adapter Axios giả lập tự viết (P1, phương án A)
 ```
 
 Thay đổi ngoài `frontend/`: thêm `frontend` vào `.gitignore` các mục `node_modules/`, `dist/`, `.env.local`, `.playwright-mcp/`; mục "Lệnh thường dùng" của `CLAUDE.md` thêm lệnh frontend (khi sinh viên duyệt). **Không** sửa `pom.xml`, Dockerfile hay Compose.
