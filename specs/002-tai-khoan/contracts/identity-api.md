@@ -95,7 +95,7 @@ Lỗi:
 | HTTP | `code` | Khi nào |
 |------|--------|---------|
 | 400 | `VALIDATION_ERROR` | Thiếu hoặc rỗng `refreshToken` |
-| 401 | `INVALID_REFRESH_TOKEN` | Không tồn tại, hết hạn hoặc đã thu hồi (cùng thông điệp, không nói lý do); buộc đăng nhập lại |
+| 401 | `INVALID_REFRESH_TOKEN` | Không tồn tại, hết hạn hoặc đã thu hồi (cùng thông điệp "Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại", không nói lý do); buộc đăng nhập lại |
 | 403 | `ACCOUNT_LOCKED` | Tài khoản bị khóa; buộc đăng nhập lại |
 
 ## 4. Đăng xuất (thiết bị hiện tại)
@@ -109,7 +109,7 @@ Lỗi:
 | HTTP | `code` | Khi nào |
 |------|--------|---------|
 | 400 | `VALIDATION_ERROR` | Thiếu hoặc rỗng `refreshToken` |
-| 400 | `INVALID_REFRESH_TOKEN` | Refresh token không tồn tại **hoặc không thuộc người dùng đang đăng nhập** (không phân biệt hai trường hợp); không thu hồi gì, không ghi blacklist |
+| 400 | `INVALID_REFRESH_TOKEN` | Refresh token không tồn tại **hoặc không thuộc người dùng đang đăng nhập** (không phân biệt hai trường hợp: cùng mã, cùng thông điệp "Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại", cùng cấu trúc); không thu hồi gì, không ghi blacklist |
 | 401 | `UNAUTHENTICATED` | Do Gateway: thiếu token, token sai, hết hạn, đã thu hồi |
 | 400 | `VALIDATION_ERROR` | `X-User-Id` thiếu hoặc không phải số (không xảy ra qua Gateway; bảo vệ khi gọi thẳng) |
 | 503 | `SERVICE_UNAVAILABLE` | Không ghi được blacklist ở Redis; refresh token của phiên **đã bị thu hồi**, thử lại an toàn |
@@ -139,7 +139,7 @@ Mã HTTP do thao tác đặt (cùng một `code` có thể đi với mã HTTP kh
 | 400 | `VALIDATION_ERROR` | Thiếu hoặc sai trường, JSON hỏng hoặc sai kiểu, header bắt buộc thiếu | "Dữ liệu không hợp lệ" (lỗi theo trường nằm ở `errors[]`); JSON hỏng: "Dữ liệu yêu cầu không hợp lệ" |
 | 409 | `CONFLICT` | Email và/hoặc số điện thoại đã dùng | Theo từng trường trong `errors[]` (mục 1) |
 | 401 | `INVALID_CREDENTIALS` | Sai email hoặc mật khẩu (không phân biệt) | "Email hoặc mật khẩu không đúng" |
-| 401 / 400 | `INVALID_REFRESH_TOKEN` | 401 khi làm mới; 400 khi đăng xuất (không tồn tại hoặc không thuộc người dùng) | Thông báo chung, không nói lý do |
+| 401 / 400 | `INVALID_REFRESH_TOKEN` | 401 khi làm mới; 400 khi đăng xuất (không tồn tại hoặc không thuộc người dùng) | "Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại" (chung cho cả hai nơi, không nói lý do) |
 | 403 | `ACCOUNT_LOCKED` | Đúng thông tin nhưng tài khoản bị khóa | "Tài khoản đã bị khóa" |
 | 503 | `SERVICE_UNAVAILABLE` | Không ghi được blacklist ở Redis (đăng xuất) | Thông báo chung, báo thử lại |
 | 500 | `INTERNAL_ERROR` | Lỗi không dự kiến | "Đã xảy ra lỗi, vui lòng thử lại sau" |
