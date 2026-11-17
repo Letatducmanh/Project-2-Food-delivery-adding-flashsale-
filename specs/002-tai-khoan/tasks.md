@@ -154,13 +154,13 @@ description: "Danh sách task cho tính năng 002-tai-khoan"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T051 [P] [US3] Tạo `identity-service/src/test/java/vn/giaodoan/identity/auth/RefreshTest.java` (tích hợp): làm mới thành công → `200` với `accessToken` mới (`jti` khác token lúc đăng nhập, `iat`/`exp` mới, `exp − iat = 900`), `tokenType="Bearer"`, `expiresIn=900`, **không có** trường `refreshToken`; gọi 5 lần liên tiếp cùng refresh token đều `200`; dòng `refresh_tokens` không đổi sau các lần gọi (`revoked_at` NULL, `expires_at` và `token_hash` giữ nguyên, không có dòng mới: SC-005, FR-019); không gửi `Authorization` vẫn thành công; vai trò trong token là vai trò **hiện tại** (đổi `user_roles` bằng `JdbcTemplate` rồi làm mới → token mới có vai trò mới)
-- [ ] T052 [P] [US3] Tạo `identity-service/src/test/java/vn/giaodoan/identity/auth/RefreshFailureTest.java` (tích hợp): refresh token ngẫu nhiên không tồn tại, chuỗi cắt ngắn, chuỗi có khoảng trắng → `401 INVALID_REFRESH_TOKEN`; hết hạn (đặt `expires_at` trong quá khứ) → `401 INVALID_REFRESH_TOKEN`; đã thu hồi (đặt `revoked_at`) → `401 INVALID_REFRESH_TOKEN`; ba trường hợp trên cùng một `message` (không nói lý do); tài khoản `LOCKED` với refresh token còn hạn → `403 ACCOUNT_LOCKED` và không cấp token; thiếu hoặc rỗng `refreshToken` → `400 VALIDATION_ERROR`
+- [x] T051 [P] [US3] Tạo `identity-service/src/test/java/vn/giaodoan/identity/auth/RefreshTest.java` (tích hợp): làm mới thành công → `200` với `accessToken` mới (`jti` khác token lúc đăng nhập, `iat`/`exp` mới, `exp − iat = 900`), `tokenType="Bearer"`, `expiresIn=900`, **không có** trường `refreshToken`; gọi 5 lần liên tiếp cùng refresh token đều `200`; dòng `refresh_tokens` không đổi sau các lần gọi (`revoked_at` NULL, `expires_at` và `token_hash` giữ nguyên, không có dòng mới: SC-005, FR-019); không gửi `Authorization` vẫn thành công; vai trò trong token là vai trò **hiện tại** (đổi `user_roles` bằng `JdbcTemplate` rồi làm mới → token mới có vai trò mới)
+- [x] T052 [P] [US3] Tạo `identity-service/src/test/java/vn/giaodoan/identity/auth/RefreshFailureTest.java` (tích hợp): refresh token ngẫu nhiên không tồn tại, chuỗi cắt ngắn, chuỗi có khoảng trắng → `401 INVALID_REFRESH_TOKEN`; hết hạn (đặt `expires_at` trong quá khứ) → `401 INVALID_REFRESH_TOKEN`; đã thu hồi (đặt `revoked_at`) → `401 INVALID_REFRESH_TOKEN`; ba trường hợp trên cùng một `message` (không nói lý do); tài khoản `LOCKED` với refresh token còn hạn → `403 ACCOUNT_LOCKED` và không cấp token; thiếu hoặc rỗng `refreshToken` → `400 VALIDATION_ERROR`
 
 ### Implementation for User Story 3
 
-- [ ] T053 [US3] Tạo `identity-service/src/main/java/vn/giaodoan/identity/auth/RefreshRequest.java` (`@NotBlank refreshToken`), `RefreshResponse.java` (`accessToken`, `tokenType`, `expiresIn`) và `RefreshService.java`: băm token nhận được → `findByTokenHash` → không có, `revoked_at` khác NULL hoặc `expires_at <= now` thì `401 INVALID_REFRESH_TOKEN` (một thông điệp chung) → tải user, `LOCKED` thì `403 ACCOUNT_LOCKED` → cấp access token mới bằng vai trò hiện tại của user. Không ghi gì vào DB (không xoay vòng, không gia hạn)
-- [ ] T054 [US3] Thêm `POST /auth/refresh` vào `AuthController` → `200` + `RefreshResponse`. Chạy T051, T052 và sửa cho đến khi xanh
+- [x] T053 [US3] Tạo `identity-service/src/main/java/vn/giaodoan/identity/auth/RefreshRequest.java` (`@NotBlank refreshToken`), `RefreshResponse.java` (`accessToken`, `tokenType`, `expiresIn`) và `RefreshService.java`: băm token nhận được → `findByTokenHash` → không có, `revoked_at` khác NULL hoặc `expires_at <= now` thì `401 INVALID_REFRESH_TOKEN` (một thông điệp chung) → tải user, `LOCKED` thì `403 ACCOUNT_LOCKED` → cấp access token mới bằng vai trò hiện tại của user. Không ghi gì vào DB (không xoay vòng, không gia hạn)
+- [x] T054 [US3] Thêm `POST /auth/refresh` vào `AuthController` → `200` + `RefreshResponse`. Chạy T051, T052 và sửa cho đến khi xanh
 
 **Checkpoint**: US3 độc lập: đăng nhập rồi làm mới nhiều lần.
 
@@ -198,11 +198,11 @@ description: "Danh sách task cho tính năng 002-tai-khoan"
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T063 [P] [US5] Tạo `identity-service/src/test/java/vn/giaodoan/identity/auth/RegisterMerchantTest.java` (tích hợp): `POST /auth/register/merchant` hợp lệ → `201`, `roles=["MERCHANT"]`, không có token, `status='ACTIVE'`, đúng một dòng `user_roles` với `MERCHANT`, đúng một `outbox_events` `UserRegistered` `PENDING` có `payload.role = "MERCHANT"`; gửi `"role":"ADMIN"` vẫn chỉ `MERCHANT`; đăng nhập tài khoản đó → `200`, `user.roles=["MERCHANT"]`, token có `roles` là `["MERCHANT"]`; email đã đăng ký ở `/auth/register/customer` gửi lại ở `/auth/register/merchant` → `409 CONFLICT` "Email đã được dùng" (và ngược lại); các quy tắc kiểm tra dữ liệu giống đăng ký khách hàng (mẫu một mật khẩu ngoài ASCII → `400` cùng thông báo); tài khoản đối tác chưa có hồ sơ quán vẫn đăng nhập được
+- [x] T063 [P] [US5] Tạo `identity-service/src/test/java/vn/giaodoan/identity/auth/RegisterMerchantTest.java` (tích hợp): `POST /auth/register/merchant` hợp lệ → `201`, `roles=["MERCHANT"]`, không có token, `status='ACTIVE'`, đúng một dòng `user_roles` với `MERCHANT`, đúng một `outbox_events` `UserRegistered` `PENDING` có `payload.role = "MERCHANT"`; gửi `"role":"ADMIN"` vẫn chỉ `MERCHANT`; đăng nhập tài khoản đó → `200`, `user.roles=["MERCHANT"]`, token có `roles` là `["MERCHANT"]`; email đã đăng ký ở `/auth/register/customer` gửi lại ở `/auth/register/merchant` → `409 CONFLICT` "Email đã được dùng" (và ngược lại); các quy tắc kiểm tra dữ liệu giống đăng ký khách hàng (mẫu một mật khẩu ngoài ASCII → `400` cùng thông báo); tài khoản đối tác chưa có hồ sơ quán vẫn đăng nhập được
 
 ### Implementation for User Story 5
 
-- [ ] T064 [US5] Thêm `POST /auth/register/merchant` vào `AuthController` → `201` + `RegistrationResponse`, gọi `RegistrationService` với `RoleCode.MERCHANT`. Không tạo bảng, không gọi service khác, không hồ sơ quán. Chạy T063 và sửa cho đến khi xanh
+- [x] T064 [US5] Thêm `POST /auth/register/merchant` vào `AuthController` → `201` + `RegistrationResponse`, gọi `RegistrationService` với `RoleCode.MERCHANT`. Không tạo bảng, không gọi service khác, không hồ sơ quán. Chạy T063 và sửa cho đến khi xanh
 
 **Checkpoint**: Cả năm story chạy; `.\mvnw -pl identity-service test` xanh.
 
