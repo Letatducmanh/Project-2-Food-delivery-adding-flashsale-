@@ -63,3 +63,33 @@ Lưu ý:
 - https://spring.io/projects/spring-boot và https://spring.io/projects/spring-cloud: phiên bản GA, ma trận tương thích Boot và Cloud.
 - Cây phụ thuộc Maven đã giải ngày 2026-11-06 (bảng 1 và 2).
 - Docker: `docker image inspect` và chạy lệnh phiên bản trong từng image ngày 2026-11-06 (bảng 3).
+- Cây phụ thuộc Maven của `identity-service` và `api-gateway` ngày 2026-11-18 (mục 5).
+
+## 5. Tính năng 002 (identity-service)
+
+Ngày tra cứu: **2026-11-18**. Lấy từ cây phụ thuộc Maven đã giải: `.\mvnw -pl identity-service dependency:tree` và `.\mvnw -pl api-gateway dependency:tree`. Nền tảng (Java, Spring Boot 4.1.2, Spring Cloud 2025.1.4, Spring Framework 7.0.10) giữ nguyên như bảng 1; các dòng dưới đây chỉ là phần `identity-service` dùng thêm hoặc dùng khác `api-gateway`.
+
+| Thành phần | Phiên bản | Phạm vi / ghi chú |
+|------------|-----------|-------------------|
+| Hibernate ORM (`hibernate-core`) | 7.4.13.Final | `compile`; qua `spring-boot-starter-data-jpa`, `ddl-auto=validate` |
+| Spring Data JPA | 4.1.2 | `compile` |
+| Hibernate Validator | 9.1.5.Final | `compile`; Jakarta Validation API 3.1.1 |
+| Flyway (`flyway-core`, `flyway-database-postgresql`) | 12.4.0 | `compile`; qua `spring-boot-starter-flyway` 4.1.2 (Spring Boot 4 tách Flyway ra starter riêng) |
+| PostgreSQL JDBC driver (`org.postgresql:postgresql`) | 42.7.14 | `runtime` |
+| Lettuce (`lettuce-core`) | 7.5.2.RELEASE | `compile`; cùng bản với `api-gateway` |
+| Spring Data Redis | 4.1.2 | `compile`; dùng `StringRedisTemplate` để ghi `auth:blacklist:{jti}` |
+| Spring Security Crypto | 7.1.2 | `compile`; `BCryptPasswordEncoder` (chỉ băm mật khẩu) |
+| Spring Security OAuth2 JOSE (`spring-security-oauth2-jose`) | 7.1.2 | `compile`; `NimbusJwtEncoder` ký JWT. Kéo theo `spring-security-core` và `spring-security-oauth2-core` 7.1.2 |
+| Nimbus JOSE + JWT | 10.9.1 | `compile`; qua `spring-security-oauth2-jose` |
+| Jackson 3 (`tools.jackson.core:jackson-databind`) | 3.1.7 | `compile` |
+| Jackson 2 (`com.fasterxml.jackson.core:jackson-databind`) | 2.21.7 | `compile`; còn trong cây vì Eureka client dùng Jackson 2 |
+| Spring Cloud Netflix Eureka client | 5.0.3 | `compile`; Spring Cloud Commons 5.0.4 |
+| Micrometer | 1.17.2 | `compile`; qua actuator (cổng quản trị 8083) |
+| Testcontainers (`testcontainers`, `-junit-jupiter`, `-postgresql`) | 2.0.5 | `test`; PostgreSQL 16 và Redis 8 thật |
+| JUnit Jupiter / Mockito / AssertJ | 6.0.3 / 5.23.0 / 3.27.7 | `test` |
+
+**Xác nhận (research.md D1): cây phụ thuộc của `identity-service` không có `spring-boot-starter-security` và không có `spring-security-web`.** Chỉ có `spring-security-crypto`, `spring-security-core`, `spring-security-oauth2-core`, `spring-security-oauth2-jose` 7.1.2. `spring-security-web`, `spring-security-config` và `spring-security-oauth2-resource-server` chỉ có ở `api-gateway`, nơi giải mã JWT. `identity-service` chỉ ký token, không giải mã token và không có bộ lọc bảo mật: kiểm tra token do Gateway làm.
+
+`api-gateway` giữ nguyên bảng 1: Spring Security 7.1.2, Nimbus 10.9.1, Lettuce 7.5.2.RELEASE, Spring Data Redis 4.1.2, Testcontainers 2.0.5 (không đổi so với 2026-11-06).
+
+Image `identity-service`: tầng build `maven:3-eclipse-temurin-21`, tầng chạy `eclipse-temurin:21-jre` (cùng thẻ với `api-gateway` và `discovery-server`; thẻ nổi, xem lưu ý ở mục 3).
