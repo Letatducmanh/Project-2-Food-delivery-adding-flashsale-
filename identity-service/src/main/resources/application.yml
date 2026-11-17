@@ -1,0 +1,56 @@
+# identity-service. Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
+# (múi giờ Asia/Saigon bị PostgreSQL 16 từ chối). Trong Docker (Linux, UTC) không cần.
+spring:
+  application:
+    name: identity-service
+  datasource:
+    # Cổng 5434 là cổng host của PostgreSQL trong Docker Compose; Compose đặt lại URL cho container
+    url: ${IDENTITY_DB_URL:jdbc:postgresql://localhost:5434/identity_db}
+    username: identity_svc
+    # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
+    password: ${IDENTITY_DB_PASSWORD:identity_dev_pwd}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      # 6380 khi chạy từ IDE (cổng host của Compose); Compose đặt 6379 cho container
+      port: ${REDIS_PORT:6380}
+      # Redis không trả lời thì đăng xuất trả 503 nhanh, không treo yêu cầu
+      timeout: 500ms
+      connect-timeout: 500ms
+
+server:
+  port: 8082
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose
+management:
+  server:
+    port: 8083
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Đăng ký bằng IP: chạy từ IDE trên Windows thì tên máy không phân giải được từ gateway/container
+    prefer-ip-address: true
+
+app:
+  security:
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    # Độ lệch đồng hồ mà Gateway chấp nhận cho exp; TTL blacklist = max(exp - now, 0) + giá trị này.
+    # Phải khớp với Gateway (đổi một bên thì đổi bên kia).
+    blacklist-clock-skew: 60s
+    # Khóa bí mật PKCS#8 (PEM) dùng để ký token, dạng file:/duong/dan/tuyet/doi/jwt-private.pem.
+    # KHÔNG có giá trị mặc định: thiếu biến JWT_PRIVATE_KEY_LOCATION thì service không khởi động.
+    jwt-private-key-location: ${JWT_PRIVATE_KEY_LOCATION}
