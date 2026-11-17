@@ -114,10 +114,16 @@ spring:
 app:
   gateway:
     # Route công khai: không cần token, bỏ qua header Authorization, không có danh tính.
-    # Hai đường VNPay dưới đây là TẠM; tên thật do tính năng thanh toán chốt, đổi ở đây.
+    # Hai đường VNPay là TẠM; tên thật do tính năng thanh toán chốt, đổi ở đây.
+    # Bốn đường identity-service (đăng ký khách hàng, đăng ký đối tác, đăng nhập, làm mới) là đường chính xác,
+    # không dùng /auth/** vì sẽ mở luôn /auth/logout (đăng xuất cần đăng nhập và qua kiểm tra thu hồi).
     public-paths:
       - /api/payment-service/vnpay/ipn
       - /api/payment-service/vnpay/return
+      - /api/identity-service/auth/register/customer
+      - /api/identity-service/auth/register/merchant
+      - /api/identity-service/auth/login
+      - /api/identity-service/auth/refresh
     # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
     denied-paths:
       - /api/*/actuator
