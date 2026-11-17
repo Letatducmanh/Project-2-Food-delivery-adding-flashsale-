@@ -50,6 +50,27 @@ public final class AccountRequests {
         return mockMvc.perform(request);
     }
 
+    /**
+     * Đăng xuất như Gateway đã gắn header sau khi kiểm tra token (gọi thẳng service, không qua Gateway). Giá trị
+     * header {@code null} nghĩa là không gửi header đó.
+     */
+    public static ResultActions logout(MockMvc mockMvc, String userId, String tokenId, String expiresAt, Object body)
+            throws Exception {
+        var request = MockMvcRequestBuilders.post("/auth/logout")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(body).getBytes(StandardCharsets.UTF_8));
+        if (userId != null) {
+            request.header("X-User-Id", userId);
+        }
+        if (tokenId != null) {
+            request.header("X-Token-Id", tokenId);
+        }
+        if (expiresAt != null) {
+            request.header("X-Token-Expires-At", expiresAt);
+        }
+        return mockMvc.perform(request);
+    }
+
     public static ResultActions post(MockMvc mockMvc, String path, Object body) throws Exception {
         return mockMvc.perform(MockMvcRequestBuilders.post(path)
                 .contentType(MediaType.APPLICATION_JSON)
