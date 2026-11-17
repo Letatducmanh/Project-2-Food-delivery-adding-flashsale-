@@ -98,7 +98,8 @@ curl.exe -s -i -X POST "$gw/auth/logout" -H "Authorization: Bearer $($loginA.acc
 | Dùng lại access token của A tới bất kỳ đường cần đăng nhập | `401 UNAUTHENTICATED` ngay từ yêu cầu kế |
 | Làm mới bằng refresh token của A | `401 INVALID_REFRESH_TOKEN` |
 | Access token và refresh token của B | Vẫn dùng và làm mới được |
-| Đăng xuất B bằng refresh token của A (hoặc của người khác) | `400 INVALID_REFRESH_TOKEN`; không có `revoked_at` mới, không có khóa blacklist mới |
+| Đăng xuất bằng refresh token của một tài khoản KHÁC (đăng ký và đăng nhập thêm một người dùng thứ hai, ví dụ c@example.com, rồi gọi đăng xuất bằng access token của người này nhưng refresh token của tài khoản đầu) | `400 INVALID_REFRESH_TOKEN`; không có `revoked_at` mới, không có khóa blacklist mới; refresh token của tài khoản đầu vẫn làm mới được |
+| Đăng xuất bằng refresh token của thiết bị khác cùng tài khoản (ví dụ access token của A, refresh token của B) | `204` hợp lệ, vì access token không mang mã phiên; phiên B bị thu hồi, khóa blacklist ghi cho access token của A |
 | Không có `Authorization` | `401 UNAUTHENTICATED` (do Gateway) |
 | Dừng Redis (`docker compose stop redis`) rồi đăng xuất | `503` (Gateway chặn); bật lại Redis rồi thử lại → `204` |
 
