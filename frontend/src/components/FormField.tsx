@@ -1,0 +1,63 @@
+import * as React from "react"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
+
+export interface FieldFrameProps {
+  id: string
+  label: string
+  /** Thông báo lỗi hiện dưới đúng ô (role="alert"). */
+  error?: string
+  /** Gợi ý quy tắc, hiện dưới ô. */
+  hint?: string
+  className?: string
+  children: (aria: {
+    id: string
+    "aria-invalid": true | undefined
+    "aria-describedby": string | undefined
+  }) => React.ReactNode
+}
+
+/** Khung chung của một ô: nhãn (14px, 500) cách ô 8px, ô, gợi ý, lỗi dưới ô. */
+export function FieldFrame({ id, label, error, hint, className, children }: FieldFrameProps) {
+  const hintId = `${id}-hint`
+  const errorId = `${id}-error`
+  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ")
+  return (
+    <div className={cn("flex flex-col gap-2", className)}>
+      <Label htmlFor={id}>{label}</Label>
+      {children({
+        id,
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": describedBy || undefined,
+      })}
+      {hint ? (
+        <p id={hintId} className="text-sm leading-5 text-foreground-muted">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="text-sm leading-5 text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+export type FormFieldProps = Omit<React.ComponentProps<typeof Input>, "id"> & {
+  id: string
+  label: string
+  error?: string
+  hint?: string
+  wrapperClassName?: string
+}
+
+/** Ô nhập có nhãn, gợi ý và lỗi theo ô. Dùng với react-hook-form: `<FormField {...register("email")} />`. */
+export function FormField({ id, label, error, hint, wrapperClassName, ...inputProps }: FormFieldProps) {
+  return (
+    <FieldFrame id={id} label={label} error={error} hint={hint} className={wrapperClassName}>
+      {(aria) => <Input {...aria} {...inputProps} />}
+    </FieldFrame>
+  )
+}
