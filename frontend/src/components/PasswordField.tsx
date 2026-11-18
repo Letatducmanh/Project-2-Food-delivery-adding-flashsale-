@@ -10,6 +10,7 @@ export type PasswordFieldProps = Omit<React.ComponentProps<typeof Input>, "id" |
   label: string
   error?: string
   hint?: string
+  note?: string
   wrapperClassName?: string
 }
 
@@ -19,13 +20,14 @@ export function PasswordField({
   label,
   error,
   hint,
+  note,
   wrapperClassName,
   className,
   ...inputProps
 }: PasswordFieldProps) {
   const [visible, setVisible] = React.useState(false)
   return (
-    <FieldFrame id={id} label={label} error={error} hint={hint} className={wrapperClassName}>
+    <FieldFrame id={id} label={label} error={error} hint={hint} note={note} className={wrapperClassName}>
       {(aria) => (
         <div className="relative">
           <Input

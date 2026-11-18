@@ -29,6 +29,8 @@ export interface AppliedServerError {
   formError: string | null
   /** Mã tham chiếu của máy chủ, hiện nhỏ cho lỗi bất ngờ. */
   traceId?: string
+  /** Mật khẩu vừa bị xóa vì lỗi theo ô: form hiện dòng nhắc nhập lại. */
+  passwordCleared: boolean
 }
 
 /**
@@ -49,7 +51,7 @@ export function applyServerError(
   }
   const hasPassword = fields.includes("password")
   const traceId = traceFor(error)
-  const result: AppliedServerError = { formError: error.message, traceId }
+  const result: AppliedServerError = { formError: error.message, traceId, passwordCleared: false }
 
   if (error.code === "INVALID_CREDENTIALS") {
     if (hasPassword) {
@@ -74,6 +76,7 @@ export function applyServerError(
     return {
       formError: unknown.length > 0 ? unknown.map(([, message]) => message).join(". ") : null,
       traceId,
+      passwordCleared: clearPassword,
     }
   }
 

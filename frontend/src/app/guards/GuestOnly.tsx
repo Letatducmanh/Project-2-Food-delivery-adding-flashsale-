@@ -1,6 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router"
-import { ErrorState } from "@/components/ErrorState"
-import { PageSkeleton } from "@/components/PageSkeleton"
+import { RestoreFailedView, RestoringView } from "@/components/RestoreFrame"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { resolveAfterLogin } from "@/features/auth/redirect"
 import { retryRestore } from "@/features/auth/session/sessionStore"
@@ -16,15 +15,9 @@ export function GuestOnly() {
 
   switch (status) {
     case "restoring":
-      return <PageSkeleton />
+      return <RestoringView variant="auth" />
     case "restore-failed":
-      // `retryRestore` là stub rỗng tới T080, nên nút "Thử lại" chưa có tác dụng cho tới US5.
-      return (
-        <ErrorState
-          message="Chưa khôi phục được phiên đăng nhập do lỗi mạng hoặc hệ thống. Thử lại sau ít phút."
-          onRetry={retryRestore}
-        />
-      )
+      return <RestoreFailedView variant="auth" onRetry={retryRestore} />
     case "authenticated": {
       const from = (location.state as { from?: unknown } | null)?.from
       return <Navigate to={resolveAfterLogin(from, roles)} replace />

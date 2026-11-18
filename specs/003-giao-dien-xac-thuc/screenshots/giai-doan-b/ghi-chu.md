@@ -156,3 +156,112 @@ Có thêm test tự động `useRegisteredNotice.test.tsx` (bọc `<StrictMode>`
 1. Sau lỗi mạng khi đăng ký (đo bằng `route.abort`), mật khẩu **được giữ** (spec.md dòng 165: 5xx và mất mạng giữ dữ liệu đã nhập), trong khi lỗi theo ô 400/409 thì xóa mật khẩu. Nếu muốn "đăng ký lỗi nào cũng xóa mật khẩu" thì cần đổi `formErrors.ts`.
 2. T072 không thể đỏ trước vì `useRegister(variant)` đã có ở T065 theo mô tả của T065; đã kiểm bằng cách đảo tạm `partner` thành `partnerX` (4/4 test đỏ) rồi khôi phục.
 3. Chưa thử giới hạn tần suất 429 và chưa thử đăng ký khi đã đăng nhập (GuestOnly chuyển khu mặc định; đã kiểm ở lượt US2 cho `/dang-nhap`, chưa lặp lại cho `/dang-ky` và `/dang-ky-doi-tac`).
+
+---
+
+# Ba chỉnh sửa trước US5 và US5 (T077–T083, T085; T084 chờ bước TTL)
+
+Ngày: 2026-11-18. Backend 002 chạy thật (Gateway 8080). Không tạo tài khoản mới: dùng lại `dk.moi2@example.com` (khách hàng), `dk.doitac1@example.com`, `dk.doitac2@example.com` (chủ nhà hàng) và `admin@giaodoan.local` (quản trị có sẵn). Mọi lỗi mạng trong kiểm tay là `route.abort()` của Playwright, KHÔNG tắt dịch vụ của sinh viên.
+
+## Ba chỉnh sửa trước US5
+
+| Mục | Làm gì | Bằng chứng |
+|-----|--------|------------|
+| (a) Dòng nhắc mật khẩu | `applyServerError` trả thêm `passwordCleared` (đỏ trước: 5 test). Dưới ô mật khẩu hiện "Vì an toàn, bạn nhập lại mật khẩu." khi mật khẩu bị xóa sau lỗi theo ô (400/409); mất khi người dùng gõ lại. Lỗi mạng và 5xx giữ mật khẩu, không có dòng nhắc. Đăng nhập sai (401 INVALID_CREDENTIALS) KHÔNG có dòng nhắc vì lỗi chung đã nói rõ. | 409 trùng email: `#register-password.value` rỗng, `#register-password-note` = câu trên, `aria-describedby` = `register-password-note`, con trỏ ở email; gõ "a" → dòng nhắc mất. Ảnh `dang-ky-nhac-mat-khau-{390,1280}.png` |
+| (b) `scrollbar-gutter: stable` | Thêm vào `html` ở `theme.css` | Ở 1280px, mép trái form: không có gutter `/dang-nhap` 454,8 và `/dang-ky` 447,2 (lệch 7,6px); có gutter cả hai 447,2 |
+| (c) Nhãn đối tác | `RegisterForm` đổi nhãn thành "Họ và tên chủ quán" khi `variant="partner"`; trường gửi vẫn `fullName`; thông báo lỗi không đổi | `label[for=register-fullName]` = "Họ và tên chủ quán". Ảnh `dang-ky-doi-tac-nhan-{390,1280}.png`. Không test, tài liệu nào nhắc nhãn cũ; chỉ mục "Chưa sửa (3)" ở phần US3/US4 phía trên là lịch sử, nay đã xử lý |
+
+Nhận xét thật sau khi xem ảnh: dòng nhắc thay chỗ của gợi ý "8–64 ký tự…" (có lỗi hoặc có dòng nhắc thì gợi ý ẩn), nên sau khi bị xóa mật khẩu người dùng không còn thấy quy tắc mật khẩu cho tới khi gõ lại. Với `scrollbar-gutter: stable`, ở máy dùng thanh cuộn kinh điển (Windows), trang không có thanh cuộn chừa 15px bên phải: thanh trên trắng của khung dừng cách mép phải 15px (thấy ở ảnh `khoi-phuc-phien-dang-tai-1280.png`).
+
+## US5: kiểm tự động
+
+- Đỏ trước: T077–T079 gồm 46 test, 38 đỏ (8 xanh sẵn là các ca "không làm mới" đúng sẵn); xanh sau khi viết `sessionStore.ts` và `http.ts`: 46/46.
+- Kiểm đột biến: tắt dòng `if (inflight) return inflight` thì 3 test của T078 đỏ (N=5, hai đợt nối tiếp, refresh bị từ chối), khôi phục lại thì xanh.
+- Toàn bộ: 14 tệp, 212 test xanh. `npx tsc -b` đạt. `npm run lint` 0 cảnh báo (một cảnh báo `incompatible-library` do `watch()` đã đổi sang `useWatch`).
+
+## US5: kiểm tay trên backend thật (trừ phần TTL)
+
+| Mục | Kết quả | Bằng chứng |
+|-----|---------|------------|
+| Đăng nhập rồi tải lại ở trang cần đăng nhập, không nháy form | Đạt | merchant ở `/nha-hang/ho-so`, `reload`: URL giữ nguyên, thanh trên "Lê Chủ Quán Một · Chủ nhà hàng"; quan sát bằng MutationObserver: `#login-email` không bao giờ xuất hiện, khung xương có xuất hiện |
+| Tab mới vào `/` | Đạt | tab mới: thanh trên có tên, không form |
+| `localStorage` | Đạt | một khóa `giaodoan.session.v1`; trường `v`, `refreshToken` (43 ký tự), `user{id,email,fullName,roles}`; không có chuỗi giống JWT, không có mật khẩu |
+| Thu hồi refresh token trong DB rồi tải lại | Đạt | `update refresh_tokens set revoked_at=now() where user_id=57`; mở `/nha-hang/ho-so`: `POST /auth/refresh` → 401, về `/dang-nhap`, thông báo "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại", `history.state.usr.from` = `/nha-hang/ho-so`, bản ghi bị xóa |
+| Tài khoản bị khóa rồi tải lại | Đạt | tài khoản 58 `LOCKED`: refresh → 403, về `/dang-nhap`, "Tài khoản đã bị khóa", bản ghi bị xóa; **đã trả 58 về `ACTIVE`** |
+| JSON hỏng | Đạt | `{khong phai json}` rồi tải `/`: trang chủ khách ("Đăng nhập, Đăng ký"), khóa bị xóa, không trắng trang; mở `/nha-hang/ho-so` → `/dang-nhap` |
+| Lỗi mạng khi khôi phục | Đạt | `route.abort` cho `/auth/refresh`: lỗi + "Thử lại", bản ghi giữ, không hiện form đăng nhập; đúng 1 lệnh refresh mỗi lần tải; "Thử lại" khi còn lỗi → thêm 1 lệnh, vẫn lỗi; bỏ chặn rồi "Thử lại" → `/nha-hang/ho-so` với tên và vai trò. Cả `/nha-hang/ho-so` và `/dang-nhap` |
+| Đồng bộ tab | Đạt | tab A xóa `localStorage` → tab B đang ở `/nha-hang/ho-so` tự về `/dang-nhap` (không thông báo) |
+| Không dùng đồng hồ máy khách | Đạt (đọc mã) | không có `Date.now`, `atob`, `.exp`, `expiresIn` trong mã phiên; hết hạn chỉ nhận qua 401 |
+| Mở `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` khi đã đăng nhập (tải đầy đủ, rồi chuyển trong ứng dụng) | Đạt | khách hàng → `/`; chủ nhà hàng → `/nha-hang/ho-so`; quản trị → `/quan-tri/tong-quan` (cả ba trang, cả hai cách) |
+| Đích `from` đúng | Đạt | merchant từ `/nha-hang/ho-so` → quay lại đó; admin từ `/quan-tri/tong-quan` → quay lại đó; khách hàng mở `/quan-tri/tong-quan` rồi đăng nhập → `/` (không đủ quyền nên không theo `from`); admin mở `/nha-hang/ho-so` → `/quan-tri/tong-quan`; đã đăng nhập mà `history.state` có `from` hợp lệ ở `/dang-nhap` → theo `from` nếu đủ quyền |
+
+## T084: phần cần sinh viên (chưa chạy)
+
+Chưa làm: làm access token hết hạn bằng `APP_SECURITY_ACCESS_TOKEN_TTL=1m` (đợi ≥130 giây), xác nhận 401 UNAUTHENTICATED rồi đúng một `/auth/refresh` khi nhiều yêu cầu đồng thời. Ghi kết quả vào mục này sau khi sinh viên bật lại identity-service với biến môi trường.
+
+Cách gây nhiều yêu cầu đồng thời có token cho bước này: trang giữ chỗ chưa gọi API có token, nên dùng mô-đun của ứng dụng đang chạy (xem mục bằng chứng thay thế bên dưới), gọi `GET /api/identity-service/probe` (đường không tồn tại; Gateway vẫn đòi token) năm lần cùng lúc sau khi chờ ≥130 giây.
+
+## T085: ảnh US5 (đã mở xem từng ảnh; cặp 390 và 1280)
+
+`khoi-phuc-phien-dang-tai-{390,1280}.png` (khung xương khu cần đăng nhập), `khoi-phuc-phien-dang-tai-dang-nhap-{390,1280}.png` (khung xương ở `/dang-nhap`), `khoi-phuc-phien-loi-mang-{390,1280}.png` (lỗi + "Thử lại" ở khu cần đăng nhập), `khoi-phuc-phien-loi-mang-dang-nhap-{390,1280}.png` (cùng lỗi ở `/dang-nhap`), `dang-nhap-het-han-{390,1280}.png`, `dang-nhap-tai-khoan-bi-khoa-{390,1280}.png`.
+
+Điểm chưa tốt tìm thấy và đã sửa:
+1. Khung xương và lỗi hiện trần, không có thanh trên và logo, nên khi tải xong cả khung nhảy. Sửa: thêm `RestoreFrame` (kích thước đúng khung thật: thanh trên 61px, nội dung cột `max-w-6xl` hoặc thẻ 420px). Đo: khung xương trái 16/rộng 343 ở 390, trái 80/rộng 1104 ở 1280, bằng vị trí nội dung trang thật.
+2. Ở 1280 khung xương giãn hết chiều ngang (1233px) khác trang thật; sửa cùng chỗ trên.
+3. Lỗi khôi phục ở 1280 dính sát mép trên, giữa trang trống, lệch trục với logo; ở 390 tiêu đề "Chưa khôi phục được phiên đăng nhập" ngắt mồ côi chữ "nhập". Sửa: lỗi căn trái cùng lề logo (đo: logo và tiêu đề cùng `left` 16 và 80), cách thanh trên 24/48px, tiêu đề rút còn "Chưa khôi phục được phiên" (1 dòng).
+4. Ảnh `dang-nhap-het-han-390` lần đầu thiếu thông báo: lỗi kịch bản chụp (lần khôi phục cũ của tài khoản bị khóa kết thúc muộn và xóa bản ghi mới), không phải lỗi ứng dụng; chụp lại sau khi chờ trang ổn định.
+
+Chưa sửa (nhờ sinh viên quyết):
+- Thông báo "hết hạn" tô đỏ như lỗi của người dùng; cân nhắc tông thông tin cho trường hợp hết hạn (khóa vẫn đỏ).
+- Ô email ở `/dang-nhap` sau khi hết hạn để trống dù biết email của phiên vừa hết; điền sẵn sẽ tiện hơn nhưng là quyết định lưu email vào thông báo.
+- Thông báo ngắt hai dòng ở cả 390 và 1280 ("…vui lòng đăng / nhập lại"); `text-pretty` không đổi vì không phải chữ mồ côi.
+- Thông báo đẩy tiêu đề "Đăng nhập" xuống khoảng 86px so với lúc không có thông báo.
+
+## T084: bằng chứng thay thế đã có (token rác, KHÔNG phải hết hạn thật)
+
+Gateway thật (8080), dùng chính mô-đun của ứng dụng đang chạy (nạp bằng đúng URL `…/sessionStore.ts?t=…` và `…/lib/http.ts?t=…`; kiểm: `getState().status = authenticated`, có `baseURL` và một bộ chặn). Trang giữ chỗ chưa gọi API có token nên gọi `GET /api/identity-service/probe` (đường không tồn tại, Gateway vẫn đòi token):
+
+| Phép thử | Mạng thật quan sát |
+|----------|--------------------|
+| Token hợp lệ, 5 yêu cầu đồng thời | 5 × `GET /probe` → 404 (tới được service), **0** lệnh `/auth/refresh` |
+| Đặt access token bộ nhớ = `token.rac.khong.hop.le` (bằng `setSession`, refresh token giữ nguyên), 5 yêu cầu đồng thời | 5 × `GET /probe` → **401**, rồi **một** `POST /auth/refresh` → 200 (không `Authorization`), rồi 5 × `GET /probe` với JWT mới → 404; cả 5 hoàn tất sau 335 ms; bản ghi `localStorage` còn nguyên |
+
+Điều này chứng minh nhánh 401 UNAUTHENTICATED → một lệnh refresh → gửi lại trên Gateway thật, nhưng chưa chứng minh token hết hạn theo thời gian (cửa sổ lệch 60 giây của Gateway): phần đó chờ bước TTL của sinh viên.
+
+---
+
+# Chỉnh sửa (a)–(d) sau US5 và T084 bị chặn
+
+Ngày: 2026-11-18.
+
+## T084: chưa chạy được, TTL của identity-service vẫn là 15 phút
+
+Sau khi sinh viên báo bật lại identity-service với `APP_SECURITY_ACCESS_TOKEN_TTL=1m` và bật lại Gateway (8080), đăng nhập `dk.doitac1@example.com` rồi giải mã access token vừa cấp (chỉ để kiểm, không có trong mã ứng dụng): `iat` 1794992095, `exp` 1794992995, **`exp - iat` = 900 giây (15 phút)**, không phải 60 giây. Biến môi trường chưa có hiệu lực trên tiến trình đang trả lời ở cổng 8082 (khả năng: còn một bản identity-service cũ đang chạy, hoặc biến chưa vào tiến trình). Không đợi 130 giây vì token 15 phút không thể cho 401. T084 vẫn `[ ]`; làm lại khi sinh viên xác nhận TTL = 1 phút (kiểm bằng cách giải mã `exp - iat` = 60).
+
+## Bốn chỉnh sửa
+
+| Mục | Làm gì | Bằng chứng |
+|-----|--------|------------|
+| (a) Thông báo hết hạn tông thông tin | `expire("expired")` đặt `kind: "info"`; `expire("locked")` giữ `kind: "error"`. Hai test đổi kỳ vọng, đỏ (2) rồi xanh | `[data-slot=alert]` có `role=status`, nền `rgb(219, 234, 254)`; "Tài khoản đã bị khóa" vẫn đỏ (không đổi, `role=alert`). Ảnh `dang-nhap-het-han-{390,1280}.png` |
+| (b) Email trống sau hết hạn | Đã đúng sẵn từ trước: không có đường nào điền email từ phiên cũ; không đổi mã | `#login-email.value` = "" ở cả hai cỡ |
+| (c) `scrollbar-gutter` chỉ cho trang form xác thực | Bỏ khỏi `html`; thêm `html:has([data-scrollbar-gutter="stable"])` ở `theme.css`; thuộc tính đặt ở `AuthLayout` và `RestoreFrame` (biến thể `auth`) | 1280px: `/` có `scrollbar-gutter: auto`, thanh trên `right` = 1280 (chạm mép); `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` có `stable` và cùng mép trái form 447,2. Khung khôi phục khu cần đăng nhập: thanh trên `right` = 1280. Ảnh `trang-chu-khach-1280.png`, `khoi-phuc-phien-dang-tai-1280.png` |
+| (d) Gộp nhắc mật khẩu và quy tắc | Khi mật khẩu vừa bị xóa và ô không có lỗi riêng: một đoạn "Vì an toàn, bạn nhập lại mật khẩu (8–64 ký tự, không dấu cách, có ít nhất một chữ cái và một chữ số)." thay gợi ý. Nếu ô có lỗi riêng thì chỉ nhắc ngắn. Thêm dấu cách không ngắt giữa "ký" và "tự" | một `<p>` dưới ô mật khẩu, không còn `#register-password-hint`. Ảnh `dang-ky-nhac-mat-khau-{390,1280}.png` |
+
+Nhận xét thật sau khi xem ảnh: ở 390px đoạn gộp dài ba dòng; lần đầu ngắt "8–64 ký / tự", đã sửa bằng dấu cách không ngắt. Ở 1280 dài hai dòng. Thông báo hết hạn vẫn ngắt hai dòng ở cả hai cỡ (chữ "đăng / nhập lại"), chấp nhận được.
+
+---
+
+# T084: kết quả với access token hết hạn thật (TTL 1 phút)
+
+Ngày: 2026-11-18. Sinh viên khởi động lại sạch identity-service với `APP_SECURITY_ACCESS_TOKEN_TTL=1m` (tiến trình cũ ở 8082 đã dừng). Đăng nhập `dk.doitac1@example.com` rồi giải mã access token (chỉ để kiểm): `iat` 1794992774, `exp` 1794992834, **`exp - iat` = 60 giây**. Mốc thời gian dưới đây là số giây kể từ `iat` (đo bằng đồng hồ máy chạy kiểm, chỉ để ghi chép; mã ứng dụng không dùng đồng hồ).
+
+| Thời điểm | Thao tác | Quan sát (mạng thật, Gateway 8080) |
+|-----------|----------|------------------------------------|
+| 0 giây | Đăng nhập | `exp` = 60 |
+| **75 giây** (đã quá `exp` 15 giây, trong cửa sổ 60–120 giây của Gateway) | 1 yêu cầu `GET /api/identity-service/probe` | **404** (tới được service), **không có 401**, không có `/auth/refresh`: đúng cửa sổ lệch 60 giây của Gateway |
+| **135 giây** (thời gian đợi thực tế từ lúc đăng nhập; ≥130 giây) | 5 yêu cầu đồng thời cùng `GET /probe` | 5 × **401** (token cũ `…cd8JFA`), rồi **đúng một** `POST /auth/refresh` → 200 (không `Authorization`), rồi 5 × `GET /probe` gửi lại với token mới `…ccHPjA` → 404. Tổng cộng 11 yêu cầu, **1 lệnh refresh** |
+| Sau đó | Kiểm trạng thái | `authenticated`, bản ghi `localStorage` còn, vẫn ở `/nha-hang/ho-so`, không về `/dang-nhap`, không hiện thông báo |
+
+Lưu ý: yêu cầu thử là `GET /probe` (đường không tồn tại, Gateway vẫn đòi token) gửi bằng mô-đun `http` của ứng dụng đang chạy, vì trang giữ chỗ chưa gọi API có token. Trong lúc đợi không sửa tệp nguồn nào (tránh Vite tải lại trang và làm mới token ngoài ý muốn).
+
+**Nhắc sinh viên: trả TTL về `15m`** (bỏ biến `APP_SECURITY_ACCESS_TOKEN_TTL`, khởi động lại identity-service).

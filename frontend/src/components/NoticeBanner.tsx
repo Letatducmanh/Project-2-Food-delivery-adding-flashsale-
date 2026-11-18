@@ -36,7 +36,7 @@ export function NoticeBanner() {
   return (
     <Alert variant={VARIANT[notice.kind]} className="pr-14">
       <Icon aria-hidden="true" />
-      <AlertDescription>{notice.text}</AlertDescription>
+      <AlertDescription className="text-pretty">{notice.text}</AlertDescription>
       <Button
         type="button"
         variant="ghost"

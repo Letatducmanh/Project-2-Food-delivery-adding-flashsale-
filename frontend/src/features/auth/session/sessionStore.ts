@@ -1,8 +1,10 @@
 import { z } from "zod"
-import type { LoginResponse, SessionUser } from "@/features/auth/api/authApi"
+import { refresh as refreshApi, type LoginResponse, type SessionUser } from "@/features/auth/api/authApi"
+import { ApiError, messageFor, normalizeAxiosError } from "@/lib/errors"
 
-// Kho phiên (data-model.md mục 2 và 3). Phần cơ bản của giai đoạn B: khôi phục khi tải lại, làm mới,
-// đồng bộ tab thêm ở US5 (T080–T082); đăng xuất ở US7.
+// Kho phiên (data-model.md mục 2 và 3): đăng nhập, khôi phục khi tải lại, làm mới một lần (single-flight),
+// hết phiên và đồng bộ giữa các tab (US5). Đăng xuất ở US7.
+// KHÔNG dùng đồng hồ máy khách, không đọc hay giải mã JWT, không dùng `expiresIn`: hết hạn chỉ biết qua phản hồi 401.
 // Quy tắc: access token CHỈ nằm trong biến bộ nhớ của mô-đun này; không bao giờ ghi vào localStorage,
 // URL, trạng thái điều hướng hay console. Mật khẩu không bao giờ vào kho này.
 
@@ -41,6 +43,12 @@ const initialState: SessionState = { status: "anonymous", user: null, loggingOut
 
 let state: SessionState = initialState
 let accessToken: string | null = null
+/** Tăng mỗi lần phiên đổi (đăng nhập, xóa, hết hạn): kết quả làm mới đến muộn của phiên cũ bị bỏ. */
+let epoch = 0
+/** Lời hứa làm mới đang chạy: mọi yêu cầu đồng thời chờ chung một lệnh `/auth/refresh`. */
+let inflight: Promise<string> | null = null
+/** Lời hứa khôi phục đang chạy: gọi `restoreSession` nhiều lần vẫn chỉ một lần khôi phục. */
+let restoringPromise: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
 function emit(next: SessionState): void {
@@ -104,6 +112,7 @@ export function setSession(login: Pick<LoginResponse, "accessToken" | "refreshTo
     roles: [...login.user.roles],
   }
   accessToken = login.accessToken
+  epoch += 1
   const record: StoredRecord = { v: 1, refreshToken: login.refreshToken, user }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(record))
@@ -116,6 +125,7 @@ export function setSession(login: Pick<LoginResponse, "accessToken" | "refreshTo
 /** Xóa cả bản ghi lưu trữ lẫn access token; trạng thái về `anonymous`. Không đụng `notice` và `loggingOut`. */
 export function clearSession(): void {
   accessToken = null
+  epoch += 1
   removeStored()
   emit({ ...state, status: "anonymous", user: null })
 }
@@ -133,13 +143,145 @@ export function consumeNotice(): Notice | null {
   return current
 }
 
-/** STUB: bản thật (làm mới phiên khi khôi phục thất bại) ở T080. Chưa làm gì. */
-export function retryRestore(): void {
-  // Cố ý để trống tới T080.
+// ---------- Hết phiên ----------
+
+export type ExpireReason = "expired" | "locked"
+
+const EXPIRED_TEXT = messageFor({ kind: "http", status: 401, code: "INVALID_REFRESH_TOKEN" })
+const LOCKED_TEXT = messageFor({ kind: "http", status: 403, code: "ACCOUNT_LOCKED" })
+
+/**
+ * Phiên không dùng được nữa (máy chủ khẳng định): xóa bản ghi và access token, về `anonymous`, đặt thông báo đúng nguyên nhân.
+ * Đã là `anonymous` hoặc đang đăng xuất thì không dựng thông báo (401 đến muộn sau khi người dùng chủ động thoát).
+ * Việc chuyển trang do `RequireAuth` làm; không điều hướng ở đây.
+ */
+export function expire(reason: ExpireReason): void {
+  const quiet = state.status === "anonymous" || state.loggingOut
+  accessToken = null
+  epoch += 1
+  removeStored()
+  emit({
+    ...state,
+    status: "anonymous",
+    user: null,
+    notice: quiet
+      ? state.notice
+      : reason === "locked"
+        ? { kind: "error", text: LOCKED_TEXT } // khóa: lỗi, giữ đỏ
+        : { kind: "info", text: EXPIRED_TEXT }, // hết hạn: tông thông tin, không phải lỗi của người dùng
+  })
 }
+
+// ---------- Làm mới một lần (single-flight) ----------
+
+function unauthenticated(): ApiError {
+  return new ApiError({
+    kind: "http",
+    status: 401,
+    code: "UNAUTHENTICATED",
+    message: messageFor({ kind: "http", status: 401, code: "UNAUTHENTICATED" }),
+  })
+}
+
+/** Máy chủ khẳng định refresh token không dùng được → hết phiên; lỗi tạm thời (mạng, 429, 5xx…) thì KHÔNG xóa phiên. */
+function expireIfRejected(error: ApiError): void {
+  if (error.status === 400 || (error.status === 401 && error.code === "INVALID_REFRESH_TOKEN")) expire("expired")
+  else if (error.status === 403 && error.code === "ACCOUNT_LOCKED") expire("locked")
+}
+
+/**
+ * Làm mới access token bằng refresh token đã lưu. Mọi lời gọi đồng thời nhận CHUNG một lời hứa (một lệnh `/auth/refresh`);
+ * `inflight` được xóa khi xong, kể cả thất bại. Trả access token mới (đã ghi vào bộ nhớ).
+ * Không có bản ghi → `expire("expired")` và ném 401 UNAUTHENTICATED.
+ */
+export function refreshOnce(): Promise<string> {
+  if (inflight) return inflight
+  const record = readStoredRecord()
+  if (!record) {
+    expire("expired")
+    return Promise.reject(unauthenticated())
+  }
+  const startEpoch = epoch
+  const promise: Promise<string> = refreshApi(record.refreshToken)
+    .then((response) => {
+      // Phiên đã đổi (đăng xuất, tab khác xóa…) trong lúc chờ: bỏ kết quả của phiên cũ.
+      if (epoch !== startEpoch) throw unauthenticated()
+      accessToken = response.accessToken
+      return response.accessToken
+    })
+    .catch((error: unknown) => {
+      const apiError = normalizeAxiosError(error)
+      if (epoch === startEpoch) expireIfRejected(apiError)
+      throw apiError
+    })
+    .finally(() => {
+      if (inflight === promise) inflight = null
+    })
+  inflight = promise
+  return promise
+}
+
+// ---------- Khôi phục khi khởi động ----------
+
+/**
+ * Gọi một lần lúc khởi động (`main.tsx`). Không có bản ghi hợp lệ → `anonymous` ngay. Có bản ghi → `restoring`,
+ * làm mới; OK → `authenticated`; máy chủ khẳng định không dùng được → `anonymous` kèm thông báo (xem `expire`);
+ * mạng, 429, 5xx → `restore-failed` và bản ghi được GIỮ. Gọi nhiều lần cùng lúc (StrictMode) vẫn chỉ một lệnh refresh.
+ */
+export function restoreSession(): Promise<void> {
+  if (restoringPromise) return restoringPromise
+  if (state.status === "authenticated") return Promise.resolve()
+  const record = readStoredRecord()
+  if (!record) {
+    emit({ ...state, status: "anonymous", user: null })
+    return Promise.resolve()
+  }
+  emit({ ...state, status: "restoring", user: null })
+  const promise: Promise<void> = refreshOnce()
+    .then(
+      () => {
+        if (state.status === "restoring") emit({ ...state, status: "authenticated", user: record.user, notice: null })
+      },
+      () => {
+        // `expire` đã đưa về `anonymous` nếu bị khẳng định không hợp lệ; còn lại là lỗi tạm thời.
+        if (state.status === "restoring") emit({ ...state, status: "restore-failed", user: null })
+      }
+    )
+    .finally(() => {
+      if (restoringPromise === promise) restoringPromise = null
+    })
+  restoringPromise = promise
+  return promise
+}
+
+/** Nút "Thử lại" ở trạng thái `restore-failed`: khôi phục lại từ bản ghi đã giữ. */
+export function retryRestore(): Promise<void> {
+  return restoreSession()
+}
+
+// ---------- Đồng bộ giữa các tab ----------
+
+/**
+ * Tab khác xóa bản ghi (đăng xuất, hết phiên) → tab này về `anonymous` và bỏ access token bộ nhớ, không thông báo.
+ * Bản ghi được thêm/đổi ở tab khác KHÔNG tự đăng nhập tab này (ngoài phạm vi). Sự kiện của khóa khác bị bỏ qua.
+ */
+function onStorage(event: StorageEvent): void {
+  const removed = event.key === STORAGE_KEY ? event.newValue === null : event.key === null
+  if (!removed) return
+  if (event.key === null && localStorage.getItem(STORAGE_KEY) !== null) return
+  if (state.status === "anonymous") return
+  accessToken = null
+  epoch += 1
+  emit({ ...state, status: "anonymous", user: null })
+}
+
+if (typeof window !== "undefined") window.addEventListener("storage", onStorage)
 
 /** Chỉ dùng trong test: đưa kho về trạng thái ban đầu. */
 export function resetSessionStoreForTests(): void {
   accessToken = null
+  epoch = 0
+  inflight = null
+  restoringPromise = null
   state = initialState
 }

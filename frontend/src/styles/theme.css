@@ -142,6 +142,12 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Chỉ các trang form xác thực (đăng nhập, đăng ký, đăng ký đối tác, khung khôi phục của chúng) chừa chỗ thanh cuộn,
+     để form không lệch ngang giữa trang có và không có thanh cuộn. Khung khách hàng không áp để thanh trên chạm mép phải. */
+  html:has([data-scrollbar-gutter="stable"]) {
+    scrollbar-gutter: stable;
+  }
+
   body {
     min-height: 100dvh; /* không dùng 100vh: thanh địa chỉ điện thoại làm 100vh lớn hơn vùng nhìn thấy */
     background-color: var(--color-background);

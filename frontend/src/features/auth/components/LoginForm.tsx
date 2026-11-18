@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CircleAlert } from "lucide-react"
 import { useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { useNavigate } from "react-router"
 import { FormField } from "@/components/FormField"
 import { PasswordField } from "@/components/PasswordField"
@@ -13,6 +13,7 @@ import { loginSchema, type LoginValues } from "@/features/auth/schemas"
 import { normalizeAxiosError } from "@/lib/errors"
 
 const FIELDS = ["email", "password"] as const
+const PASSWORD_CLEARED_NOTE = "Vì an toàn, bạn nhập lại mật khẩu."
 
 /**
  * Form đăng nhập. Lỗi theo ô hiện dưới đúng ô; lỗi chung trong `Alert` đầu form.
@@ -23,6 +24,7 @@ export function LoginForm({ prefillEmail }: { prefillEmail?: string }) {
   const { submit } = useLogin()
   const [formError, setFormError] = useState<string | null>(null)
   const [traceId, setTraceId] = useState<string | undefined>()
+  const [passwordCleared, setPasswordCleared] = useState(false)
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -31,6 +33,7 @@ export function LoginForm({ prefillEmail }: { prefillEmail?: string }) {
   })
   const { register, handleSubmit, formState, setValue, setFocus } = form
   const { errors, isSubmitting } = formState
+  const passwordValue = useWatch({ control: form.control, name: "password" })
 
   // Sau đăng ký thành công: điền sẵn email và đưa con trỏ vào ô mật khẩu (idempotent, an toàn với StrictMode).
   useEffect(() => {
@@ -42,6 +45,7 @@ export function LoginForm({ prefillEmail }: { prefillEmail?: string }) {
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
     setTraceId(undefined)
+    setPasswordCleared(false)
     try {
       const destination = await submit(values)
       navigate(destination, { replace: true })
@@ -49,6 +53,7 @@ export function LoginForm({ prefillEmail }: { prefillEmail?: string }) {
       const applied = applyServerError(normalizeAxiosError(error), form, FIELDS)
       setFormError(applied.formError)
       setTraceId(applied.traceId)
+      setPasswordCleared(applied.passwordCleared)
     }
   })
 
@@ -81,6 +86,7 @@ export function LoginForm({ prefillEmail }: { prefillEmail?: string }) {
         autoComplete="current-password"
         placeholder="Nhập mật khẩu"
         error={errors.password?.message}
+        note={passwordCleared && passwordValue === "" ? PASSWORD_CLEARED_NOTE : undefined}
         {...register("password")}
       />
       <Button type="submit" size="lg" className="mt-2 w-full" loading={isSubmitting}>

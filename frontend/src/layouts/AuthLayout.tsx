@@ -5,7 +5,7 @@ import { BRAND_NAME } from "@/lib/constants"
 /** Khung xác thực: một cột ở giữa (≤420px), logo chữ, khối form viền mảnh không bóng. Form không dính đáy. */
 export function AuthLayout() {
   return (
-    <div className="flex min-h-dvh flex-col items-center gap-6 px-4 pt-[14dvh] pb-8">
+    <div data-scrollbar-gutter="stable" className="flex min-h-dvh flex-col items-center gap-6 px-4 pt-[14dvh] pb-8">
       <Link to="/" className="rounded-control text-2xl leading-8 font-bold text-brand">
         {BRAND_NAME}
       </Link>

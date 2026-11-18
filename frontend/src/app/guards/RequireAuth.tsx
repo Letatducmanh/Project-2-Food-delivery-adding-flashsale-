@@ -1,7 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router"
 import { decideAccess } from "@/app/guards/decideAccess"
-import { ErrorState } from "@/components/ErrorState"
-import { PageSkeleton } from "@/components/PageSkeleton"
+import { RestoreFailedView, RestoringView } from "@/components/RestoreFrame"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { retryRestore } from "@/features/auth/session/sessionStore"
 
@@ -18,14 +17,9 @@ export function RequireAuth() {
 
   switch (decision.action) {
     case "wait":
-      return <PageSkeleton />
+      return <RestoringView variant="app" />
     case "error":
-      return (
-        <ErrorState
-          message="Chưa khôi phục được phiên đăng nhập do lỗi mạng hoặc hệ thống. Bạn vẫn đang đăng nhập; thử lại sau ít phút."
-          onRetry={retryRestore}
-        />
-      )
+      return <RestoreFailedView variant="app" onRetry={retryRestore} />
     case "login":
       return (
         <Navigate

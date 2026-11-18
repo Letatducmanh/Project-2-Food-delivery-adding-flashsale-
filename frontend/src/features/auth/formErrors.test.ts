@@ -163,3 +163,35 @@ describe("applyServerError: đăng ký (dùng chung)", () => {
     expect(form.resetField).toHaveBeenCalledWith("password")
   })
 })
+
+describe("applyServerError: cờ passwordCleared (dòng nhắc 'Vì an toàn, bạn nhập lại mật khẩu.')", () => {
+  it("lỗi theo ô 409 ở đăng ký: passwordCleared = true", () => {
+    const result = applyServerError(httpError(409, "CONFLICT", { email: "Email đã được dùng" }), fakeForm(), REGISTER_FIELDS)
+    expect(result.passwordCleared).toBe(true)
+  })
+
+  it("lỗi theo ô 400 ở ô khác: passwordCleared = true", () => {
+    const result = applyServerError(
+      httpError(400, "VALIDATION_ERROR", { fullName: "Họ và tên tối đa 100 ký tự" }),
+      fakeForm(),
+      REGISTER_FIELDS
+    )
+    expect(result.passwordCleared).toBe(true)
+  })
+
+  it("lỗi mạng và 5xx giữ mật khẩu: passwordCleared = false", () => {
+    const network = new ApiError({ kind: "network", fieldErrors: {}, message: messageFor({ kind: "network", fieldErrors: {} }) })
+    expect(applyServerError(network, fakeForm(), REGISTER_FIELDS).passwordCleared).toBe(false)
+    expect(applyServerError(httpError(503, "SERVICE_UNAVAILABLE"), fakeForm(), REGISTER_FIELDS).passwordCleared).toBe(false)
+  })
+
+  it("401 INVALID_CREDENTIALS ở đăng nhập: không phải lỗi theo ô nên passwordCleared = false (đã có lỗi chung)", () => {
+    const result = applyServerError(httpError(401, "INVALID_CREDENTIALS"), fakeForm(), LOGIN_FIELDS)
+    expect(result.passwordCleared).toBe(false)
+  })
+
+  it("form không có ô mật khẩu: passwordCleared = false", () => {
+    const result = applyServerError(httpError(409, "CONFLICT", { email: "x" }), fakeForm(), ["email"] as const)
+    expect(result.passwordCleared).toBe(false)
+  })
+})
