@@ -265,3 +265,61 @@ Ngày: 2026-11-18. Sinh viên khởi động lại sạch identity-service với
 Lưu ý: yêu cầu thử là `GET /probe` (đường không tồn tại, Gateway vẫn đòi token) gửi bằng mô-đun `http` của ứng dụng đang chạy, vì trang giữ chỗ chưa gọi API có token. Trong lúc đợi không sửa tệp nguồn nào (tránh Vite tải lại trang và làm mới token ngoài ý muốn).
 
 **Nhắc sinh viên: trả TTL về `15m`** (bỏ biến `APP_SECURITY_ACCESS_TOKEN_TTL`, khởi động lại identity-service).
+
+---
+
+# US6 (T086–T088) và US7 (T089–T093)
+
+Ngày: 2026-11-18. Backend 002 thật (Gateway 8080, identity-service TTL 15 phút). Dùng lại tài khoản cũ: `dk.moi2@example.com` (khách hàng, id 53), `dk.doitac1@example.com` (chủ nhà hàng, id 57), `admin@giaodoan.local` (quản trị, id 1). Hai "trình duyệt" A và B là hai ngữ cảnh Playwright riêng (localStorage riêng). Mọi "mạng lỗi" là `route.abort()` hoặc `route.fulfill(503)` của Playwright, không tắt dịch vụ.
+
+## Kiểm tự động
+
+- T086 `accessMatrix.test.ts`: 31 test, **xanh ngay** (hồi quy, không phải sửa logic).
+- T089 `logout.test.ts`: 19 test, đỏ trước (18 đỏ vì chưa có `logout`), xanh sau khi viết `logout()`. Kiểm đột biến: bỏ bước xóa phiên ở máy trước khi gọi máy chủ thì 9 test đỏ.
+- Toàn bộ: 16 tệp, 262 test xanh.
+
+## T087: ma trận 4×3 (đo bằng Playwright, 1280px, đăng nhập bằng form thật)
+
+| Người xem | `/` | `/nha-hang/ho-so` | `/quan-tri/tong-quan` |
+|-----------|-----|-------------------|------------------------|
+| Chưa đăng nhập | Trang chủ khách ("Đăng nhập, Đăng ký") | `/dang-nhap`, `from` = `/nha-hang/ho-so` | `/dang-nhap`, `from` = `/quan-tri/tong-quan` |
+| CUSTOMER | Trang chủ, thanh trên "tên · Đăng xuất" | "Bạn không có quyền vào trang này" tại chỗ | như bên trái |
+| MERCHANT | Trang chủ, "tên · Chủ nhà hàng · Đăng xuất" | "Hồ sơ quán" | "không có quyền" tại chỗ |
+| ADMIN | Trang chủ, "tên · Quản trị viên · Đăng xuất" | "không có quyền" tại chỗ | "Tổng quan quản trị" |
+
+Thêm: `roles` sửa thành `[]` trong `localStorage` (tài khoản khách hàng): `/` hiện như người đã đăng nhập (tên, "Đăng xuất"); `/nha-hang/ho-so` và `/quan-tri/tong-quan` đều "không có quyền". Tự sửa `roles` thành `["ADMIN"]`: giao diện cho vào `/quan-tri/tong-quan` (thanh trên ghi "Quản trị viên") nhưng claim `roles` trong access token vẫn là `["CUSTOMER"]`. **Chưa chứng minh được "yêu cầu thật bị từ chối"**: identity-service và Gateway chưa có endpoint nào đòi vai trò `ADMIN` (không có `role-rules` theo `gateway-delta.md`), nên không có yêu cầu nào để bị từ chối; Gateway chỉ lấy vai trò từ claim của token, không từ `localStorage`. Mở thẳng `/nha-hang/ho-so` khi chưa đăng nhập rồi đăng nhập: merchant quay lại đúng trang; khách hàng mở `/quan-tri/tong-quan` rồi đăng nhập vào `/`; admin mở `/nha-hang/ho-so` rồi đăng nhập vào `/quan-tri/tong-quan` (đã kiểm ở US5).
+
+## T088: ảnh US6 (đã mở xem; cặp 390 và 1280)
+
+`khong-co-quyen-*` (khách hàng mở `/quan-tri/tong-quan`), `khong-tim-thay-*` (đường lạ), `loi-bat-ngo-*` (`RouteErrorPage`, tạo bằng cách chặn tải mô-đun của trang dev nên route lazy ném lỗi; không sửa mã để ném lỗi thử nên không cần gỡ).
+
+Điểm chưa tốt và xử lý:
+- "Không có quyền": (1) không cho biết đang đăng nhập bằng tài khoản nào, "Về trang của bạn" khó hiểu; (2) đoạn mô tả lặp ý với tiêu đề. **Đã sửa**: thêm dòng "Đang đăng nhập: <tên> (<vai trò>)" và rút mô tả còn "Hãy quay về trang dành cho tài khoản của bạn."; chụp lại. (3) Trang không có thanh trên như các khung khác, logo nằm trong thẻ: chưa sửa.
+- "Không tìm thấy": (1) thanh trên có nút "Đăng ký" tô cam và nút "Về trang chủ" tô cam, hai nút chính cùng màn hình (vi phạm "một hành động chính"); do thanh trên của khung khách (đã duyệt từ giai đoạn A), **chưa sửa**, chờ sinh viên quyết. (2) Không có gợi ý nào ngoài "Về trang chủ". (3) Ở 1280 nội dung chỉ chiếm góc trái trên, phần còn lại trống.
+- "Lỗi bất ngờ": (1) không có logo hay thanh trên; (2) không có mã tham chiếu (lỗi dựng giao diện không có `traceId`); (3) ở 1280 nội dung căn giữa trong khi trang 404 căn trái. Chưa sửa, chấp nhận được.
+
+## T092: kiểm tay US7
+
+| Mục | Kết quả | Bằng chứng |
+|-----|---------|------------|
+| Đăng xuất ở `/` (A), B vẫn đăng nhập | Đạt | A: bấm "Đăng xuất" → ngay lập tức `localStorage` rỗng, thanh trên "Đăng nhập, Đăng ký", vẫn ở `/`, không `from`. B (cùng tài khoản) tải lại vẫn "Phạm Thử Hai · Đăng xuất", `localStorage` còn |
+| `refresh_tokens.revoked_at` | Đạt | tài khoản 53: refresh token của A (id 145, hash SHA-256 của token A) `revoked_at` = 2026-11-18 09:31:45; của B (id 146) `revoked_at` rỗng |
+| Token cũ của A bị Gateway từ chối ngay | Đạt (3/4 lần chạy); xem điểm chưa chắc | chụp access token trước khi bấm: `GET /api/identity-service/probe` với token đó: trước 404, sau đăng xuất **401** (cả ở 0,3 / 0,7 / 1,5 / 3 giây sau, và bằng API thuần). `POST /auth/refresh` với refresh token của A → 401 `INVALID_REFRESH_TOKEN`. Log mạng: một `POST /auth/logout` kèm `Bearer` đã chụp → 204 |
+| A tải lại, mở tab mới, quay lại | Đạt | cả ba: thanh trên "Đăng nhập, Đăng ký" |
+| Đăng xuất ở khu cần đăng nhập | Đạt | merchant ở `/nha-hang/ho-so` → `/dang-nhap`, `history.state.usr.from` = `null`; admin ở khu quản trị: cũng `/dang-nhap`, không `from` (390 và 1280); khách hàng ở trang "không có quyền" tại `/quan-tri/tong-quan` → `/dang-nhap`, không `from` |
+| Đăng nhập tài khoản khác ngay sau đó | Đạt | sau khi merchant đăng xuất, đăng nhập `dk.moi2` → `/` (không về `/nha-hang/ho-so`); sau khi khách hàng đăng xuất ở `/quan-tri/tong-quan`, đăng nhập `dk.doitac1` → `/nha-hang/ho-so` |
+| Hai tab cùng trình duyệt | Đạt, có lưu ý | tab 1 ở `/nha-hang/ho-so` đăng xuất → `/dang-nhap` không `from`; tab 2 cũng về `/dang-nhap` nhưng **có** `from` = `/nha-hang/ho-so` (xem điểm chưa chắc) |
+| Mạng lỗi khi đăng xuất | Đạt | `route.abort` ở `/`: phiên ở máy xóa ngay, ở lại `/`, thông báo "Bạn đã đăng xuất trên thiết bị này. Chưa xác nhận được với máy chủ; hãy đăng nhập lại rồi đăng xuất lần nữa khi có mạng" (tông thông tin), 1 yêu cầu logout, nút X đóng được. 503 ở khu cần đăng nhập: `/dang-nhap`, không `from`, thông báo hiện ở trang đăng nhập |
+| Bàn phím | Đạt | Tab: logo → "Đăng xuất"; Enter hai lần liên tiếp chỉ 1 yêu cầu `POST /auth/logout`; về `/dang-nhap`, `localStorage` rỗng |
+
+Thông báo "chưa xác nhận" dùng tông thông tin (cùng quyết định của sinh viên cho thông báo hết hạn), không phải đỏ.
+
+## T093: ảnh US7 (đã mở xem; cặp 390 và 1280)
+
+`thanh-tren-co-dang-xuat-{khach-hang,nha-hang,quan-tri}-{390,1280}.png`, `dang-xuat-chua-xac-nhan-{390,1280}.png` (ở `/`), `dang-xuat-chua-xac-nhan-dang-nhap-{390,1280}.png` (ở `/dang-nhap`), `dang-xuat-o-trang-chu-1280.png`.
+
+Điểm chưa tốt và xử lý:
+1. **Đã sửa**: ở 390px tên bị cắt còn khoảng 5 ký tự ("Lê Chủ Qu…", "Quản trị vi…") vì nút "Đăng xuất" rộng 117px. Gom ba khối trùng lặp thành `AccountBar`; ở màn hẹp tên xuống tối đa 2 dòng và ẩn dòng vai trò. Đo: chiều cao thanh trên 61px ở cả ba khung và hai cỡ, tên không bị cắt, không tràn ngang.
+2. Thông báo "chưa xác nhận" dài, bốn dòng ở 390px (câu do spec quy định). Chưa sửa.
+3. Ở `/` khách hàng, thanh trên (khi chưa đăng nhập) vẫn có nút "Đăng ký" tô cam nên thông báo xanh nằm giữa hai thứ cùng nổi bật; chưa sửa (xem mục "không tìm thấy").
+4. Tên khách hàng ở thanh trên không có vai trò, còn khu chủ nhà hàng và quản trị có; nhất quán với `ui-routes.md`.

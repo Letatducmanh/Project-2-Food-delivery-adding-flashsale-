@@ -2,17 +2,18 @@ import { Link, Outlet } from "react-router"
 import { NoticeBanner } from "@/components/NoticeBanner"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { AccountBar } from "@/features/auth/components/AccountBar"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { BRAND_NAME } from "@/lib/constants"
 
 /**
  * Khung khách hàng, bản tối giản (chưa tab dưới, tìm kiếm, giỏ hàng).
  * Đây là nơi DUY NHẤT định nghĩa thanh trên của `/`: chưa đăng nhập → "Đăng nhập", "Đăng ký";
- * đã đăng nhập (kể cả tài khoản không có vai trò nào biết) → tên cắt gọn. Nút "Đăng xuất" thêm ở T091.
+ * đã đăng nhập (kể cả tài khoản không có vai trò nào biết) → tên cắt gọn. Có nút "Đăng xuất" (T091).
  * Mọi chỗ đọc người dùng an toàn khi `user == null`.
  */
 export function CustomerLayout() {
-  const { status, user } = useSession()
+  const { status, user, roles } = useSession()
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-border bg-surface">
@@ -23,9 +24,7 @@ export function CustomerLayout() {
           {status === "restoring" ? (
             <Skeleton className="h-6 w-28" />
           ) : status === "authenticated" && user ? (
-            <p className="min-w-0 truncate text-base leading-6 font-medium" title={user.fullName}>
-              {user.fullName}
-            </p>
+            <AccountBar user={user} showRole={roles.some((role) => role !== "CUSTOMER")} />
           ) : (
             <nav aria-label="Tài khoản" className="flex shrink-0 items-center gap-2">
               <Button asChild variant="outline">

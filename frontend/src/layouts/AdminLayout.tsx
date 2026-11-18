@@ -1,11 +1,11 @@
 import { Link, Outlet } from "react-router"
+import { AccountBar } from "@/features/auth/components/AccountBar"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { rolesLabel } from "@/features/auth/roles"
 import { BRAND_NAME } from "@/lib/constants"
 
-/** Khung quản trị viên, bản tối giản (chưa thanh bên). Nút "Đăng xuất" thêm ở T091. An toàn khi `user == null`. */
+/** Khung quản trị viên, bản tối giản (chưa thanh bên). Có nút "Đăng xuất" (T091). An toàn khi `user == null`. */
 export function AdminLayout() {
-  const { user, roles } = useSession()
+  const { user } = useSession()
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-border bg-surface">
@@ -13,14 +13,7 @@ export function AdminLayout() {
           <Link to="/quan-tri/tong-quan" className="shrink-0 rounded-control text-xl leading-7 font-bold whitespace-nowrap text-brand">
             {BRAND_NAME}
           </Link>
-          {user ? (
-            <div className="flex min-w-0 flex-col items-end text-right">
-              <p className="max-w-full truncate text-base leading-6 font-medium" title={user.fullName}>
-                {user.fullName}
-              </p>
-              <p className="text-xs leading-4 text-foreground-muted">{rolesLabel(roles)}</p>
-            </div>
-          ) : null}
+          {user ? <AccountBar user={user} /> : null}
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4 md:px-6 md:py-6">

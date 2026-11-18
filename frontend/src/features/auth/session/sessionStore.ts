@@ -1,5 +1,10 @@
 import { z } from "zod"
-import { refresh as refreshApi, type LoginResponse, type SessionUser } from "@/features/auth/api/authApi"
+import {
+  logout as logoutApi,
+  refresh as refreshApi,
+  type LoginResponse,
+  type SessionUser,
+} from "@/features/auth/api/authApi"
 import { ApiError, messageFor, normalizeAxiosError } from "@/lib/errors"
 
 // Kho phiên (data-model.md mục 2 và 3): đăng nhập, khôi phục khi tải lại, làm mới một lần (single-flight),
@@ -49,6 +54,9 @@ let epoch = 0
 let inflight: Promise<string> | null = null
 /** Lời hứa khôi phục đang chạy: gọi `restoreSession` nhiều lần vẫn chỉ một lần khôi phục. */
 let restoringPromise: Promise<void> | null = null
+/** Lệnh đăng xuất nền đang chạy và số thứ tự của nó (lệnh cũ kết thúc không được tắt cờ của lệnh mới hơn). */
+let logoutPromise: Promise<void> | null = null
+let logoutSeq = 0
 const listeners = new Set<() => void>()
 
 function emit(next: SessionState): void {
@@ -259,6 +267,71 @@ export function retryRestore(): Promise<void> {
   return restoreSession()
 }
 
+// ---------- Đăng xuất ----------
+
+const NOT_CONFIRMED_TEXT =
+  "Bạn đã đăng xuất trên thiết bị này. Chưa xác nhận được với máy chủ; hãy đăng nhập lại rồi đăng xuất lần nữa khi có mạng"
+
+interface LogoutSnapshot {
+  accessToken: string | null
+  refreshToken: string
+}
+
+/** Gọi `POST /auth/logout` bằng bản chụp. 401 UNAUTHENTICATED → làm mới bằng refresh token đã chụp rồi gửi lại ĐÚNG MỘT lần. */
+async function sendLogout(snapshot: LogoutSnapshot): Promise<void> {
+  if (snapshot.accessToken) {
+    try {
+      await logoutApi({ accessToken: snapshot.accessToken, refreshToken: snapshot.refreshToken })
+      return
+    } catch (error) {
+      const apiError = normalizeAxiosError(error)
+      if (!(apiError.status === 401 && apiError.code === "UNAUTHENTICATED")) throw apiError
+    }
+  }
+  // Không có access token (khôi phục thất bại rồi đăng xuất) hoặc token hết hạn: làm mới bằng bản chụp.
+  // Token mới chỉ dùng cho đúng lệnh này, KHÔNG được đưa vào bộ nhớ của kho phiên.
+  const renewed = await refreshApi(snapshot.refreshToken)
+  await logoutApi({ accessToken: renewed.accessToken, refreshToken: snapshot.refreshToken })
+}
+
+/**
+ * Đăng xuất thiết bị này (contracts/api-client.md mục 4). Thứ tự bắt buộc:
+ * 1) chụp `{ accessToken, refreshToken }`; 2) XÓA phiên ở máy ngay (đồng bộ) và bật `loggingOut`; 3) gọi máy chủ ở nền;
+ * 4) tắt `loggingOut` khi lệnh nền xong. Máy chủ lỗi (mạng, 5xx, 400…) thì phiên ở máy vẫn đã xóa và đặt `notice`
+ * "chưa xác nhận". Gọi lại khi lệnh trước chưa xong thì trả chính lời hứa đó (một yêu cầu). Không bao giờ ném lỗi.
+ */
+export function logout(): Promise<void> {
+  if (state.loggingOut && logoutPromise) return logoutPromise
+
+  const record = readStoredRecord()
+  const snapshot: LogoutSnapshot | null = record ? { accessToken, refreshToken: record.refreshToken } : null
+
+  accessToken = null
+  epoch += 1
+  removeStored()
+  if (!snapshot) {
+    // Không có gì để thu hồi ở máy chủ: chỉ bảo đảm trạng thái ở máy là anonymous.
+    if (state.status !== "anonymous") emit({ ...state, status: "anonymous", user: null })
+    return Promise.resolve()
+  }
+
+  const seq = ++logoutSeq
+  emit({ ...state, status: "anonymous", user: null, loggingOut: true, notice: null })
+  const promise: Promise<void> = sendLogout(snapshot)
+    .catch(() => {
+      // Chỉ báo khi chưa có lần đăng xuất mới hơn và chưa có phiên mới (đăng nhập lại trong lúc chờ).
+      if (seq === logoutSeq && state.status === "anonymous") {
+        emit({ ...state, notice: { kind: "info", text: NOT_CONFIRMED_TEXT } })
+      }
+    })
+    .finally(() => {
+      if (seq === logoutSeq && state.loggingOut) emit({ ...state, loggingOut: false })
+      if (logoutPromise === promise) logoutPromise = null
+    })
+  logoutPromise = promise
+  return promise
+}
+
 // ---------- Đồng bộ giữa các tab ----------
 
 /**
@@ -283,5 +356,7 @@ export function resetSessionStoreForTests(): void {
   epoch = 0
   inflight = null
   restoringPromise = null
+  logoutPromise = null
+  logoutSeq = 0
   state = initialState
 }
