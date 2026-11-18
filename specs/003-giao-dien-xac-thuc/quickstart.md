@@ -48,6 +48,8 @@ Mọi kịch bản kiểm ở **390px và 1280px**.
 | Họ tên trống/ >100 ký tự; email sai; điện thoại 9 chữ số; mật khẩu yếu hoặc có dấu cách/chữ có dấu | Lỗi dưới đúng ô, không gửi yêu cầu; mật khẩu nêu đủ quy tắc |
 | Số điện thoại `0901 234 567` và `0901.234.567` | Chấp nhận như `0901234567` |
 | Bấm "Đăng ký" hai lần liên tiếp | Nút khóa, chỉ một tài khoản (kiểm trong tab Network: một yêu cầu `register/customer`) |
+| Chỉ dùng bàn phím: Tab qua họ tên → email → số điện thoại → mật khẩu → nút hiện/ẩn → "Đăng ký"; Enter gửi; Space bật/tắt hiện mật khẩu | Thứ tự Tab hợp lý; vòng focus luôn thấy; lỗi theo ô được đọc/đưa focus tới ô lỗi đầu tiên sau khi gửi |
+| Kiểm StrictMode (dev): đăng ký rồi xem `/dang-nhap` | Thông báo thành công và email điền sẵn hiện **đúng một lần**; tải lại thì mất |
 
 ### US4: đăng ký đối tác
 
@@ -67,6 +69,8 @@ Mọi kịch bản kiểm ở **390px và 1280px**.
 | Tài khoản khóa: `update users set status='LOCKED', locked_at=now() where email='…'` (xem 002 quickstart mục US2) rồi đăng nhập đúng | "Tài khoản đã bị khóa"; trả lại `ACTIVE` sau khi thử |
 | Email trống/sai định dạng, mật khẩu trống | Lỗi dưới ô, không gửi yêu cầu |
 | Đã đăng nhập, mở `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` | Chuyển khu mặc định |
+| Chỉ dùng bàn phím: Tab qua email → mật khẩu → nút hiện/ẩn → "Đăng nhập" → liên kết; Enter gửi form; Space bật/tắt hiện mật khẩu | Thứ tự Tab hợp lý; vòng focus 2px luôn thấy ở mọi phần tử; mọi thao tác làm được không cần chuột |
+| Mở `/nha-hang/ho-so` và `/quan-tri/tong-quan` khi chưa đăng nhập | Chuyển `/dang-nhap`; không có lỗi `TypeError` ở console, không trắng trang |
 | Mở `/nha-hang/ho-so` khi chưa đăng nhập, đăng nhập | Quay lại đúng `/nha-hang/ho-so` |
 | Gửi liên tục >30 yêu cầu trong vài giây (Gateway giới hạn tần suất) | Thông báo "Bạn thao tác quá nhanh…", nút mở lại |
 
@@ -83,7 +87,11 @@ Mọi kịch bản kiểm ở **390px và 1280px**.
 | Tắt backend rồi tải lại trang đã đăng nhập | Hiện lỗi mạng kèm "Thử lại", **không** bị đăng xuất; bật backend, "Thử lại" thành công |
 | Đồng hồ máy sai lệch | Hành vi không đổi (không dùng giờ máy khách) |
 
-**Cách làm access token hết hạn khi thử tay** (không cần đợi 15 phút): chạy `identity-service` với biến môi trường `APP_SECURITY_ACCESS_TOKEN_TTL=1m` (đây là cấu hình có sẵn `app.security.access-token-ttl`, không đổi mã), đăng nhập, đợi hơn 2 phút (Gateway chấp nhận token hết hạn tới 60 giây). **Chưa chạy thử ở bước plan**; nếu service từ chối giá trị này thì ghi lại và hỏi sinh viên, **không** sửa backend. Kiểm thử tự động bao phủ việc này bằng giả lập `401`.
+**Cách làm access token hết hạn khi thử tay** (không cần đợi 15 phút): chạy `identity-service` với biến môi trường `APP_SECURITY_ACCESS_TOKEN_TTL=1m` (cấu hình có sẵn `app.security.access-token-ttl`, kiểu `Duration`, mặc định `15m`; không đổi mã), rồi đăng nhập.
+- **Cửa sổ 60–120 giây:** Gateway chấp nhận `exp` lệch tới 60 giây (`specs/002-tai-khoan/contracts/gateway-delta.md`), nên token TTL 1 phút chỉ bị Gateway từ chối thật sau **khoảng 2 phút** (60 giây sống + 60 giây lệch). Thao tác trong khoảng 60–120 giây vẫn thành công **mà không có `401`** nên **không** thử được việc tự gia hạn. **Đợi ít nhất 130 giây** rồi mới thao tác; trong tab Network phải thấy `401 UNAUTHENTICATED` rồi đúng một `/auth/refresh`, rồi yêu cầu gốc được gửi lại.
+- Thuộc tính `app.security.blacklist-clock-skew` (60 giây) là tham số của identity-service cho TTL blacklist khi đăng xuất, **không** phải độ lệch của Gateway: không dùng nó để suy ra thời điểm hết hạn.
+- **Sau khi thử, trả TTL về `15m`** (bỏ biến môi trường, khởi động lại identity-service).
+- **Chưa chạy thử ở bước plan**; nếu service từ chối giá trị này thì ghi lại và hỏi sinh viên, **không** sửa backend. Kiểm thử tự động bao phủ việc này bằng giả lập `401`.
 
 ### US6: chặn trang
 
@@ -94,20 +102,32 @@ Mọi kịch bản kiểm ở **390px và 1280px**.
 | Chủ nhà hàng | Trang giữ chỗ | "Không có quyền" | "Không tìm thấy" |
 | Quản trị viên | "Không có quyền" | Trang giữ chỗ | "Không tìm thấy" |
 
+Người dùng không có vai trò nào biết (tạo bằng cách sửa `roles` trong `localStorage` thành `[]`): `/` hiện như người đã đăng nhập (tên và "Đăng xuất"); `/nha-hang/ho-so` và `/quan-tri/tong-quan` hiện "không có quyền".
+
 Sửa `localStorage` để tự nhận vai trò khác: giao diện cho vào, nhưng yêu cầu thật tới máy chủ vẫn bị từ chối (bảo mật thật do Gateway/service).
 
 ### US7: đăng xuất
 
 | Bước | Mong đợi |
 |------|----------|
-| Đăng nhập ở hai trình duyệt A và B; đăng xuất ở A | A về `/`; B vẫn đăng nhập; `refresh_tokens.revoked_at` của phiên A được đặt |
+| Đăng nhập ở hai trình duyệt A và B; đăng xuất ở A (đang ở `/`) | A ở `/` chế độ khách; B vẫn đăng nhập; `refresh_tokens.revoked_at` của phiên A được đặt |
 | Ở A: tab mới, tải lại, nút quay lại | Không còn đăng nhập, không xem lại được trang cần đăng nhập |
+| Đăng xuất khi đang ở `/` | Ở lại `/` ở chế độ khách (thanh trên có "Đăng nhập", "Đăng ký") |
+| Đăng xuất khi đang ở `/nha-hang/ho-so` (hoặc `/quan-tri/tong-quan`, hoặc trang "không có quyền" ở đó) | Chuyển `/dang-nhap` **không** kèm địa chỉ quay lại: đăng nhập tài khoản khác ngay sau đó thì vào khu mặc định của tài khoản đó, không bị đưa về trang vừa rời |
 | A có hai tab; đăng xuất ở tab 1 | Tab 2 cũng về trạng thái chưa đăng nhập |
 | Tắt backend rồi đăng xuất | Phiên ở máy vẫn xóa ngay; thông báo "chưa xác nhận với máy chủ" |
 
+### Đo tiêu chí SC-001, SC-002, SC-009
+
+| Tiêu chí | Cách đo | Đạt khi |
+|----------|---------|---------|
+| SC-001: khách mới đăng ký và đăng nhập lần đầu | Người thử (sinh viên hoặc một người khác, không hướng dẫn) bấm giờ từ lúc mở `/dang-ky` tới lúc thấy trang khu vực sau đăng nhập, trên điện thoại 390px hoặc cửa sổ 390px | Dưới 2 phút, không cần hỏi cách làm |
+| SC-002: đăng nhập tới trang đúng vai trò | Tab Network: thời gian từ lúc bấm "Đăng nhập" tới khi trang đích hiện (không tính thời gian nhập); đo ba lần với mỗi vai trò, ghi lại số lớn nhất | Dưới 3 giây ở điều kiện mạng bình thường |
+| SC-009: dùng được ở 390px và 1280px | Playwright `browser_evaluate` ở mỗi cỡ, cho từng trang xác thực và giữ chỗ: `document.documentElement.scrollWidth <= clientWidth`; mọi phần tử tương tác (`button`, `a` đứng riêng, `input`, `[role=button]`) cao và rộng ≥44px (liên kết nằm giữa dòng chữ được miễn); không phần tử chữ nào dưới 12px, chữ nội dung (`p`, `label`, `input`, `button`, `li`) không dưới 14px | Không vi phạm; mọi ngoại lệ ghi rõ lý do |
+
 ## 5. Kiểm thử tự động
 
-`npm test` chạy kiểm thử logic theo FR-031 (phạm vi ở research.md D7): kho phiên, làm mới một lần, phân biệt các loại `401`, không lặp vô hạn, chặn trang, schema form, `isSafeInternalPath`, khóa gửi trùng, ánh xạ lỗi sang ô. Không test giao diện, không đặt mục tiêu độ phủ. Công cụ cụ thể theo phương án sinh viên chọn.
+`npm test` (Vitest, phương án A đã duyệt) chạy kiểm thử logic theo FR-031 (phạm vi ở research.md D7): kho phiên, làm mới một lần, phân biệt các loại `401`, không lặp vô hạn, chặn trang (kể cả không đặt `from` khi đăng xuất), schema form, `isSafeInternalPath`, khóa gửi trùng, ánh xạ lỗi sang ô, trạng thái điều hướng `registered` dưới StrictMode. Không test giao diện, không đặt mục tiêu độ phủ.
 
 ## 6. Chụp ảnh để duyệt
 
@@ -123,10 +143,20 @@ Nếu công cụ chụp không chạy: nói rõ và nhờ sinh viên gửi ảnh
 
 ## 7. Kiểm trang dev không vào bản phát hành
 
+`Select-String` **không có** tham số `-Recurse`, và `-Path <thư mục>` không có ký tự đại diện thì không quét nội dung mà cũng không báo lỗi (kết quả rỗng giả). Dùng `Get-ChildItem -Recurse -File` rồi đưa qua `Select-String`:
+
 ```powershell
 cd frontend
 npm run build
-Select-String -Path dist\assets\*.js -Pattern "thanh-phan" -SimpleMatch   # phải không có kết quả
+
+# 1) Đối chứng: lệnh quét phải tìm thấy chuỗi chắc chắn có (tiêu đề trang trong index.html). Không thấy = lệnh quét sai.
+Get-ChildItem dist -Recurse -File | Select-String -Pattern 'Giao Nhanh' -SimpleMatch | Select-Object -First 1
+
+# 2) Chuỗi của trang dev: phải KHÔNG có kết quả
+Get-ChildItem dist -Recurse -File | Select-String -Pattern 'thanh-phan','DevComponentsPage' -SimpleMatch
+
+# 3) Tên từng quán và món mẫu (lấy từ src\mocks\restaurants.ts và dishes.ts), mỗi tên một lần quét: phải KHÔNG có kết quả
+Get-ChildItem dist -Recurse -File | Select-String -Pattern '<tên quán hoặc món>' -SimpleMatch
 ```
 
 ## 8. Hạn chế đã biết

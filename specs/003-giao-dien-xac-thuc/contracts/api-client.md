@@ -55,15 +55,19 @@ Bất biến: (a) `401 INVALID_CREDENTIALS` không bao giờ đi vào nhánh là
 
 ```text
 logout():
-  nếu loggingOut → thoát (chống gửi trùng); loggingOut = true
+  nếu loggingOut → thoát (chống gửi trùng); loggingOut = true   # cờ nằm trong trạng thái kho phiên
   snap = { accessToken, refreshToken }  # chụp trước khi xóa
-  xóa bản ghi localStorage + token bộ nhớ; trạng thái → anonymous; điều hướng về "/"
+  xóa bản ghi localStorage + token bộ nhớ; trạng thái → anonymous
+  điều hướng (useLogout): đang ở khu cần đăng nhập (/nha-hang/*, /quan-tri/*) → "/dang-nhap" KHÔNG kèm from;
+                          đang ở trang công khai (ví dụ "/") → ở lại "/" (chế độ khách)
   gửi POST /auth/logout, Authorization: Bearer snap.accessToken, thân { refreshToken: snap.refreshToken }
      204 → xong
      401 UNAUTHENTICATED → refresh(snap.refreshToken); nếu OK gửi lại đúng một lần; nếu lại lỗi → báo "chưa xác nhận"
      400 INVALID_REFRESH_TOKEN | 503 | mạng | timeout | khác → notice "chưa xác nhận với máy chủ"
   loggingOut = false
 ```
+
+Trong lúc `loggingOut` bật, `RequireAuth` (nếu thấy `anonymous`) chuyển `/dang-nhap` **không đặt `from`** (xem `ui-routes.md` mục 3). Đích sau đăng xuất khớp `spec.md` US7 kịch bản 1.
 
 Phiên ở máy **luôn** bị xóa trước khi gọi máy chủ (FR-025). Phiên ở thiết bị khác không bị ảnh hưởng (do máy chủ bảo đảm: chỉ thu hồi refresh token của phiên này).
 

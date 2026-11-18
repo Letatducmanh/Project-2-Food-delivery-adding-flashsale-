@@ -13,7 +13,7 @@ Lấy từ trường `user` của phản hồi đăng nhập; không đổi tron
 | `fullName` | chuỗi | Hiển thị ở thanh trên và trang giữ chỗ (cắt gọn với tên dài) |
 | `roles` | mảng `Role` | `CUSTOMER`, `MERCHANT`, `ADMIN` |
 
-`Role` = `"CUSTOMER" | "MERCHANT" | "ADMIN"`. Giá trị lạ (vai trò mới sau này) giữ nguyên nhưng không có khu mặc định. Khu mặc định theo thứ tự ưu tiên: `ADMIN` → `/quan-tri/tong-quan`; `MERCHANT` → `/nha-hang/ho-so`; `CUSTOMER` → `/`. Nếu không có vai trò nào biết: trang "không có quyền" tại `/`, nút Đăng xuất.
+`Role` = `"CUSTOMER" | "MERCHANT" | "ADMIN"`. Giá trị lạ (vai trò mới sau này) giữ nguyên nhưng không có khu mặc định. Khu mặc định theo thứ tự ưu tiên: `ADMIN` → `/quan-tri/tong-quan`; `MERCHANT` → `/nha-hang/ho-so`; `CUSTOMER` → `/`. Nếu không có vai trò nào biết: khu mặc định là `/` và người dùng xem `/` như người đã đăng nhập (thanh trên hiện tên và "Đăng xuất"); ở `/nha-hang/*` và `/quan-tri/*` vẫn hiện "không có quyền".
 
 ## 2. Phiên đăng nhập (`Session`)
 
@@ -22,7 +22,8 @@ Lấy từ trường `user` của phản hồi đăng nhập; không đổi tron
 | `accessToken` (chuỗi) | **Chỉ biến trong bộ nhớ** của mô-đun phiên | Mất khi tải lại trang; lấy lại bằng làm mới (không đọc, không giải mã) |
 | `refreshToken` (chuỗi) | `localStorage`, khóa `giaodoan.session.v1` | 7 ngày theo máy chủ; xóa khi đăng xuất, khi bị máy chủ khẳng định không hợp lệ, khi người dùng bị khóa |
 | `user` (`SessionUser`) | Cùng bản ghi `localStorage` | Cập nhật mỗi lần đăng nhập |
-| `notice` (một thông báo hiển thị một lần) | Bộ nhớ (kho phiên) | Ví dụ "Phiên đăng nhập đã hết hạn…", "Tài khoản đã bị khóa", "Đã đăng xuất, chưa xác nhận với máy chủ" |
+| `loggingOut` (boolean) | Bộ nhớ (kho phiên, đọc được qua `useSession`) | Bật từ lúc bấm "Đăng xuất" tới khi lệnh đăng xuất ở nền xong; trong lúc bật, `RequireAuth` chuyển `/dang-nhap` mà **không** đặt `from`; tắt khi đăng nhập mới |
+| `notice` (một thông báo hiển thị một lần) | Bộ nhớ (kho phiên) | Ví dụ "Phiên đăng nhập đã hết hạn…", "Tài khoản đã bị khóa", "Bạn đã đăng xuất trên thiết bị này. Chưa xác nhận được với máy chủ; hãy đăng nhập lại rồi đăng xuất lần nữa khi có mạng" (câu chuẩn, trùng `research.md` D6 và `tasks.md` T089) |
 
 Bản ghi `localStorage` (P3, sinh viên đã duyệt 2026-11-18):
 

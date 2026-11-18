@@ -67,6 +67,7 @@ Phiên bản và cách cài đã được tra và **cài thử thật** ngoài r
 2. Trang dev hiện **mọi thành phần ở mọi trạng thái** bằng dữ liệu mẫu có kiểu (bộ nhỏ 4–6 quán, vài món mỗi quán, đủ trường hợp biên; ảnh là khung ảnh trung tính). Bắt buộc có: **bảng đủ 24 nhãn trạng thái** ở mục 6 của file quy luật (7 đơn, 4 duyệt, 4 đăng ký Flash Sale, 4 phiên, 5 thanh toán) và **đủ trạng thái của đếm ngược** (chờ đồng bộ giờ máy chủ, đang chạy, sắp hết, đã hết hạn, lỗi đồng bộ; hai kiểu: viên tối Flash Sale và dòng chữ thường).
 3. Trang dev **không có trong bản build phát hành**: đường dẫn chỉ đăng ký khi `import.meta.env.DEV`; bước kiểm bắt buộc là `npm run build` rồi tìm trong thư mục `dist/` không có đường dẫn `/dev/thanh-phan` và dữ liệu mẫu.
 4. **DỪNG.** Chụp ảnh trang dev ở 390px và 1280px, đưa sinh viên duyệt. Chỉ sang giai đoạn B khi sinh viên duyệt.
+5. Sau khi sinh viên duyệt (và có thể chỉnh token chỉ ở `theme.css`), **đồng bộ `contracts/design-tokens.md` với `theme.css`** để tài liệu không lỗi thời; sau đó `theme.css` là nguồn chuẩn của giá trị thiết kế, `design-tokens.md` giải thích lý do, bảng tương phản, kích thước điều khiển và tông trạng thái.
 
 ### Quy trình chụp ảnh
 
@@ -111,7 +112,11 @@ frontend/
 ├── public/
 └── src/
     ├── main.tsx
-    ├── app/                      # App, router, providers (React Query, phiên), RequireAuth/RequireRole/GuestOnly, SessionBootstrap, trang Forbidden/NotFound
+    ├── app/
+    │   ├── router.tsx            # createBrowserRouter: errorElement gốc, nhóm route theo vai trò, đường dev chỉ khi DEV
+    │   ├── providers.tsx         # QueryClientProvider; khôi phục phiên được gọi một lần lúc khởi động (không có thành phần SessionBootstrap riêng)
+    │   ├── guards/               # decideAccess (hàm thuần), RequireAuth, RequireRole, GuestOnly
+    │   └── pages/                # ForbiddenPage, NotFoundPage, RouteErrorPage (errorElement gốc)
     ├── layouts/                  # AuthLayout; CustomerLayout (thanh trên tối giản); MerchantLayout, AdminLayout (khung tối giản, chưa có thanh bên)
     ├── components/
     │   ├── ui/                   # chép từ shadcn: button, input, label, badge, card, alert, alert-dialog, skeleton
@@ -123,7 +128,7 @@ frontend/
     │       ├── hooks/            # useSession, useLogin, useRegister, useLogout
     │       ├── components/       # LoginForm, RegisterForm
     │       ├── schemas.ts        # zod: đăng nhập, đăng ký (khớp quy tắc máy chủ)
-    │       ├── roles.ts          # thứ tự ưu tiên vai trò, trang chủ theo vai trò, đường được phép
+    │       ├── roles.ts          # thứ tự ưu tiên vai trò, trang chủ theo vai trò (không vai trò nào biết → `/`), đường được phép, đích sau đăng xuất
     │       ├── redirect.ts       # chỉ nhận đường dẫn nội bộ
     │       └── pages/            # LoginPage, RegisterCustomerPage, RegisterPartnerPage, HomePage (khách), MerchantProfilePlaceholder, AdminOverviewPlaceholder
     ├── dev/                      # DevComponentsPage (chỉ nạp khi DEV)
@@ -133,7 +138,7 @@ frontend/
     └── test/                     # cấu hình test, adapter Axios giả lập tự viết (P1, phương án A)
 ```
 
-Thay đổi ngoài `frontend/`: thêm `frontend` vào `.gitignore` các mục `node_modules/`, `dist/`, `.env.local`, `.playwright-mcp/`; mục "Lệnh thường dùng" của `CLAUDE.md` thêm lệnh frontend (khi sinh viên duyệt). **Không** sửa `pom.xml`, Dockerfile hay Compose.
+Thay đổi ngoài `frontend/`: thêm vào `.gitignore` gốc các mục `frontend/node_modules/`, `frontend/dist/`, `frontend/.env.local`, `.playwright-mcp/`; `CLAUDE.md` (lệnh frontend, tham chiếu thiết kế, phạm vi quy tắc OpenFeign; xem bảng dưới). **Không** sửa `pom.xml`, Dockerfile hay Compose.
 
 **Structure Decision**: Một ứng dụng độc lập `frontend/` ở gốc kho mã, ngoài các module Maven (không thêm `<module>`). Tên thư mục theo đúng mục 1.1; chỉ có `features/auth`.
 
@@ -145,10 +150,11 @@ Sinh viên đã chốt (2026-11-18): access token trong bộ nhớ, refresh toke
 |-----|-------------|--------------|
 | `docs/dac-ta-use-case-chi-tiet.md` | Dòng 3 (ngày cập nhật); dòng 70 (bảng ĐM, hàng ĐM-08) | Ghi ĐM-08 **đã chốt hoàn toàn**: phần 2 = access token trong bộ nhớ, refresh token và bản chụp người dùng ở `localStorage` (nếu P3 được duyệt); chuyển hàng sang mục đã chốt |
 | `docs/dac-ta-use-case-chi-tiet-p2.md` | Dòng 55 (UC07 bước 5) và dòng 122 (UC08 bước 6) | Thay "nơi lưu: ĐM-08 / chốt ở tính năng 003" bằng nơi lưu đã chốt |
-| `docs/frontend-quy-luat-giao-dien.md` | Mục 1 dòng 20 (đề xuất thêm thư viện); mục 1.2 dòng 44 (cách lưu token "chưa chốt"); mục 9 điểm 1 (nơi lưu token), điểm 2 (thư viện), điểm 4 (tên tạm nếu P4 duyệt) | Ghi: React Router, react-hook-form, zod đã được đồng ý 2026-11-18, STOMP chưa; nơi lưu token đã chốt; xóa các điểm đã chốt khỏi mục 9; ghi tên thương hiệu tạm nếu có |
+| `docs/frontend-quy-luat-giao-dien.md` | Mục 1 dòng 20 (đề xuất thêm thư viện); mục 1.2 dòng 44 (cách lưu token "chưa chốt"); mục 9 điểm 1 (nơi lưu token), điểm 2 (thư viện), điểm 4 (tên tạm nếu P4 duyệt); **mục 5 (màu, chữ), mục 6 (nhãn trạng thái) và mục 11.3 bước 1 (thêm tham chiếu nguồn chuẩn)** | Ghi: React Router, react-hook-form, zod đã được đồng ý 2026-11-18, STOMP chưa; nơi lưu token đã chốt; xóa các điểm đã chốt khỏi mục 9; ghi tên thương hiệu tạm. Thêm tham chiếu: `frontend/src/styles/theme.css` là nguồn chuẩn **giá trị** thiết kế; `frontend/src/lib/status.ts` là nguồn chuẩn **ánh xạ nhãn và tông màu** (mục 6 hiện chưa có cột tông); `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md` giải thích lý do, bảng tương phản, kích thước điều khiển. **Chỉ sửa khi sinh viên đồng ý rõ ràng** |
+| `docs/so-do-tuan-tu-tai-khoan-va-gateway.md` | Dòng 71 (sơ đồ: "Lưu token (nơi lưu: ĐM-08)") và dòng 228 ("ĐM-08 (còn lại: nơi lưu token ở frontend, chốt ở 003)") | Ghi nơi lưu token đã chốt; ĐM-08 đã chốt hoàn toàn (làm cùng task T100) |
 | `docs/ke-hoach-do-an-2.md` | Mục 2 (công nghệ frontend), bảng tiến độ tuần 3 | Thêm React Router, react-hook-form, zod; ghi trạng thái 003 |
-| `docs/tien-do-thiet-ke-csdl.md` | Thêm mục mới (sau mục 11) và đầu tệp | Theo `CLAUDE.md`: đã xong gì, quyết định mới, hạn chế đã biết của 003 (làm khi hoàn tất tính năng) |
-| `CLAUDE.md` | Mục "Lệnh thường dùng" | Thêm lệnh frontend (`npm run dev`, `npm test`, `npm run build`) khi tính năng xong |
+| `docs/tien-do-thiet-ke-csdl.md` | Thêm mục mới (sau mục 11) và đầu tệp; **dòng 414 (mục 11.4 "Việc kế tiếp") nhắc ĐM-08 như việc còn lại** → ghi đã chốt | Theo `CLAUDE.md`: đã xong gì, quyết định mới, hạn chế đã biết của 003 (làm khi hoàn tất tính năng) |
+| `CLAUDE.md` | Mục "Đọc trước…" điểm 4b; mục "Quy tắc kỹ thuật không thương lượng" (dòng OpenFeign); mục "Lệnh thường dùng" | 4b: thêm một dòng trỏ tới nguồn chuẩn thiết kế (`frontend/src/styles/theme.css`, `frontend/src/lib/status.ts`, `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md`). Dòng "Chỉ dùng OpenFeign, không dùng RestTemplate/WebClient": ghi rõ **áp dụng cho backend**; frontend dùng Axios theo `docs/frontend-quy-luat-giao-dien.md` mục 1.2. Lệnh thường dùng: thêm lệnh frontend (`npm run dev`, `npm test`, `npm run build`, `npm run lint`) khi tính năng xong |
 
 ## Complexity Tracking
 
