@@ -1,9 +1,91 @@
 import { createBrowserRouter, type RouteObject } from "react-router"
-import { StageAPlaceholder } from "@/app/StageAPlaceholder"
+import { GuestOnly } from "@/app/guards/GuestOnly"
+import { RequireAuth } from "@/app/guards/RequireAuth"
+import { RequireRole } from "@/app/guards/RequireRole"
+import { NotFoundPage } from "@/app/pages/NotFoundPage"
+import { RouteErrorPage } from "@/app/pages/RouteErrorPage"
 import { PageSkeleton } from "@/components/PageSkeleton"
+import { AdminOverviewPlaceholder } from "@/features/auth/pages/AdminOverviewPlaceholder"
+import { HomePage } from "@/features/auth/pages/HomePage"
+import { LoginPage } from "@/features/auth/pages/LoginPage"
+import { RegisterPartnerPage } from "@/features/auth/pages/RegisterPartnerPage"
+import { RegisterCustomerPage } from "@/features/auth/pages/RegisterCustomerPage"
+import { MerchantProfilePlaceholder } from "@/features/auth/pages/MerchantProfilePlaceholder"
+import { AdminLayout } from "@/layouts/AdminLayout"
+import { AuthLayout } from "@/layouts/AuthLayout"
+import { CustomerLayout } from "@/layouts/CustomerLayout"
+import { MerchantLayout } from "@/layouts/MerchantLayout"
 
-// Giai đoạn A: chỉ có khung chờ `/` (mảng route rỗng làm React Router báo lỗi, trang trắng) và trang dev.
-const routes: RouteObject[] = [{ path: "/", Component: StageAPlaceholder }]
+// Bảng đường dẫn: specs/003-giao-dien-xac-thuc/contracts/ui-routes.md. Không thêm đường nào ngoài bảng đó
+// (ngoài đường dev bên dưới).
+// "Không có quyền" không có đường riêng: RequireRole hiện nó ngay tại đường đang mở.
+const routes: RouteObject[] = [
+  {
+    errorElement: <RouteErrorPage />,
+    children: [
+      // Công khai: `/` và mọi đường không khớp (404).
+      {
+        Component: CustomerLayout,
+        children: [
+          { index: true, Component: HomePage },
+          { path: "*", Component: NotFoundPage },
+        ],
+      },
+      // Chỉ khách: đã đăng nhập thì chuyển về khu mặc định.
+      {
+        Component: GuestOnly,
+        children: [
+          {
+            Component: AuthLayout,
+            children: [
+              { path: "dang-nhap", Component: LoginPage },
+              { path: "dang-ky", Component: RegisterCustomerPage },
+              { path: "dang-ky-doi-tac", Component: RegisterPartnerPage },
+            ],
+          },
+        ],
+      },
+      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. Trang thật do tính năng sau thêm.
+      {
+        path: "nha-hang",
+        element: <RequireAuth />,
+        children: [
+          {
+            element: <RequireRole role="MERCHANT" />,
+            children: [
+              {
+                Component: MerchantLayout,
+                children: [
+                  { path: "ho-so", Component: MerchantProfilePlaceholder },
+                  { path: "*", Component: NotFoundPage },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      // Khu quản trị.
+      {
+        path: "quan-tri",
+        element: <RequireAuth />,
+        children: [
+          {
+            element: <RequireRole role="ADMIN" />,
+            children: [
+              {
+                Component: AdminLayout,
+                children: [
+                  { path: "tong-quan", Component: AdminOverviewPlaceholder },
+                  { path: "*", Component: NotFoundPage },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]
 
 // Trang dev CHỈ được đăng ký khi chạy `npm run dev`. Ở `npm run build`, Vite thay `import.meta.env.DEV` bằng `false`
 // nên nhánh này (kể cả import động bên trong) bị loại khỏi bản phát hành.
@@ -15,6 +97,7 @@ if (import.meta.env.DEV) {
       return { Component: module.default }
     },
     HydrateFallback: PageSkeleton,
+    errorElement: <RouteErrorPage />,
   })
 }
 

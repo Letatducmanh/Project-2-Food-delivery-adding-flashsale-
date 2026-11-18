@@ -22,7 +22,9 @@ export interface FieldFrameProps {
 export function FieldFrame({ id, label, error, hint, className, children }: FieldFrameProps) {
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
-  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ")
+  // Có lỗi thì chỉ hiện lỗi: gợi ý và lỗi thường nói cùng một quy tắc, để cả hai thành hai khối chữ liền nhau.
+  const showHint = Boolean(hint) && !error
+  const describedBy = [error ? errorId : null, showHint ? hintId : null].filter(Boolean).join(" ")
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Label htmlFor={id}>{label}</Label>
@@ -31,7 +33,7 @@ export function FieldFrame({ id, label, error, hint, className, children }: Fiel
         "aria-invalid": error ? true : undefined,
         "aria-describedby": describedBy || undefined,
       })}
-      {hint ? (
+      {showHint ? (
         <p id={hintId} className="text-sm leading-5 text-foreground-muted">
           {hint}
         </p>

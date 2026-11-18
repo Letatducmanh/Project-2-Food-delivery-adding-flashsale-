@@ -1,0 +1,158 @@
+# Ghi chú giai đoạn B: US2 (đăng nhập), T059 và T060
+
+Ngày: 2026-11-18. Backend 002 chạy thật (Gateway 8080, identity-service 8082, Eureka, Redis, PostgreSQL). Frontend chạy `npm run dev` (5173), mở bằng `http://localhost:5173`. Trình duyệt: Chromium của Playwright. Không giả lập backend; một lần dùng `page.route` chỉ để **trễ 2,5–3 giây** yêu cầu thật rồi `route.continue()` (backend vẫn trả lời thật) nhằm chụp trạng thái "đang gửi" và thử bấm hai lần.
+
+## Tài khoản thử (để lại cho sinh viên quyết)
+
+Mật khẩu của bốn tài khoản thử: `Matkhau123`. Tạo bằng `POST /api/identity-service/auth/register/{customer|merchant}` qua Gateway (JSON ghi tệp UTF-8 không BOM, `curl.exe --data-binary "@tệp"`).
+
+| id | Email | Vai trò | Ghi chú |
+|----|-------|---------|---------|
+| 48 | `khach.thu@example.com` | CUSTOMER | |
+| 49 | `chu.thu@example.com` | MERCHANT | |
+| 50 | `khoa.thu@example.com` | CUSTOMER | **Đã đặt `LOCKED` bằng SQL** (xem dưới), chưa trả lại |
+| 51 | `ten.dai.thu@example.com` | CUSTOMER | Họ tên ~90 ký tự, để thử cắt gọn |
+
+SQL đã chạy: `update users set status='LOCKED', locked_at=now() where email='khoa.thu@example.com'` (`docker exec food-delivery-postgres-1 psql -U identity_svc -d identity_db`). Trả lại: `update users set status='ACTIVE', locked_at=null, locked_reason=null where email='khoa.thu@example.com'`. Xóa cả bốn (nếu muốn) theo `specs/002-tai-khoan/quickstart.md` mục 5. Mỗi lần đăng nhập thật còn để lại một dòng ở `refresh_tokens` và `outbox_events` (đăng ký).
+
+## T059: kết quả kiểm tay theo `quickstart.md` mục 4, US2
+
+| # | Mục | Kết quả | Bằng chứng |
+|---|-----|---------|------------|
+| 1 | Khách hàng đăng nhập | **Đạt** | Từ `/dang-nhap` → `/`; thanh trên "Giao Nhanh · Nguyễn Thị Khách Thử" |
+| 2 | Chủ nhà hàng đăng nhập | **Đạt** | → `/nha-hang/ho-so`; thanh trên có tên và "Chủ nhà hàng" |
+| 3 | `admin@giaodoan.local` / `Admin@123` | **Đạt** | → `/quan-tri/tong-quan`; "Quản trị viên hệ thống · Quản trị viên" |
+| 4 | Sai mật khẩu | **Đạt** | Hộp báo "Email hoặc mật khẩu không đúng"; ô mật khẩu rỗng; `document.activeElement.id = "login-password"`; email giữ nguyên |
+| 5 | Email không tồn tại | **Đạt** | **Cùng** chuỗi "Email hoặc mật khẩu không đúng", cùng hành vi ô mật khẩu như dòng 4 |
+| 6 | Tài khoản khóa | **Đạt** | "Tài khoản đã bị khóa"; ô email giữ; **ô mật khẩu giữ nguyên chữ** (xem điểm chưa chắc 4) |
+| 7 | Email/mật khẩu trống không gửi yêu cầu | **Đạt** | Bấm "Đăng nhập" khi trống: 0 yêu cầu `/api/` trong Network; lỗi "Nhập email" dưới ô (ảnh `dang-nhap-focus-390.png`) |
+| 8 | Email sai định dạng | **Chỉ đạt ở test**, chưa kiểm tay | `schemas.login.test.ts` phủ 10 dạng sai |
+| 9 | Bấm hai lần chỉ một `POST /auth/login` | **Đạt** | `dblclick` khi yêu cầu bị trễ: đếm `request` POST `/auth/login` = **1**; trong lúc chờ nút `disabled=true`, `aria-busy=true`, chữ "Đang xử lý…". (Khóa ở mức hook có test riêng; ở trình duyệt nút khóa cũng đã chặn lần hai) |
+| 10 | Đã đăng nhập mở `/dang-nhap` thì chuyển khu | **Đạt cho chủ nhà hàng và quản trị**, chưa thử riêng cho khách hàng | Chủ nhà hàng: `/dang-nhap` → `/nha-hang/ho-so`; quản trị: → `/quan-tri/tong-quan`. Mở bằng `pushState` (không tải lại, vì chưa giữ phiên khi tải lại: US5). `/dang-ky` và `/dang-ky-doi-tac` chưa có route (US3, US4) nên chưa thử |
+| 11 | Mở `/nha-hang/ho-so` và `/quan-tri/tong-quan` khi chưa đăng nhập | **Đạt** | Cả hai → `/dang-nhap`, `history.state.usr.from.pathname` = đường vừa mở; `pageerror` = 0 (không `TypeError`), trang không trắng |
+| 12 | Quay lại trang đang dở qua `from` | **Đạt** | Chủ nhà hàng từ `/nha-hang/ho-so` → quay lại `/nha-hang/ho-so`; quản trị từ `/quan-tri/tong-quan` → quay lại đó. Khách hàng có `from=/nha-hang/ho-so` (không đủ vai trò) → `/` |
+| 13 | Sai vai trò hiển thị tại chỗ | **Đạt** | Khách hàng mở `/nha-hang/ho-so`: URL giữ nguyên, hiện "Bạn không có quyền vào trang này"; chủ nhà hàng mở `/quan-tri/tong-quan`: như vậy. Đường lạ `/nha-hang/khong-co` (chủ nhà hàng): "Không tìm thấy trang" trong khung chủ nhà hàng |
+| 14 | Tên rất dài | **Đạt sau khi sửa** | Họ tên ~90 ký tự: `scrollWidth` = 390 (không cuộn ngang), thanh trên 61px, logo một dòng |
+| 15 | Kiểm bàn phím trên `/dang-nhap` | **Đạt** | Thứ tự Tab: logo → email → mật khẩu → "Hiện mật khẩu" → "Đăng nhập" → "Đăng ký" → "Đăng ký đối tác" → rời trang (7 điểm dừng, hợp lý). Space ở nút hiện/ẩn: `type` password→text→password, `aria-pressed` true. Enter ở nút "Đăng nhập" gửi form; Enter trong ô email cũng gửi đúng 1 yêu cầu. Sau lỗi sai mật khẩu, con trỏ vào ô mật khẩu. Vòng focus: `outline-style: solid`, màu `rgb(238, 77, 45)` (= token `ring`) sau 150ms; **độ dày đo được 1,6px chứ không phải 2px**: đo thử một phần tử thường `outline: 2px solid` cũng ra 1,6px nên là Chrome làm tròn theo màn hình của máy này (khả năng cao là tỷ lệ hiển thị Windows 125%), không phải lỗi của mã CSS (đã khai 2px ở `theme.css`) |
+| 16 | Gửi >30 yêu cầu/vài giây (giới hạn tần suất) | **Chưa kiểm** | Không nằm trong danh sách T059 giao cho tôi lần này; chỉ có test logic bảng lỗi cho 429 |
+
+Console: `Failed to load resource … 401` của trình duyệt khi đăng nhập sai (do mã trạng thái, không phải lỗi mã); không có `pageerror` ở mọi lượt kiểm.
+
+## T060: ảnh đã chụp và đã mở xem (bản cuối cùng)
+
+Tất cả trong `specs/003-giao-dien-xac-thuc/screenshots/giai-doan-b/`, cặp `-390.png` và `-1280.png` trừ khi ghi khác:
+`dang-nhap-ban-dau`, `dang-nhap-dang-gui`, `dang-nhap-loi-sai-mat-khau`, `dang-nhap-loi-tai-khoan-khoa`, `trang-chu-khach`, `trang-chu-da-dang-nhap`, `nha-hang-ho-so`, `quan-tri-tong-quan`, `khong-co-quyen`; cộng `dang-nhap-focus-390.png` (chỉ 390, vòng focus và lỗi theo ô) và `trang-chu-ten-dai-390.png` (chỉ 390, tên dài). Ảnh `dang-nhap-loi-mang-1280.png` của lượt trước đã xóa (Gateway nay chạy).
+
+### Nhận xét thật theo từng trang
+
+**Đăng nhập (ban đầu, đang gửi, lỗi sai mật khẩu, lỗi khóa)**
+Đã sửa 3 điểm của lượt trước: (1) khối form dồn lên trên và nửa dưới trống ở 390px; (2) ô Mật khẩu không có chữ gợi ý còn ô Email có; (3) hai liên kết xếp lệch, "Đăng ký đối tác" lẻ loi.
+- Cách sửa (1) lần đầu (căn giữa dọc) **gây lỗi mới thấy trong ảnh**: khi hộp báo lỗi hiện ra, cả khối nhảy lên ~35px (logo từ y=175 xuống y=140). Đã đổi sang đệm trên cố định `14dvh`; đo lại: logo ở y=118,15 (390px) và y=112 (1280px) cả trước lẫn sau khi có lỗi, không nhảy.
+- (2) Ô Mật khẩu có "Nhập mật khẩu"; (3) hai liên kết cùng kiểu câu, canh giữa ("Chưa có tài khoản? Đăng ký" / "Chủ nhà hàng? Đăng ký đối tác").
+- Lỗi mới tìm thấy trong ảnh: hộp báo sai mật khẩu hiện thêm dòng "Mã tham chiếu: …" cho một lỗi nghiệp vụ bình thường. **Đã sửa** (thêm test `formErrors.test.ts` trước, chạy đỏ rồi xanh): chỉ lỗi 5xx và lỗi mã lạ mới hiện mã tham chiếu.
+- Còn nghi ngờ (chưa sửa): ở ảnh "đang gửi" nút đổi sang "Đang xử lý…" có biểu tượng xoay, đọc rõ, nhưng chỉ nút báo đang gửi (các ô vẫn sửa được; cố ý, vì ô bị `disabled` thì không đưa con trỏ lại được). Thông báo khóa chỉ có một câu, không có hướng dẫn tiếp theo (câu theo hợp đồng). Vòng focus lúc vừa chuyển có thể thoáng màu chữ vì ô có `transition-colors` (outline đi từ `currentColor` sang màu `ring` trong 150ms); chưa thấy trong ảnh nhưng đo được giá trị trung gian là `rgb(31, 35, 40)`.
+
+**Trang chủ khách (`/`, chưa đăng nhập)**
+- Sửa: thanh trên cao 60px nhưng khi đã đăng nhập lại 56px (trang nhảy khi đổi trạng thái); đã đặt cùng `min-h-15`, đo lại cả ba khung = 61px (60 + viền) ở 390 và 1280.
+- Nhận xét: nút "Đăng nhập" (viền) và "Đăng ký" (cam) vừa một hàng ở 390px cạnh logo, đúng một nút nổi bật. Nội dung chỉ một tiêu đề, một câu, một liên kết, còn lại trống: đúng với trang giữ chỗ nhưng nhìn rất trống ở 1280px. "Đăng ký đối tác" là liên kết trần dưới câu, khó thấy là lối vào quan trọng (FR-017a). Chưa sửa (trang chủ thật ở tính năng sau).
+
+**Trang chủ đã đăng nhập**
+- Sửa: lỗi tìm ra bằng tài khoản tên dài: logo bị ép thành hai dòng "Giao / Nhanh" và thanh trên cao 73px; đã thêm `shrink-0 whitespace-nowrap` cho logo, đo lại: logo 28px một dòng, thanh trên 61px, không cuộn ngang, tên cắt bằng "…".
+- Chưa sửa: tên hiện hai lần (thanh trên và nội dung); T057 yêu cầu nội dung hiện tên và vai trò nên tôi giữ, sinh viên quyết nếu muốn bỏ. Trang chỉ có "Xin chào" + tên + "Khách hàng" + câu giữ chỗ nên khá thưa.
+
+**Khu chủ nhà hàng (`/nha-hang/ho-so`) và quản trị (`/quan-tri/tong-quan`)**
+- Chưa sửa: tên và vai trò lặp ở thanh trên và nội dung (cùng lý do T057). Ở quản trị, "Quản trị viên hệ thống" và "Quản trị viên" lặp bốn lần trên một màn hình, nghe thừa. Cả hai trang trống ở 1280px; nút "Đăng xuất" chưa có (T091), nên người dùng chưa thoát được khỏi trang này ngoài việc tải lại. Thanh trên hai dòng (tên + vai trò) cao hơn chữ logo một dòng nhưng đã đồng chiều cao 61px.
+- Đã sửa: chiều cao thanh trên đồng nhất như trên.
+
+**"Không có quyền"**
+- Đã sửa: ở 390px tiêu đề xuống dòng để mồ côi chữ "này" ("Bạn không có quyền vào trang / này"); thêm `text-balance`, ảnh mới ngắt "Bạn không có quyền / vào trang này".
+- Chưa sửa: khoảng cách trên của trang này (`py-8`) khác trang đăng nhập (`14dvh`), logo ở y≈48 so với y≈118; chưa có "Đăng xuất" (T091); ở 1280px nút "Về trang của bạn" chỉ rộng theo chữ trong khi ở 390px rộng hết khung (cố ý, nhưng hơi lệch).
+
+## Điểm chưa chắc
+
+1. Vòng focus đo được 1,6px thay vì 2px: đã giải thích ở mục 15; nên xem trên màn hình khác nếu muốn chắc.
+2. Chưa thử `/dang-ky`, `/dang-ky-doi-tac` khi đã đăng nhập (route chưa có, thuộc US3 và US4).
+3. Chưa thử giới hạn tần suất 429, chưa thử email sai định dạng bằng tay.
+4. Tài khoản khóa giữ nguyên chữ ở ô mật khẩu (chỉ sai thông tin đăng nhập mới xóa); theo `data-model`/T050 là đúng, nhưng sinh viên có thể muốn xóa cả hai trường hợp.
+5. Tải lại trang làm mất phiên (chưa có khôi phục, US5), nên các kiểm "đã đăng nhập mở `/dang-nhap`" dùng `pushState`, không tải lại.
+
+---
+
+# US3 (đăng ký khách hàng) và US4 (đăng ký đối tác): T069–T071, T075–T076
+
+Ngày: 2026-11-18. Backend 002 chạy thật; frontend `npm run dev` (StrictMode bật như `main.tsx`). Không giả lập backend; chỉ trễ yêu cầu thật bằng `page.route` + `route.continue()` để chụp "đang gửi" và thử bấm hai lần. Riêng ảnh `dang-ky-doi-tac-dang-gui-*` dùng `route.abort()` sau khi trễ để **không tạo thêm tài khoản** (yêu cầu bị hủy, nên sau ảnh trang báo lỗi mạng).
+
+## Tài khoản thử mới (chưa dọn)
+
+Mật khẩu của tất cả: `Matkhau123`. Tạo qua giao diện (không gọi API tay).
+
+| id | Email | SĐT | Vai trò | Tạo bởi |
+|----|-------|-----|---------|---------|
+| 52 | `dk.moi1@example.com` | 0900000201 | CUSTOMER | form `/dang-ky` 390px |
+| 53 | `dk.moi2@example.com` | 0900000202 | CUSTOMER | form `/dang-ky` 1280px |
+| 54 | `dk.moi3@example.com` | 0900000203 | CUSTOMER | nhập `0900 000 203` (khoảng trắng) |
+| 55 | `dk.moi4@example.com` | 0900000204 | CUSTOMER | nhập `0900.000.204` (dấu chấm) |
+| 56 | `dk.banphim@example.com` | 0900000205 | CUSTOMER | thử bàn phím |
+| 57 | `dk.doitac1@example.com` | 0900000301 | MERCHANT | form `/dang-ky-doi-tac` 390px |
+| 58 | `dk.doitac2@example.com` | 0900000302 | MERCHANT | form `/dang-ky-doi-tac` 1280px |
+
+Kiểm DB (`users` join `user_roles` join `roles`, `id >= 52`) ra đúng bảng trên; số điện thoại lưu 10 chữ số liền; mọi tài khoản `ACTIVE`. Mỗi tài khoản còn một dòng `outbox_events` (`UserRegistered`). Tài khoản cũ (48–51) không dùng lại.
+
+## T069: kiểm StrictMode (yêu cầu của sinh viên)
+
+Đăng ký thật trên `/dang-ky`, quan sát `/dang-nhap` ở dev (React StrictMode, effect chạy hai lần):
+
+| Mục | Kết quả | Bằng chứng (đo bằng Playwright; 390px và 1280px giống hệt) |
+|-----|---------|-------------------------------------------------------------|
+| (a) thông báo thành công vẫn hiện | **Đạt** | `[role=status]` = "Tạo tài khoản thành công, mời bạn đăng nhập" |
+| (b) email điền sẵn đúng | **Đạt** | `#login-email.value` = `dk.moi1@example.com` |
+| (c) con trỏ ở ô mật khẩu | **Đạt** | `document.activeElement.id` = `login-password` |
+| (d) tải lại thì mất | **Đạt** | sau `reload`: không có `[role=status]`, `#login-email.value` rỗng |
+| (e) URL không chứa email | **Đạt** | `location.pathname + search + hash` = `/dang-nhap`; `history.state.usr` = `null` sau khi đọc |
+| Không đăng nhập thay | **Đạt** | `localStorage` trống sau đăng ký (đã xóa trước); đầu trang vẫn là "Đăng nhập, Đăng ký" |
+
+Có thêm test tự động `useRegisteredNotice.test.tsx` (bọc `<StrictMode>`, 7 test) và `useRegister.test.tsx`.
+
+## T070: kiểm tay theo `quickstart.md` mục 4, US3
+
+| Mục | Kết quả | Bằng chứng |
+|-----|---------|------------|
+| Đăng ký hợp lệ → `/dang-nhap` | **Đạt** | xem T069 |
+| Email đã dùng | **Đạt** | "Email đã được dùng" dưới ô email; họ tên, email, SĐT giữ nguyên; mật khẩu rỗng; con trỏ ở `register-email`; 1 yêu cầu `register/customer` |
+| Số điện thoại đã dùng | **Đạt** | "Số điện thoại đã được dùng" dưới ô SĐT; con trỏ ở `register-phone`; mật khẩu rỗng |
+| Cả hai | **Đạt** | hai lỗi cùng lúc dưới đúng hai ô; con trỏ ở ô lỗi đầu tiên (email) |
+| Lỗi định dạng theo ô, không gửi yêu cầu | **Đạt** | gửi trống: 4 lỗi ("Nhập họ và tên", "Nhập email", SĐT, "Nhập mật khẩu"), 0 yêu cầu POST, con trỏ ở họ tên. Họ tên 101 ký tự, email `khach@`, SĐT 9 chữ số, mật khẩu có dấu cách: 4 lỗi đúng chữ, 0 yêu cầu; thông báo mật khẩu nêu đủ quy tắc |
+| SĐT `0901 234 567` và `0901.234.567` | **Đạt** | đã gửi `0900 000 203` và `0900.000.204`, lưu DB `0900000203` và `0900000204` |
+| Bấm hai lần chỉ một yêu cầu | **Đạt** | `dblclick` khi yêu cầu bị trễ: đúng 1 `POST /auth/register/customer`; nút `disabled`, chữ "Đang xử lý…" |
+| Kiểm bàn phím | **Đạt** | Tab: logo → họ tên → email → SĐT → mật khẩu → "Hiện mật khẩu" → "Đăng ký" → "Đăng nhập" → "Đăng ký đối tác"; gõ cả form bằng bàn phím; Space bật/tắt hiện mật khẩu (`password`→`text`→`password`); Enter gửi form; Enter khi có lỗi: 0 yêu cầu và con trỏ về ô lỗi đầu tiên (`register-email`) |
+| Đăng nhập được bằng chính tài khoản vừa tạo (Independent Test) | **Đạt** | `dk.moi3@example.com` / `Matkhau123` → `/`, thanh trên "Phạm Thử Ba", nội dung "Khách hàng"; đối tác: xem T075 |
+
+## T075: kiểm tay US4
+
+| Mục | Kết quả | Bằng chứng |
+|-----|---------|------------|
+| Đăng ký bằng `/dang-ky-doi-tac` | **Đạt** | 1 yêu cầu `POST …/auth/register/merchant` (không phải `customer`); chuyển `/dang-nhap`, thông báo, email điền sẵn, con trỏ ở mật khẩu, `localStorage` trống |
+| Đăng nhập, vào `/nha-hang/ho-so` | **Đạt** | `dk.doitac1` và `dk.doitac2`: URL `/nha-hang/ho-so`; thanh trên "Lê Chủ Quán Một / Hai · Chủ nhà hàng" |
+| Lỗi trùng email/SĐT theo ô | **Đạt** | dùng email và SĐT của `dk.moi1`: hai lỗi dưới đúng hai ô, mật khẩu xóa, con trỏ ở email |
+| Không có ô hay bước hồ sơ quán | **Đạt** | `form input` chỉ có `register-fullName`, `register-email`, `register-phone`, `register-password`; trang nói "Bước này chỉ tạo tài khoản. Hồ sơ quán bạn khai sau khi đăng nhập." |
+
+## Ảnh đã chụp và đã mở xem (`giai-doan-b/`, cặp 390 và 1280 trừ khi ghi khác)
+
+`dang-ky-{ban-dau,dang-gui,loi-theo-o,loi-trung-email,thanh-cong}`; chỉ 390: `dang-ky-loi-trung-ca-hai-390.png`, `dang-ky-focus-390.png`; `dang-ky-doi-tac-{ban-dau,dang-gui,loi}`. (`dang-ky-thanh-cong-*` là màn `/dang-nhap` ngay sau đăng ký.)
+
+## Nhận xét thật và điều đã sửa
+
+**`/dang-ky`**
+- Đã sửa: (1) ở ảnh lỗi theo ô, ô mật khẩu hiện **cả gợi ý lẫn thông báo lỗi** gần cùng chữ, thành hai khối liền nhau; đổi `FieldFrame` để có lỗi thì chỉ hiện lỗi (đo: `aria-describedby` chỉ còn `register-password-error`). Áp dụng cho mọi `FormField` và `PasswordField`.
+- Chưa sửa: (2) ở 1280x800 form cao hơn khung nhìn (ảnh cao 881–1000px) nên có thanh cuộn dọc và hai liên kết cuối nằm dưới nếp gấp; trang đăng nhập không có thanh cuộn nên nội dung lệch ngang vài pixel giữa hai trang. (3) Sau lỗi máy chủ theo ô, ô mật khẩu tự rỗng mà không có lời giải thích (theo quyết định của sinh viên, nhưng có thể làm người dùng hoang mang). (4) Thông báo họ tên quá dài không nói đã nhập bao nhiêu ký tự. (5) Ở 390px thông báo thành công ngắt hai dòng "…mời bạn / đăng nhập" (chấp nhận được).
+- Nút tối màu trong ảnh lỗi theo ô lần đầu là trạng thái di chuột còn sót (con trỏ chuột đang ở trên nút), không phải lỗi; ảnh chụp lại đã di chuột ra ngoài.
+
+**`/dang-ky-doi-tac`**
+- Đã sửa: (1) đoạn giới thiệu dài ba dòng ở 1280px và mồ côi chữ "nhập."; rút gọn thành "Bước này chỉ tạo tài khoản. Hồ sơ quán bạn khai sau khi đăng nhập." (đo: 2 dòng ở cả hai cỡ) kèm `text-pretty`; (2) tiêu đề và đoạn giới thiệu sát nhau; khoảng cách 8px → 12px.
+- Chưa sửa: (3) nhãn "Họ và tên" giống hệt form khách hàng, không nói đây là họ tên chủ quán (theo cùng lược đồ); (4) trang không khác khách hàng ngoài tiêu đề và đoạn giới thiệu, người chọn nhầm khó nhận ra ngay; (5) cùng điểm (2) về chiều cao và thanh cuộn như `/dang-ky`.
+
+## Điểm chưa chắc
+
+1. Sau lỗi mạng khi đăng ký (đo bằng `route.abort`), mật khẩu **được giữ** (spec.md dòng 165: 5xx và mất mạng giữ dữ liệu đã nhập), trong khi lỗi theo ô 400/409 thì xóa mật khẩu. Nếu muốn "đăng ký lỗi nào cũng xóa mật khẩu" thì cần đổi `formErrors.ts`.
+2. T072 không thể đỏ trước vì `useRegister(variant)` đã có ở T065 theo mô tả của T065; đã kiểm bằng cách đảo tạm `partner` thành `partnerX` (4/4 test đỏ) rồi khôi phục.
+3. Chưa thử giới hạn tần suất 429 và chưa thử đăng ký khi đã đăng nhập (GuestOnly chuyển khu mặc định; đã kiểm ở lượt US2 cho `/dang-nhap`, chưa lặp lại cho `/dang-ky` và `/dang-ky-doi-tac`).

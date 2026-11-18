@@ -82,6 +82,7 @@ Thân lỗi có bốn trường `code`, `message`, `timestamp`, `traceId` (+ `er
 | Sai email hoặc mật khẩu | 401 · `INVALID_CREDENTIALS` | "Email hoặc mật khẩu không đúng" (máy chủ) | Khung báo lỗi chung đầu form; xóa ô mật khẩu, con trỏ vào đó |
 | Tài khoản khóa (khi đăng nhập) | 403 · `ACCOUNT_LOCKED` | "Tài khoản đã bị khóa" (máy chủ) | Khung báo lỗi chung đầu form |
 | Phiên không hợp lệ khi khôi phục/làm mới | 401 · `INVALID_REFRESH_TOKEN` hoặc 400 | "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại" | `notice` ở trang đăng nhập |
+| Token truy cập không hợp lệ hoặc hết hạn (do Gateway) | 401 · `UNAUTHENTICATED` | "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại" (câu cố định của frontend, cùng câu với dòng `INVALID_REFRESH_TOKEN`; khớp `messageFor` ở `frontend/src/lib/errors.ts`) | Thường đi vào nhánh làm mới (mục 3), người dùng chỉ thấy câu này khi làm mới không cứu được phiên |
 | Khóa khi khôi phục/làm mới | 403 · `ACCOUNT_LOCKED` | "Tài khoản đã bị khóa" | `notice` ở trang đăng nhập |
 | Quá nhiều yêu cầu | 429 · `TOO_MANY_REQUESTS` | "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút" | Khung báo lỗi chung; nút gửi mở lại |
 | Hệ thống bận / không sẵn sàng | 502, 503, 504, 500 (`SERVICE_UNAVAILABLE`, `BAD_GATEWAY`, `GATEWAY_TIMEOUT`, `INTERNAL_ERROR`) | "Hệ thống đang bận, vui lòng thử lại sau" + `traceId` nhỏ | Khung báo lỗi chung; giữ dữ liệu form |
