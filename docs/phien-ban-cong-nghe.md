@@ -96,7 +96,7 @@ Image `identity-service`: tầng build `maven:3-eclipse-temurin-21`, tầng ch�
 
 ## 6. Tính năng 003 (frontend `frontend/`)
 
-Ngày tra cứu: **2026-11-18**. Nguồn: npm registry (`npm view <gói> version`, `peerDependencies`, `engines`), trang cài đặt chính thức của Vite, Tailwind CSS, shadcn/ui, và **một lần cài thử thật trong thư mục tạm** (dựng bằng `create-vite` 9.3.4 mẫu `react-ts`, cài đủ các gói dưới đây, chạy `shadcn init` và `shadcn add`, rồi `npm run build` đạt). Cột "Phiên bản" là bản đã cài thử; khi dựng `frontend/` thật, `package-lock.json` là nguồn chuẩn và bảng này được cập nhật lại bằng `npm ls --depth=0`.
+Ngày tra cứu: **2026-11-18**. Nguồn: npm registry (`npm view <gói> version`, `peerDependencies`, `engines`), trang cài đặt chính thức của Vite, Tailwind CSS, shadcn/ui, và **một lần cài thử thật trong thư mục tạm** (dựng bằng `create-vite` 9.3.4 mẫu `react-ts`, cài đủ các gói dưới đây, chạy `shadcn init` và `shadcn add`, rồi `npm run build` đạt). Cột "Phiên bản" là bản đã cài thử; khi dựng `frontend/` thật, `package-lock.json` là nguồn chuẩn và bảng này được cập nhật lại bằng `npm ls --depth=0` (**đã cập nhật lần cuối ngày 2026-11-19**, xem mục "Kết quả `npm ls` thật" bên dưới).
 
 Môi trường dev: Node.js **24.19.0**, npm **11.17.0**. Yêu cầu `engines` của các gói: Vite 8 và `@vitejs/plugin-react` 6 cần Node ^20.19 hoặc ≥22.12; `react-router` 8 cần ≥22.22; Vitest 5 cần ^22.12 hoặc ^24; jsdom 31 cần ^24.15. Node 24.19.0 thỏa tất cả.
 
@@ -110,7 +110,7 @@ Môi trường dev: Node.js **24.19.0**, npm **11.17.0**. Yêu cầu `engines` c
 | Tailwind CSS, `@tailwindcss/vite` | 4.3.5 | Cài bằng plugin Vite, `@import "tailwindcss";` trong CSS, **không có** `tailwind.config.js` |
 | shadcn CLI (`shadcn`) | 4.23.0 | `npx shadcn@4.23.0 init -b radix -p nova -y --no-monorepo`; kiểu `radix-nova`; thành phần chép vào `src/components/ui/`. Cần cấu hình bí danh `@/*` trước khi `init` |
 | `radix-ui` | 1.8.1 | gói gộp mà thành phần shadcn kiểu radix dùng |
-| `class-variance-authority`, `clsx`, `tailwind-merge` | 0.7.1, 2.1.1, 3.7.0 | |
+| `class-variance-authority` | 0.7.1 | kéo theo `clsx` 2.1.1 (gói con, không khai báo trực tiếp). `tailwind-merge` **không** cài (gói `cn` thay thế) |
 | `cn` | 0.5.2 | `src/lib/utils.ts` do shadcn 4.23.0 sinh ra `export { cn } from "cn"`. Gói này thuộc tổ chức `shadcn-ui` (repo `shadcn-ui/cn`, maintainer shadcn) |
 | `tw-animate-css` | 1.4.0 | shadcn `init` thêm vào CSS |
 | `lucide-react` | 1.74.0 | Biểu tượng |
@@ -134,6 +134,16 @@ Quan sát khi cài thử:
 
 **Kết quả dựng thật `frontend/` (T001–T005, 2026-11-18):** các gói chính khớp bảng trên (kiểm bằng `npm ls --depth=0`). Khác bảng cài thử: `tailwind-merge` **không** được cài (gói `cn` 0.5.2 thay cho `clsx` + `tailwind-merge` trong `src/lib/utils.ts`; `clsx` 2.1.1 còn lại qua `class-variance-authority` 0.7.1). Đã gỡ `@fontsource-variable/geist` sau `shadcn init`.
 
-**`npm audit` sau khi chuyển `shadcn` sang `devDependencies` (P5, T005):** gói `shadcn` (4.23.0) nằm trong `devDependencies`; `cn` 0.5.2 nằm trong `dependencies` (đã chấp nhận). `npm audit` toàn bộ: **14 lỗ hổng (12 mức cao, 2 vừa)**, gốc là `picomatch` (ReDoS) kéo theo `fdir`, `tinyglobby`, `micromatch`, `fast-glob`, `minimatch`, `@ts-morph/common`, `ts-morph`, `@dotenvx/dotenvx`, `@shadcn/registry`, `shadcn`, cùng `vite`, `vitest`, `@vitejs/plugin-react` (vì dùng `tinyglobby`). `npm audit --omit=dev` (phần đi vào bản chạy): **4 mức cao** (`picomatch`, `fdir`, `tinyglobby`, `vite`), đều là công cụ build/dev của Vite (không vào mã chạy trên trình duyệt; `dist/` chỉ chứa mã ứng dụng). Số lượng nhiều hơn lần cài thử (6) vì nay đã có thêm `vitest` và các gói test. Cách sửa duy nhất `npm audit` đề nghị là `npm audit fix --force` (hạ Vite xuống 6.2.7, hạ Vitest): **không áp dụng**. Theo dõi bản vá của `picomatch`. Sau khi chuyển, `npm run build` vẫn đạt.
+**Kết quả `npm ls --depth=0` thật của `frontend/` (2026-11-19, Node 24.19.0, npm 11.17.0)** — mọi gói trực tiếp, đúng bản đã cài theo `package-lock.json`:
+
+| Nhóm | Gói và phiên bản |
+|------|------------------|
+| Chạy trên trình duyệt (`dependencies`) | `react` 19.3.1, `react-dom` 19.3.1, `react-router` 8.5.1, `react-hook-form` 7.92.0, `@hookform/resolvers` 7.0.7, `zod` 4.6.7, `axios` 1.21.1, `@tanstack/react-query` 5.108.0, `radix-ui` 1.8.1, `class-variance-authority` 0.7.1, `cn` 0.5.2, `lucide-react` 1.74.0, `tw-animate-css` 1.4.0, `@fontsource/be-vietnam-pro` 5.3.0, `tailwindcss` 4.3.5, `@tailwindcss/vite` 4.3.5 (hai gói này khai báo ở `dependencies` nhưng chỉ dùng lúc build) |
+| Công cụ build và dev (`devDependencies`) | `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `typescript` 7.0.2, `oxlint` 1.94.0, `shadcn` 4.23.0, `@types/node` 24.19.2, `@types/react` 19.3.0, `@types/react-dom` 19.3.0 |
+| Kiểm thử (`devDependencies`) | `vitest` 5.1.0, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.12 |
+
+**Xác nhận không có `msw`:** `msw` không có trong `package.json`, `npm ls msw` trả rỗng, không có thư mục `node_modules/msw`. Chuỗi `"msw"` xuất hiện hai lần trong `package-lock.json` chỉ là `peerDependencies` tùy chọn (`optional: true`) của `@vitest/mocker`, không được cài. Giả lập HTTP dùng adapter Axios tự viết (`src/test/mockAdapter.ts`).
+
+**`npm audit` cuối cùng (2026-11-19, sau khi `shadcn` ở `devDependencies`, P5):** `cn` 0.5.2 ở `dependencies` (đã chấp nhận). `npm audit` toàn bộ: **4 lỗ hổng mức vừa, 0 mức cao**, chuỗi duy nhất `minimatch` (DoS khuếch đại `globparts`, GHSA-g3hv-75wg-m249) → `@ts-morph/common` → `ts-morph` → `shadcn`; toàn bộ là công cụ dev, không vào `dist/`. `npm audit --omit=dev` (phần đi vào bản chạy): **0 lỗ hổng**. Cách sửa duy nhất `npm audit` đề nghị là `npm audit fix --force` (cài `shadcn@1.0.0`, thay đổi phá vỡ): **không áp dụng**; theo dõi bản `shadcn` hoặc `ts-morph` mới. Lịch sử: ở T005 (2026-11-18) `npm audit` báo 14 lỗ hổng (12 cao, 2 vừa) gốc từ `picomatch`; nay `picomatch` và các gói kéo theo (`fdir`, `tinyglobby`, `vite`, `vitest`, `@vitejs/plugin-react`) không còn bị báo, chỉ còn chuỗi `minimatch` ở trên. `npm run build` vẫn đạt (JS 599,20 kB).
 
 Nguồn: https://vite.dev/guide/, https://tailwindcss.com/docs/installation/using-vite, https://ui.shadcn.com/docs/installation/vite, npm registry.
