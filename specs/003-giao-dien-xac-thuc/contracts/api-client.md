@@ -67,7 +67,7 @@ logout():
   loggingOut = false
 ```
 
-Trong lúc `loggingOut` bật, `RequireAuth` (nếu thấy `anonymous`) chuyển `/dang-nhap` **không đặt `from`** (xem `ui-routes.md` mục 3). Đích sau đăng xuất khớp `spec.md` US7 kịch bản 1.
+Trong lúc `loggingOut` bật, `RequireAuth` (nếu thấy `anonymous`) chuyển `/dang-nhap` **không đặt `from`** (xem `ui-routes.md` mục 3). Tab khác nhận sự kiện `storage` báo bản ghi bị xóa cũng bật cờ này tạm thời (tắt khi trang đăng nhập đã hiện, dự phòng 5 giây). Đích sau đăng xuất khớp `spec.md` US7 kịch bản 1.
 
 Phiên ở máy **luôn** bị xóa trước khi gọi máy chủ (FR-025). Phiên ở thiết bị khác không bị ảnh hưởng (do máy chủ bảo đảm: chỉ thu hồi refresh token của phiên này).
 

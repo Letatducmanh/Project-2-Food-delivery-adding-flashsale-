@@ -15,7 +15,7 @@ export function ForbiddenPage() {
   const roleText = rolesLabel(roles)
   return (
     <div className="flex min-h-dvh flex-col items-center gap-6 px-4 py-8 sm:py-12">
-      <Link to="/" className="rounded-control text-2xl leading-8 font-bold text-brand">
+      <Link to="/" className="-my-1.5 inline-flex min-h-11 items-center rounded-control text-2xl leading-8 font-bold text-brand">
         {BRAND_NAME}
       </Link>
       <main className="flex w-full max-w-105 flex-col items-start gap-3 rounded-card border border-border bg-surface p-4 sm:p-6">

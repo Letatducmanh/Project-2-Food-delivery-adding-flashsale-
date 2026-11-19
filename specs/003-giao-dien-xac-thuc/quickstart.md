@@ -114,7 +114,7 @@ Sửa `localStorage` để tự nhận vai trò khác: giao diện cho vào, nh�
 | Ở A: tab mới, tải lại, nút quay lại | Không còn đăng nhập, không xem lại được trang cần đăng nhập |
 | Đăng xuất khi đang ở `/` | Ở lại `/` ở chế độ khách (thanh trên có "Đăng nhập", "Đăng ký") |
 | Đăng xuất khi đang ở `/nha-hang/ho-so` (hoặc `/quan-tri/tong-quan`, hoặc trang "không có quyền" ở đó) | Chuyển `/dang-nhap` **không** kèm địa chỉ quay lại: đăng nhập tài khoản khác ngay sau đó thì vào khu mặc định của tài khoản đó, không bị đưa về trang vừa rời |
-| A có hai tab; đăng xuất ở tab 1 | Tab 2 cũng về trạng thái chưa đăng nhập |
+| A có hai tab; đăng xuất ở tab 1 | Tab 2 cũng về trạng thái chưa đăng nhập; nếu tab 2 đang ở khu cần đăng nhập thì sang `/dang-nhap` **không** kèm địa chỉ quay lại (cả khi tab 1 bị hết phiên: không quay lại trang đang dở) |
 | Tắt backend rồi đăng xuất | Phiên ở máy vẫn xóa ngay; thông báo "chưa xác nhận với máy chủ" |
 
 ### Đo tiêu chí SC-001, SC-002, SC-009

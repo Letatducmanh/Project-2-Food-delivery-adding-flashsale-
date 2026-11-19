@@ -5,7 +5,7 @@ import { PageSkeleton } from "@/components/PageSkeleton"
 import { Skeleton } from "@/components/ui/skeleton"
 import { BRAND_NAME } from "@/lib/constants"
 
-const LOGO_CLASS = "rounded-control text-xl leading-7 font-bold whitespace-nowrap text-brand"
+const LOGO_CLASS = "inline-flex min-h-11 items-center rounded-control text-xl leading-7 font-bold whitespace-nowrap text-brand"
 
 /**
  * Khung dùng khi đang khôi phục phiên hoặc khôi phục thất bại, TRƯỚC khi biết người dùng là ai nên chưa có khung thật.
@@ -17,7 +17,7 @@ export function RestoreFrame({ variant, children }: { variant: "app" | "auth"; c
   if (variant === "auth") {
     return (
       <div data-scrollbar-gutter="stable" className="flex min-h-dvh flex-col items-center gap-6 px-4 pt-[14dvh] pb-8">
-        <Link to="/" className="rounded-control text-2xl leading-8 font-bold text-brand">
+        <Link to="/" className="-my-1.5 inline-flex min-h-11 items-center rounded-control text-2xl leading-8 font-bold text-brand">
           {BRAND_NAME}
         </Link>
         <main className="flex w-full max-w-105 flex-col gap-4">

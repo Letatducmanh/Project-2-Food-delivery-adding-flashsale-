@@ -22,7 +22,7 @@ Lấy từ trường `user` của phản hồi đăng nhập; không đổi tron
 | `accessToken` (chuỗi) | **Chỉ biến trong bộ nhớ** của mô-đun phiên | Mất khi tải lại trang; lấy lại bằng làm mới (không đọc, không giải mã) |
 | `refreshToken` (chuỗi) | `localStorage`, khóa `giaodoan.session.v1` | 7 ngày theo máy chủ; xóa khi đăng xuất, khi bị máy chủ khẳng định không hợp lệ, khi người dùng bị khóa |
 | `user` (`SessionUser`) | Cùng bản ghi `localStorage` | Cập nhật mỗi lần đăng nhập |
-| `loggingOut` (boolean) | Bộ nhớ (kho phiên, đọc được qua `useSession`) | Bật từ lúc bấm "Đăng xuất" tới khi lệnh đăng xuất ở nền xong; trong lúc bật, `RequireAuth` chuyển `/dang-nhap` mà **không** đặt `from`; tắt khi đăng nhập mới |
+| `loggingOut` (boolean) | Bộ nhớ (kho phiên, đọc được qua `useSession`) | Bật từ lúc bấm "Đăng xuất" tới khi lệnh đăng xuất ở nền xong; **cũng bật tạm khi tab khác xóa bản ghi** (đăng xuất hoặc hết phiên ở tab khác) và tắt khi trang đăng nhập đã hiện (hoặc dự phòng sau 5 giây); trong lúc bật, `RequireAuth` chuyển `/dang-nhap` mà **không** đặt `from`; tắt khi đăng nhập mới |
 | `notice` (một thông báo hiển thị một lần) | Bộ nhớ (kho phiên) | Ví dụ "Phiên đăng nhập đã hết hạn…", "Tài khoản đã bị khóa", "Bạn đã đăng xuất trên thiết bị này. Chưa xác nhận được với máy chủ; hãy đăng nhập lại rồi đăng xuất lần nữa khi có mạng" (câu chuẩn, trùng `research.md` D6 và `tasks.md` T089) |
 
 Bản ghi `localStorage` (P3, sinh viên đã duyệt 2026-11-18):
@@ -52,7 +52,7 @@ khởi động ──có bản ghi──▶ restoring ──làm mới OK──�
 anonymous ──đăng nhập OK──▶ authenticated
 authenticated ──đăng xuất──▶ anonymous
 authenticated ──làm mới bị khẳng định không hợp lệ, hoặc 401 sau khi đã làm mới──▶ anonymous (+ notice)
-authenticated ──tab khác xóa bản ghi──▶ anonymous
+authenticated ──tab khác xóa bản ghi──▶ anonymous (cờ loggingOut bật tạm: chuyển /dang-nhap KHÔNG kèm from)
 ```
 
 ## 4. Lỗi chuẩn hóa (`ApiError`)

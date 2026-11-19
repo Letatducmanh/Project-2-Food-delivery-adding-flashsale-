@@ -18,7 +18,7 @@ export function AccountBar({ user, showRole = true }: { user: SessionUser; showR
         >
           {user.fullName}
         </p>
-        {showRole && role ? <p className="hidden text-xs leading-4 text-foreground-muted sm:block">{role}</p> : null}
+        {showRole && role ? <p className="hidden text-sm leading-5 text-foreground-muted sm:block">{role}</p> : null}
       </div>
       <LogoutButton />
     </div>

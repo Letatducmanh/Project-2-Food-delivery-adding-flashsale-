@@ -323,3 +323,180 @@ Thông báo "chưa xác nhận" dùng tông thông tin (cùng quyết định c�
 2. Thông báo "chưa xác nhận" dài, bốn dòng ở 390px (câu do spec quy định). Chưa sửa.
 3. Ở `/` khách hàng, thanh trên (khi chưa đăng nhập) vẫn có nút "Đăng ký" tô cam nên thông báo xanh nằm giữa hai thứ cùng nổi bật; chưa sửa (xem mục "không tìm thấy").
 4. Tên khách hàng ở thanh trên không có vai trò, còn khu chủ nhà hàng và quản trị có; nhất quán với `ui-routes.md`.
+
+
+---
+
+# Sửa nhỏ đồng bộ tab, vụ token cũ qua Gateway, T094–T098
+
+Ngày: 2026-11-18. Backend 002 thật (identity-service TTL 15 phút). Dùng lại tài khoản cũ: `dk.moi2@example.com`, `dk.doitac1@example.com`, `dk.doitac2@example.com`, `admin@giaodoan.local`; không tạo tài khoản mới.
+
+## Sửa nhỏ: tab khác xóa bản ghi phiên thì chuyển `/dang-nhap` KHÔNG kèm `from`
+
+- Sự kiện `storage` báo bản ghi bị xóa (đăng xuất hoặc hết phiên ở tab khác): tab này về `anonymous` và bật `loggingOut` tạm, nên `RequireAuth` không đặt `from`.
+- **Bản đầu chưa đủ.** Test đơn vị xanh nhưng kiểm tay trên trình duyệt thật vẫn thấy tab 2 nhận `from`: cờ tự tắt sau một macrotask quá sớm, lần render thứ hai của `RequireAuth` đặt lại `from` trước khi React Router chuyển trang xong. Test đơn vị không có React nên không bắt được. Sửa: cờ tắt bằng `releaseCrossTabLogout()` do `GuestOnly` gọi khi trang đăng nhập đã hiện, dự phòng tự tắt sau 5 giây (tab không ở khu cần đăng nhập thì không có chuyển trang). `releaseCrossTabLogout()` không đụng cờ của lần đăng xuất chủ động (do `logout()` quản).
+- Test (`sessionStore.crossTab.test.ts`): đỏ trước (2 test đỏ), sau khi đổi thiết kế đỏ lần hai (4 test), xanh: cờ bật ngay sau sự kiện và `decideAccess` trả `keepFrom: false`; vẫn bật sau một macrotask; `releaseCrossTabLogout()` tắt cờ rồi `keepFrom: true`; dự phòng 5 giây (đồng hồ giả); không tắt nhầm cờ của `logout()`; sự kiện khóa khác hoặc thêm/đổi bản ghi hoặc đã `anonymous` không bật cờ.
+- Kiểm tay (390 và 1280): tab 1 đăng xuất ở `/nha-hang/ho-so` → tab 2 về `/dang-nhap` với `from` = `null`; đăng nhập `dk.moi2` ở tab 2 vào `/` (không về `/nha-hang/ho-so`). Bản ghi bị xóa bằng `localStorage.removeItem` ở tab khác (giả lập hết phiên) → cũng `from` = `null`. Sau đó mở `/quan-tri/tong-quan` khi chưa đăng nhập → `from` = `/quan-tri/tong-quan` (cờ đã tắt, hành vi thường trở lại).
+- Tài liệu đã cập nhật: `contracts/ui-routes.md` (mục 2 và 3), `data-model.md` (cờ `loggingOut` và sơ đồ trạng thái), `contracts/api-client.md` (mục 4), `research.md` D6, `quickstart.md` (US7).
+- **Đánh đổi:** hết phiên phát hiện ở tab khác thì tab này không quay lại trang đang dở sau khi đăng nhập lại. Không phân biệt được đăng xuất với hết phiên ở tab khác chỉ bằng sự kiện `storage`, nên chọn an toàn cho máy dùng chung. Tab tự phát hiện hết phiên (401 sau làm mới) vẫn giữ `from`.
+
+## Vụ "token cũ của A vẫn qua Gateway sau đăng xuất" (lượt trước)
+
+Nhật ký mạng của lần chạy đầu **không còn** (bộ lắng nghe cấp trang hôm đó không ghi được gì). Chạy lại kịch bản có đo thời gian: hai ngữ cảnh A và B cùng tài khoản `dk.moi2`, A thăm dò bằng access token đã chụp ngay trước khi bấm, bấm "Đăng xuất", rồi lặp `GET /api/identity-service/probe` với token cũ cách nhau khoảng 40 ms trong 3 giây (6 lần chạy, mỗi lần 40 lần thử). Ghi mốc gửi yêu cầu `POST /auth/logout`, mốc nhận 204, và kết quả từng lần thử (ms kể từ đầu mỗi lần chạy):
+
+| Lần | Gửi logout | Nhận 204 | Lần thử cuối trả 404 (xong lúc) | Lần thử đầu trả 401 (gửi lúc) |
+|-----|-----------|----------|----------------------------------|-------------------------------|
+| 1 | 4291 | 4381 | 4384 | 4434 |
+| 2 | 4130 | 4286 | 4280 | 4329 |
+| 3 | 5237 | 5354 | không có 404 nào sau khi bấm | 5301 |
+| 4 | 5212 | 5308 | không có | 5270 |
+| 5 | 5144 | 5197 | không có | 5163 |
+| 6 | 5049 | 5177 | 5122 | 5162 |
+
+Trong cả 6 lần, mọi yêu cầu trả 404 đều được gửi trước khi `POST /auth/logout` trả 204 (thăm dò tuần tự, mỗi lần mất khoảng 50 ms; lần 1 yêu cầu 404 cuối xong sau mốc 204 chỉ 3 ms nên đã được gửi và Gateway kiểm trước đó), còn yêu cầu đầu tiên gửi sau mốc 204 luôn trả 401. Lần 3, 4, 5 không có yêu cầu 404 nào sau khi bấm (đã 401 ngay từ lần thăm dò đầu). Không thấy độ trễ đồng bộ blacklist nào. Thêm 3 lần chạy kịch bản đầy đủ và một thử bằng API thuần (`curl`): đều 401 ngay sau 204.
+
+**Kết luận:** 9 lần thử không tái hiện được. **Không phải độ trễ đồng bộ blacklist** (độ trễ sẽ cho 404 SAU khi 204 về; không lần nào có). Lần chạy đầu bất thường vẫn chưa giải thích được; log của nó bị mất nên không đối chiếu được yêu cầu 404 nằm trước hay sau 204. Trong lần đó refresh token của A đã bị thu hồi trong DB (nên `POST /auth/logout` tới được identity-service) nhưng access token cũ vẫn qua, khớp với hai giả thuyết chưa phân biệt được: (a) lần ghi `auth:blacklist:{jti}` vào Redis thất bại hoặc bị bỏ lỡ đúng lần đó; (b) yêu cầu đăng xuất đi bằng một access token khác token đã chụp. Giả thuyết (b) phía frontend đã loại trừ bằng log (mọi lần chạy sau: `Bearer` của logout trùng token đã chụp). Không có bằng chứng cho lỗi ổn định; ghi là "một lần bất thường, chưa kết luận lỗi thật". Nếu tái hiện thì xem nhật ký identity-service quanh `auth:blacklist`.
+
+## T094: lint, tsc, test, build, quét màu
+
+- `npm run lint`: 0 cảnh báo. `npx tsc -b`: đạt (mã thoát 0). `npm test`: **16 tệp, 270 test xanh**. `npm run build`: đạt, JS 599,20 kB (gzip 191,24 kB), vẫn cảnh báo chunk >500 kB.
+- Quét màu (PowerShell, cùng lệnh và mẫu của T027, loại `href="#..."`): `$dirs = 'frontend\src\components','frontend\src\dev','frontend\src\layouts','frontend\src\features' | Where-Object { Test-Path $_ }` rồi `Get-ChildItem $dirs -Recurse -File | Select-String -Pattern '#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_-])'`. **62 tệp, 0 giá trị màu thập lục phân; `rgb(`/`hsl(`/`oklch(`/`dark:`/`.dark`/`gradient`: 0.** Đối chứng `theme.css`: 34 kết quả. Quét thêm `app/`, `lib/`, `mocks/`, `test/`, `main.tsx`, `index.css`: 0. Không có vi phạm của Phase 3 trở đi.
+
+## T095: build không lộ trang dev
+
+Lệnh (PowerShell, `frontend\dist` hiện tại, 27 tệp):
+1. Đối chứng `Get-ChildItem frontend\dist -Recurse -File | Select-String -Pattern 'Giao Nhanh' -SimpleMatch`: **2 kết quả** (có, quét đúng).
+2. `… | Select-String -Pattern 'thanh-phan','DevComponentsPage' -SimpleMatch`: **0**.
+3. Tên 14 quán và món mẫu đọc từ `frontend/src/mocks/restaurants.ts` (6) và `dishes.ts` (8) bằng `Select-String`, quét từng tên: **0 trong 14**. Quét thêm `khach.thu`, `dk.moi`, `dk.doitac`, `Matkhau123`: 0.
+4. `npm run preview` (cổng 4173) mở `/dev/thanh-phan` và `/dev`: trang "Không tìm thấy trang" (404 của ứng dụng), không có nội dung trang dev; `/dang-nhap` vẫn chạy.
+
+## T096: bảo mật phía frontend và FR-026 (Grep trên `frontend/src/`, loại tệp test)
+
+- `console.*`: **không có chỗ nào**. `atob`, `btoa`, `document.cookie`, `sessionStorage`, `history.pushState/replaceState`: không có. `JSON.parse` chỉ ở `sessionStore.readStoredRecord` (bản ghi phiên, không phải token). Không có mã giải mã JWT. (Việc giải mã `exp - iat` ở T084 chỉ nằm trong script kiểm tay, không trong mã ứng dụng.)
+- `localStorage.setItem`: một chỗ (`sessionStore.setSession`), khóa duy nhất `giaodoan.session.v1` chứa `{ v, refreshToken, user }` (đã kiểm ở trình duyệt: không có access token, không có mật khẩu, không có chuỗi giống JWT).
+- Trạng thái điều hướng: chỉ `from` (`pathname/search/hash`) và `registered: { email }` (email, không bí mật); `useLogout` không đặt state; mật khẩu và token không bao giờ vào `navigate`/URL. URL dựng: `${BASE}/...` cố định trong `authApi.ts`, `new URL` chỉ đọc `VITE_API_BASE_URL`; không có token trong chuỗi truy vấn.
+- Đồng hồ: không có `Date.now()`. `performance.now()` chỉ ở `useCountdown` (đồng hồ đơn điệu, tính từ giờ máy chủ). `new Date(isoUtc)` chỉ để định dạng hiển thị (`lib/format.ts`).
+- FR-026 (tiền, tồn kho, hạn mức): chỉ có `formatMoney` (định dạng, `Math.round`) và phần trăm giảm hiển thị trong `PriceTag` (`Math.floor((1 - amount / originalAmount) * 100)`); `useCountdown` tính giây còn lại để hiển thị. Không có phép cộng, nhân, trừ nào quyết định số tiền phải trả, tồn kho hay hạn mức. Kết quả: **đạt, không vi phạm**.
+
+## T097: đo SC-009 bằng `browser_evaluate` (390px và 1280px)
+
+Hàm đo chạy trong trang: (a) `scrollWidth <= clientWidth`; (b) mọi `button`, `a`, `input`, `select`, `textarea`, `[role=button]` hiển thị có rộng và cao ≥44px (liên kết `display: inline` giữa dòng chữ được miễn); (c) không phần tử chữ nào dưới 12px, và `p`, `label`, `input`, `button`, `li` không dưới 14px. Trang: `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` (cả trạng thái lỗi từng ô), `/` (khách và khách hàng), `/nha-hang/ho-so`, `/quan-tri/tong-quan`, "không có quyền", "không tìm thấy", `/dang-nhap` (sai mật khẩu, hết hạn), "khôi phục thất bại", `/dev/thanh-phan` (bản dev). 15 trang × 2 cỡ = 30 lượt.
+
+Lần đo đầu: **không có cuộn ngang ở lượt nào**. Vi phạm thật: liên kết logo "Giao Nhanh" cao 28 px (thanh trên) và 32 px (trang xác thực, "không có quyền") ở **mọi** trang; nhãn vai trò dưới tên (`p`, 12px) ở khung chủ nhà hàng và quản trị ở 1280px.
+
+Đã sửa: (1) logo thành `inline-flex min-h-11` (vùng bấm 44px; ba chỗ 2xl thêm `-my-1.5` để bố cục giữ nguyên 32px, đo lại: `form` ở `/dang-nhap` không dịch); thanh trên vẫn 61px. (2) nhãn vai trò thành 14px (`text-sm`), thanh trên vẫn 61px. Đo lại toàn bộ: **0 vi phạm** ở mọi trang của người dùng cuối.
+
+Ngoại lệ còn lại (chỉ ở trang dev `/dev/thanh-phan`, không phải trang của người dùng cuối): (1) ba nút "Duyệt", nút "Xóa" và "Chạy lại đếm ngược" cao 36 px vì là kích thước `sm` mà `design-tokens.md` mục 10 quy định chỉ cho khu chủ nhà hàng và quản trị trên máy tính; trang dev hiển thị chúng ở cả 390px để duyệt. (2) dòng "Mã tham chiếu: a1b2c3d4" 12px là chữ phụ (SC-009 cho phép ≥12 px). Hai ngoại lệ không đổi.
+
+| Trang | 390px | 1280px |
+|-------|-------|--------|
+| `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` (ban đầu, lỗi từng ô) | Đạt | Đạt |
+| `/dang-nhap` (sai mật khẩu, thông báo hết hạn) | Đạt | Đạt |
+| `/` (khách, khách hàng) | Đạt | Đạt |
+| `/nha-hang/ho-so`, `/quan-tri/tong-quan` | Đạt | Đạt |
+| "Không có quyền", "không tìm thấy", "khôi phục thất bại" | Đạt | Đạt |
+| `/dev/thanh-phan` (dev) | Đạt, ngoại lệ ghi trên | Đạt, ngoại lệ ghi trên |
+
+Ảnh sau sửa: `kiem-vung-bam-dang-nhap-{390,1280}.png`, `kiem-vung-bam-nha-hang-{390,1280}.png` (đã mở xem: trang không đổi hình dạng so với trước; logo vẫn như cũ).
+
+## T098: chạy `quickstart.md` mục 4 với backend thật, 390px và 1280px
+
+Kết quả đo bằng Playwright (không có giả lập backend; "mạng lỗi", 429 và 503 là `route.abort`/`route.fulfill` hoặc làm cạn token thật của Gateway):
+
+| Mục | 390 | 1280 | Bằng chứng |
+|-----|-----|------|------------|
+| US1 `/dev/thanh-phan` đủ thành phần, không "Món 1"/"Lorem ipsum" | Đạt | Đạt | h1 "Thành phần giao diện: Giao Nhanh"; không có chuỗi mẫu rác |
+| US1 build, preview, quét `dist/`, quét màu | Đạt | | T094, T095 |
+| US2 ba vai trò đăng nhập | Đạt | Đạt | `/` "Phạm Thử Hai", `/nha-hang/ho-so`, `/quan-tri/tong-quan` |
+| US2 sai mật khẩu, email không tồn tại | Đạt | Đạt | cùng "Email hoặc mật khẩu không đúng"; mật khẩu rỗng, con trỏ ở mật khẩu, email giữ |
+| US2 tài khoản khóa | Đạt | Đạt | `dk.doitac2` `LOCKED`: "Tài khoản đã bị khóa" (mật khẩu được GIỮ, vì không phải sai thông tin; đã trả `ACTIVE`) |
+| US2 form trống/sai định dạng | Đạt | Đạt | 0 yêu cầu POST; con trỏ ở ô lỗi đầu tiên |
+| US2 đã đăng nhập mở ba trang khách | Đạt | Đạt | về khu mặc định, cả ba vai trò |
+| US2 khu cần đăng nhập khi chưa đăng nhập; quay lại đúng trang | Đạt | Đạt | `/dang-nhap`, không `TypeError` hay lỗi console; `from` đúng |
+| US2 429 | Đạt | Đạt | làm cạn token Gateway (10/giây, dồn 20) rồi bấm gửi bằng giao diện: "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút", ô được giữ, nút mở lại, không mã tham chiếu. 60 lần gửi bằng giao diện (khoảng 2,7/giây) không gây 429. Ảnh `gioi-han-tan-suat-*` |
+| US3 lỗi từng ô, 409 email và SĐT, bấm đúp | Đạt | Đạt | 4 lỗi đúng chữ, 0 POST; 409: hai lỗi dưới đúng ô, ô giữ nguyên, mật khẩu xóa kèm một đoạn nhắc, đúng 1 POST khi bấm đúp |
+| US3 đăng ký hợp lệ, StrictMode, tải lại | **Chưa chạy lại** | | Đã kiểm ở lượt US3 (T069) với tài khoản `dk.moi1…dk.banphim`; lần này không tạo tài khoản mới theo yêu cầu "dùng lại tài khoản cũ"; có test đơn vị `useRegisteredNotice` |
+| US4 `/dang-ky-doi-tac` | Đạt (lỗi, nhãn, ô) | Đạt | 4 ô, nhãn "Họ và tên chủ quán", đoạn giới thiệu; đăng ký hợp lệ chưa chạy lại như trên |
+| US5 tải lại, tab mới, `localStorage`, JSON hỏng, mạng lỗi + "Thử lại" | Đạt | Đạt | không hiện form khi tải lại; một khóa, không token/JWT; JSON hỏng về chế độ khách; 1 lệnh refresh, bản ghi giữ, "Thử lại" thành công |
+| US5 tự gia hạn, token hết hạn thật | Đạt | | T084 (TTL 1 phút, đợi 135 giây, 5 yêu cầu → 1 refresh) |
+| US6 ma trận 4×3 | Đạt | Đạt | đúng bảng ở cả hai cỡ |
+| US7 đăng xuất ở `/` và ở khu cần đăng nhập; hai tab; mạng lỗi | Đạt | Đạt | `from` = `null`; tab 2 `from` = `null` sau sửa nhỏ; thông báo "chưa xác nhận" |
+| SC-003 lỗi máy chủ luôn hiện | Đạt | Đạt | 401, 403 khóa, 409, 429, mạng, timeout (`ERR_TIMED_OUT` → "Hệ thống phản hồi quá chậm"), 503 và 500 giả bằng `route.fulfill` kèm `traceId` → "Hệ thống đang bận, vui lòng thử lại sau" + "Mã tham chiếu"; mọi ô được giữ kể cả mật khẩu |
+| SC-008 bấm đúp | Đạt | Đạt | đăng nhập: 1 POST; đăng ký: 1 POST |
+| Bàn phím `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac`, trang giữ chỗ | Đạt | Đạt | Tab: logo → ô → ô… → "Hiện mật khẩu" → nút gửi → liên kết; Space bật/tắt hiện mật khẩu (`password` ↔ `text`); Enter gửi; ở trang giữ chỗ Tab: logo → "Đăng xuất", Enter hai lần chỉ 1 `POST /auth/logout`; vòng focus 2px (Chrome báo 1,6px do làm tròn hiển thị) |
+
+Đối chiếu checklist mục 11.4 của `docs/frontend-quy-luat-giao-dien.md` (từng trang đã xem ảnh trong `giai-doan-b/`): đúng một hành động chính nổi bật ở mọi màn hình **trừ** "Không tìm thấy" và `/` khi chưa đăng nhập (thanh trên có "Đăng ký" tô cam, trang có thêm nút cam) (điểm chưa chắc đã báo; chờ sinh viên quyết); chữ phụ ≥12, chữ nội dung ≥14 (T097); màu chỉ ở `theme.css` (T094); lề trái thẳng hàng trong từng trang; không có thống kê 3 thẻ, gradient hay kính mờ; nhãn trạng thái theo `status.ts`. Mục mật độ (danh sách quán) chưa áp dụng ở tính năng này.
+
+### Đối chiếu SC-001…SC-010
+
+| SC | Trạng thái | Căn cứ |
+|----|-----------|--------|
+| SC-001 (đăng ký rồi đăng nhập lần đầu dưới 2 phút, không hướng dẫn) | **Cần sinh viên** | cần người thật bấm giờ; xem hướng dẫn bên dưới |
+| SC-002 (đăng nhập tới trang đúng vai trò dưới 3 giây) | **Cần sinh viên** | đo trong tab Network, ba lần mỗi vai trò; xem hướng dẫn bên dưới |
+| SC-003 (100% lỗi máy chủ của đăng nhập và đăng ký hiện cho người dùng) | Đạt | bảng trên |
+| SC-004 (tải lại hoặc tab mới giữ đăng nhập) | Đạt | nhiều lần ở T084, US5, T098; không lần nào mất phiên trong thời hạn |
+| SC-005 (dùng quá 15 phút không phải nhập lại mật khẩu; thao tác hết hạn được thực hiện lại) | Đạt | T084: TTL 1 phút, 135 giây, 5 yêu cầu đồng thời → 1 refresh → thành công |
+| SC-006 (sau đăng xuất không dùng lại được phiên cũ; thiết bị khác không đổi) | Đạt (một lần bất thường chưa giải thích, xem mục token cũ) | T092 và 6 lần đo ở trên: 6/6 token cũ bị từ chối ngay sau 204; B không đổi |
+| SC-007 (4 loại truy cập × 3 khu đúng bảng) | Đạt | ma trận ở cả hai cỡ; 31 test `accessMatrix` |
+| SC-008 (bấm đúp chỉ một yêu cầu) | Đạt | đăng nhập, đăng ký, đăng xuất |
+| SC-009 (390px và 1280px, không cuộn ngang, vùng bấm ≥44px, chữ ≥14/≥12) | Đạt | T097 (ngoại lệ trang dev ghi rõ) |
+| SC-010 (duyệt nền móng bằng ảnh thật trước khi dựng trang xác thực) | Đạt | giai đoạn A đã được sinh viên duyệt (T032) trước khi làm Phase 3 |
+
+## Điểm chưa chắc sau T094–T098
+
+1. SC-001 và SC-002 chưa có số đo (cần sinh viên). T098 chưa đánh `[X]`.
+2. Đăng ký hợp lệ (US3, US4) chưa chạy lại ở lượt này (không tạo tài khoản mới); đã có bằng chứng từ lượt US3/US4.
+3. Một lần token cũ vẫn qua Gateway (xem trên): chưa kết luận lỗi thật, không tái hiện.
+4. Hai nút cam trên "Không tìm thấy" và `/` khi chưa đăng nhập (nút "Đăng ký" ở thanh trên).
+5. Sửa nhỏ đồng bộ tab suýt không đạt vì test đơn vị không thấy vòng render của React: nên coi kiểm tay trình duyệt là bắt buộc cho các chỗ liên quan chuyển trang.
+6. `restoreSession` vẫn tin `user` trong `localStorage` (vai trò sửa tay mở được giao diện; Gateway dùng claim của token).
+
+## Việc sinh viên cần làm tay để hoàn tất T098
+
+**SC-001 (bấm giờ, người thật):**
+1. Bật Gateway, identity-service (TTL 15 phút), `cd frontend; npm run dev`. Mở trình duyệt ở **cỡ 390px** (DevTools, chế độ thiết bị 390 rộng) hoặc điện thoại cùng mạng nội bộ.
+2. Chọn người thử (sinh viên hoặc người khác, **không hướng dẫn**; ghi rõ là ai và đã từng thấy giao diện chưa). Chuẩn bị email và số điện thoại **chưa dùng** (ví dụ `thu.sc001@example.com`, `0900000501`); sẽ tạo thêm một tài khoản.
+3. Bắt đầu bấm giờ khi trang `/dang-ky` hiện ra. Người thử tự đăng ký, tự đăng nhập bằng tài khoản vừa tạo.
+4. **Dừng** khi thấy trang khu vực sau đăng nhập (trang `/` với "Xin chào" và tên). Ghi: số giây; có phải hỏi cách làm không; số lần nhập sai hoặc lỗi gặp; điều người thử khựng lại. Đạt khi dưới 120 giây và không hỏi cách làm. Nên làm ít nhất một lần, tốt nhất ba lần (ba tài khoản khác nhau).
+
+**SC-002 (Network):**
+1. Chrome DevTools, tab Network, bật Preserve log, lọc `login`. Cỡ cửa sổ 1280 hoặc 390.
+2. Với mỗi vai trò, ba lần: khách hàng `dk.moi2@example.com` / `Matkhau123`, chủ nhà hàng `dk.doitac1@example.com` / `Matkhau123`, quản trị `admin@giaodoan.local` / `Admin@123`. Đăng xuất và xóa Network giữa các lần. Nhập sẵn email và mật khẩu, **không tính thời gian nhập**.
+3. Bấm giờ từ lúc **bấm "Đăng nhập"** đến lúc **trang đích hiện** (thấy tiêu đề trang). Cách làm gợi ý: ghi màn hình (Win+Alt+R hoặc OBS) rồi đếm khung hình, hoặc xem mốc bắt đầu của yêu cầu `login` trong Waterfall tới mốc yêu cầu `…/auth/login` kết thúc cộng thời gian dựng trang. Ghi số lớn nhất của mỗi vai trò. Đạt khi dưới 3 giây ở mạng bình thường.
+4. Ghi các số vào bảng trong mục này của `ghi-chu.md` (tôi không đo thay và không điền số).
+
+Sau khi có số, báo tôi để đánh `[X]` T098 và đóng bảng SC.
+
+---
+
+# Đóng T098: số đo SC-001 và SC-002 của sinh viên (ghi nguyên số, 2026-11-19)
+
+Hai số đo do **sinh viên tự đo bằng tay**; tôi không đo thay, không sửa số.
+
+## SC-001 (bấm giờ, người thật)
+
+- **Người thử:** chính sinh viên, **đã thấy giao diện trước, nên là người đã quen**. Vì vậy đây là **kết quả tham khảo, không phải bằng chứng với người lạ** (SC-001 gốc nói "khách mới, không cần hướng dẫn").
+- **Tổng thời gian:** **35,97 giây** (từ lúc mở `/dang-ky` tới lúc thấy trang khu vực sau đăng nhập).
+- Không hỏi ai, tự làm một mình, không có lỗi, không có chỗ khựng nào.
+- **Kết luận:** đạt (dưới 120 giây), kết quả tham khảo.
+
+## SC-002 (đăng nhập tới trang đích, đo trong tab Network)
+
+| Vai trò (tài khoản) | Số đo của sinh viên (mỗi số là một lần đo duy nhất) |
+|---------------------|---------------------|
+| Khách hàng (`dk.moi2`) | 1,65 giây |
+| Chủ nhà hàng (`dk.doitac1`) | 1,5 giây |
+| Quản trị (`admin`) | 1,5 giây |
+
+- **Kết luận:** đạt (dưới 3 giây).
+- Sinh viên xác nhận (2026-11-19): **mỗi số là một lần đo duy nhất** cho mỗi vai trò, không phải số lớn nhất của ba lần. Quickstart mục SC-002 yêu cầu ba lần mỗi vai trò, nên đây là bằng chứng mỏng hơn mô tả: một mẫu mỗi vai trò, vẫn dưới 3 giây với biên rộng (1,5–1,65 giây). Giữ nguyên số của sinh viên.
+
+## Bảng SC-001…SC-010 sau khi đóng
+
+| SC | Trạng thái |
+|----|-----------|
+| SC-001 | **Đạt (tham khảo)**: 35,97 giây, người đã quen giao diện |
+| SC-002 | **Đạt**: 1,65 / 1,5 / 1,5 giây (một lần đo mỗi vai trò) |
+| SC-003 … SC-010 | Đạt, như bảng ở mục T098 phía trên (SC-006 còn ghi chú một lần bất thường chưa giải thích) |
+
+T098 được đánh `[X]`. Điểm chưa chắc còn lại: xem mục "Điểm chưa chắc sau T094–T098" phía trên.

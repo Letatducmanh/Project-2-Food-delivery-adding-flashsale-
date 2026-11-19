@@ -55,7 +55,7 @@ function AlertDescription({
   return (
     <div
       data-slot="alert-description"
-      className={cn("text-sm [&_a]:underline [&_a]:underline-offset-3", className)}
+      className={cn("text-sm text-pretty [&_a]:underline [&_a]:underline-offset-3", className)}
       {...props}
     />
   )

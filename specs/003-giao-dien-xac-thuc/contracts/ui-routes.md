@@ -30,14 +30,14 @@ Thứ tự ưu tiên khi có nhiều vai trò: `ADMIN` → `MERCHANT` → `CUSTO
 | `CUSTOMER` | `/` |
 | Không có vai trò nào biết | `/` (xem như người đã đăng nhập: thanh trên hiện tên và "Đăng xuất"); ở `/nha-hang/*` và `/quan-tri/*` vẫn hiện "không có quyền" |
 
-**Sau khi đăng xuất** (US7 kịch bản 1): đang ở trang công khai (ví dụ `/`) thì ở lại `/` ở chế độ khách; đang ở khu cần đăng nhập (`/nha-hang/*`, `/quan-tri/*`, kể cả trang "không có quyền" tại đó) thì chuyển `/dang-nhap` không kèm `from`.
+**Sau khi đăng xuất** (US7 kịch bản 1): đang ở trang công khai (ví dụ `/`) thì ở lại `/` ở chế độ khách; đang ở khu cần đăng nhập (`/nha-hang/*`, `/quan-tri/*`, kể cả trang "không có quyền" tại đó) thì chuyển `/dang-nhap` không kèm `from`. Tab khác của cùng trình duyệt nhận sự kiện xóa bản ghi cũng chuyển `/dang-nhap` không kèm `from`.
 
 ## 3. Ba lớp chặn
 
 | Lớp | Điều kiện | Hành vi |
 |-----|-----------|---------|
 | `GuestOnly` (bọc `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac`) | `restoring` → `PageSkeleton`; `restore-failed` → `ErrorState` + "Thử lại"; `authenticated` → chuyển khu mặc định; `anonymous` → hiện trang | Không nháy form khi đang khôi phục (FR-023) |
-| `RequireAuth` (bọc `/nha-hang/*`, `/quan-tri/*`) | `restoring` → `PageSkeleton`; `restore-failed` → `ErrorState`; `anonymous` → chuyển `/dang-nhap` kèm `state.from`; **nhưng nếu `loggingOut` đang bật (người dùng vừa bấm "Đăng xuất") → chuyển `/dang-nhap` KHÔNG đặt `from`** | `from` = `{pathname, search, hash}` của trang đang dở; không đặt `from` khi đăng xuất để người đăng nhập kế tiếp (máy dùng chung) không bị đưa về trang vừa rời |
+| `RequireAuth` (bọc `/nha-hang/*`, `/quan-tri/*`) | `restoring` → `PageSkeleton`; `restore-failed` → `ErrorState`; `anonymous` → chuyển `/dang-nhap` kèm `state.from`; **nhưng nếu `loggingOut` đang bật (người dùng vừa bấm "Đăng xuất") → chuyển `/dang-nhap` KHÔNG đặt `from`** | `from` = `{pathname, search, hash}` của trang đang dở; không đặt `from` khi đăng xuất, **cũng không đặt khi tab khác xóa bản ghi phiên** (đăng xuất hoặc hết phiên ở tab khác; xử lý như `loggingOut`), để người đăng nhập kế tiếp (máy dùng chung) không bị đưa về trang vừa rời. Đánh đổi: hết phiên phát hiện ở tab khác thì không quay lại trang đang dở |
 | `RequireRole` (trong `RequireAuth`) | Có vai trò yêu cầu → hiện trang; không → "không có quyền" tại chỗ | Chỉ để trải nghiệm; Gateway và service vẫn từ chối thật (FR-022) |
 
 ## 4. Quay lại sau đăng nhập

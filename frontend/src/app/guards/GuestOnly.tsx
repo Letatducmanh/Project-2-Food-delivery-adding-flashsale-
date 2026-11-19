@@ -1,8 +1,9 @@
+import { useEffect } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
 import { RestoreFailedView, RestoringView } from "@/components/RestoreFrame"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { resolveAfterLogin } from "@/features/auth/redirect"
-import { retryRestore } from "@/features/auth/session/sessionStore"
+import { releaseCrossTabLogout, retryRestore } from "@/features/auth/session/sessionStore"
 
 /**
  * Bọc `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` (FR-023): không nháy form khi đang khôi phục.
@@ -12,6 +13,10 @@ import { retryRestore } from "@/features/auth/session/sessionStore"
 export function GuestOnly() {
   const { status, roles } = useSession()
   const location = useLocation()
+  // Trang xác thực đã hiện (sau khi RequireAuth chuyển tới): tab khác đã xóa phiên thì hết cần chặn `from`.
+  useEffect(() => {
+    releaseCrossTabLogout()
+  }, [])
 
   switch (status) {
     case "restoring":

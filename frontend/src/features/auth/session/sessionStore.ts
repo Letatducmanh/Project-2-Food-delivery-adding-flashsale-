@@ -335,9 +335,22 @@ export function logout(): Promise<void> {
 // ---------- Đồng bộ giữa các tab ----------
 
 /**
- * Tab khác xóa bản ghi (đăng xuất, hết phiên) → tab này về `anonymous` và bỏ access token bộ nhớ, không thông báo.
+ * Tab khác xóa bản ghi (đăng xuất hoặc hết phiên ở tab đó) → tab này về `anonymous`, bỏ access token bộ nhớ, không thông báo.
+ * Xử lý như `loggingOut`: cờ bật để `RequireAuth` chuyển `/dang-nhap` KHÔNG đặt `from` (máy dùng chung: người đăng nhập kế tiếp
+ * không bị đưa về trang người trước vừa rời). Không có lệnh nền nào để chờ, nên cờ tắt khi trang đăng nhập đã hiện
+ * (`releaseCrossTabLogout`, gọi từ `GuestOnly`) hoặc dự phòng sau 5 giây (tab không ở khu cần đăng nhập nên không có chuyển trang).
+ * Tắt sớm hơn (ví dụ một macrotask) KHÔNG đủ: lần render thứ hai của `RequireAuth` đặt lại `from` trước khi chuyển trang xong.
+ * Đánh đổi: hết phiên phát hiện ở tab khác thì không quay lại trang đang dở.
  * Bản ghi được thêm/đổi ở tab khác KHÔNG tự đăng nhập tab này (ngoài phạm vi). Sự kiện của khóa khác bị bỏ qua.
  */
+let crossTabSeq = 0
+const CROSS_TAB_FALLBACK_MS = 5000
+
+/** Tắt cờ `loggingOut` do sự kiện `storage` bật (không đụng cờ của lần đăng xuất chủ động đang chạy). */
+export function releaseCrossTabLogout(): void {
+  if (state.loggingOut && !logoutPromise) emit({ ...state, loggingOut: false })
+}
+
 function onStorage(event: StorageEvent): void {
   const removed = event.key === STORAGE_KEY ? event.newValue === null : event.key === null
   if (!removed) return
@@ -345,7 +358,12 @@ function onStorage(event: StorageEvent): void {
   if (state.status === "anonymous") return
   accessToken = null
   epoch += 1
-  emit({ ...state, status: "anonymous", user: null })
+  emit({ ...state, status: "anonymous", user: null, loggingOut: true })
+  const seq = ++crossTabSeq
+  setTimeout(() => {
+    // Dự phòng. Không tắt nếu có sự kiện mới hơn; `releaseCrossTabLogout` không đụng lần đăng xuất chủ động.
+    if (seq === crossTabSeq) releaseCrossTabLogout()
+  }, CROSS_TAB_FALLBACK_MS)
 }
 
 if (typeof window !== "undefined") window.addEventListener("storage", onStorage)
@@ -358,5 +376,6 @@ export function resetSessionStoreForTests(): void {
   restoringPromise = null
   logoutPromise = null
   logoutSeq = 0
+  crossTabSeq += 1
   state = initialState
 }
