@@ -1,3 +1,3 @@
-// Tên thương hiệu tạm (P4, sinh viên đã duyệt). Đổi tên thật ở MỘT chỗ này.
-// Lưu ý: frontend/index.html có <title> cùng tên; hai nơi phải đồng bộ khi đổi tên.
-export const BRAND_NAME = "Giao Nhanh"
+// Tên thương hiệu: DishDy (sinh viên đổi 2026-11-22, thay tên tạm "Giao Nhanh" của P4). Đổi tên ở MỘT chỗ này.
+// Lưu ý: frontend/index.html có <title> cùng tên và Logo.tsx tách wordmark thành "Dish" + "Dy"; ba nơi phải đồng bộ khi đổi tên.
+export const BRAND_NAME = "DishDy"

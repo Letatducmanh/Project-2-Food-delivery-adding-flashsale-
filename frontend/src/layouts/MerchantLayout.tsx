@@ -1,7 +1,7 @@
-import { Link, Outlet } from "react-router"
+import { Outlet } from "react-router"
+import { Logo } from "@/components/brand/Logo"
 import { AccountBar } from "@/features/auth/components/AccountBar"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { BRAND_NAME } from "@/lib/constants"
 
 /** Khung chủ nhà hàng, bản tối giản (chưa thanh bên). Có nút "Đăng xuất" (T091). An toàn khi `user == null`. */
 export function MerchantLayout() {
@@ -10,9 +10,7 @@ export function MerchantLayout() {
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex min-h-15 w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 md:px-6">
-          <Link to="/nha-hang/ho-so" className="inline-flex min-h-11 shrink-0 items-center rounded-control text-xl leading-7 font-bold whitespace-nowrap text-brand">
-            {BRAND_NAME}
-          </Link>
+          <Logo to="/nha-hang/ho-so" size="auto" />
           {user ? <AccountBar user={user} /> : null}
         </div>
       </header>

@@ -38,6 +38,7 @@ Thứ bậc: tên > giá phụ > mô tả (mục 11.4). Giá sale lớn và đ�
 | Token | Giá trị | Dùng cho | Tương phản đã tính |
 |-------|---------|----------|--------------------|
 | `brand` | `#EE4D2D` | Thương hiệu: biểu tượng, thanh nhấn tab, thanh tiến độ, vòng focus, **chữ lớn ≥24px** | Trắng trên `brand` **3,66:1**: chỉ cho chữ lớn và thành phần không phải chữ |
+| `logo` | `#DF5900` | **Chỉ chữ "Dy" của wordmark** (`Logo.tsx`, thêm 2026-11-22), chỉ ở cỡ chữ **≥24px** | Trắng trên `logo` khoảng **3,8:1**: chỉ cho chữ lớn (≥3:1); chữ nhỏ hơn 24px của logo dùng màu chữ chính |
 | `action` | `#D1361A` | **Nền nút chính, chữ liên kết**, nhấn mạnh | Trắng trên `action` **4,94:1** (đạt AA); `action` trên `#F9FAFB` 4,72:1 |
 | `action-hover` | `#B82E15` | Nút chính khi di chuột/nhấn, chữ trên nền nhạt | Trắng trên `action-hover` 6,11:1; `action-hover` trên `action-tint` 5,53:1 |
 | `action-tint` | `#FEF1ED` | Nền nhạt của vùng nhấn (chip chọn, vùng nhấn nhạt); **không** dùng cho thông báo thành công (xem mục 6, tông `success`) | (nền) |

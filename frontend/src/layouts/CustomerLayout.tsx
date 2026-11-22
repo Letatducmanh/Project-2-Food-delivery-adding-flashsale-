@@ -1,10 +1,10 @@
 import { Link, Outlet } from "react-router"
+import { Logo } from "@/components/brand/Logo"
 import { NoticeBanner } from "@/components/NoticeBanner"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AccountBar } from "@/features/auth/components/AccountBar"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { BRAND_NAME } from "@/lib/constants"
 
 /**
  * Khung khách hàng, bản tối giản (chưa tab dưới, tìm kiếm, giỏ hàng).
@@ -18,9 +18,7 @@ export function CustomerLayout() {
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex min-h-15 w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 md:px-6">
-          <Link to="/" className="inline-flex min-h-11 shrink-0 items-center rounded-control text-xl leading-7 font-bold whitespace-nowrap text-brand">
-            {BRAND_NAME}
-          </Link>
+          <Logo size="auto" />
           {status === "restoring" ? (
             <Skeleton className="h-6 w-28" />
           ) : status === "authenticated" && user ? (

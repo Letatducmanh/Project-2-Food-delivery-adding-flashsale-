@@ -1,10 +1,10 @@
 import { ShieldAlert } from "lucide-react"
 import { Link } from "react-router"
+import { Logo } from "@/components/brand/Logo"
 import { Button } from "@/components/ui/button"
 import { LogoutButton } from "@/features/auth/components/LogoutButton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { homeFor, rolesLabel } from "@/features/auth/roles"
-import { BRAND_NAME } from "@/lib/constants"
 
 /**
  * "Bạn không có quyền vào trang này". KHÔNG có đường dẫn riêng: `RequireRole` hiển thị tại đường đang mở.
@@ -15,9 +15,7 @@ export function ForbiddenPage() {
   const roleText = rolesLabel(roles)
   return (
     <div className="flex min-h-dvh flex-col items-center gap-6 px-4 py-8 sm:py-12">
-      <Link to="/" className="-my-1.5 inline-flex min-h-11 items-center rounded-control text-2xl leading-8 font-bold text-brand">
-        {BRAND_NAME}
-      </Link>
+      <Logo className="-my-1.5" />
       <main className="flex w-full max-w-105 flex-col items-start gap-3 rounded-card border border-border bg-surface p-4 sm:p-6">
         <ShieldAlert className="size-6 text-foreground-muted" aria-hidden="true" />
         <h1 className="text-xl leading-7 font-semibold text-balance">Bạn không có quyền vào trang này</h1>

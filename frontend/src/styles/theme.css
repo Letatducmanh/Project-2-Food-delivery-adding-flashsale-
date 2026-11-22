@@ -28,6 +28,7 @@
 
   /* Thương hiệu và hành động */
   --color-brand: #ee4d2d; /* trang trí, vòng focus, chữ lớn ≥24px: trắng trên brand chỉ 3,66:1 */
+  --color-logo: #df5900; /* CHỈ chữ "Dy" của wordmark (Logo.tsx, cỡ ≥24px): trắng nền ~3,8:1 nên không dùng cho chữ nhỏ */
   --color-action: #d1361a; /* nền nút chính, liên kết: trắng trên action 4,94:1 */
   --color-action-hover: #b82e15;
   --color-action-tint: #fef1ed;
