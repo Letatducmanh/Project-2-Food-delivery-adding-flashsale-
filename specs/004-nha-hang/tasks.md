@@ -115,9 +115,9 @@ description: "Danh sách task cho tính năng 004-nha-hang"
 
 **Checkpoint**: `.\mvnw -pl restaurant-service test "-Dtest=CuisineTypesTest"` xanh. Quickstart mục "US6" (cần service chạy): `curl.exe -s http://localhost:8084/cuisine-types` trả 12 phần tử (gọi trực tiếp cổng service khi chạy từ IDE). **Dừng cho sinh viên duyệt.**
 
-- [ ] T037 [P] [US6] Test `TEST/cuisine/CuisineTypesTest.java`: không `X-User-Id` vẫn 200 (đường không đòi vai trò); đúng 12 phần tử sắp theo `displayOrder` 1 đến 12 với `id`, `name`, `slug`, `icon`, `displayOrder` (ví dụ `Cơm`, `com`, `/icons/cuisine/com.svg`, 1); đặt `is_active = false` cho một loại bằng SQL thì phần tử đó biến mất khỏi danh sách (FR-002); `POST /cuisine-types` → 405 theo định dạng lỗi chuẩn.
-- [ ] T038 [P] [US6] Tạo `MAIN/cuisine/CuisineTypeResponse.java` (record: `Short id`, `String name`, `String slug`, `String icon`, `Short displayOrder`).
-- [ ] T039 [US6] Tạo `MAIN/cuisine/CuisineTypeController.java`: `GET /cuisine-types` trả `List<CuisineTypeResponse>` từ `findByActiveTrueOrderByDisplayOrderAsc()` (T020), không đòi danh tính.
+- [x] T037 [P] [US6] Test `TEST/cuisine/CuisineTypesTest.java`: không `X-User-Id` vẫn 200 (đường không đòi vai trò); đúng 12 phần tử sắp theo `displayOrder` 1 đến 12 với `id`, `name`, `slug`, `icon`, `displayOrder` (ví dụ `Cơm`, `com`, `/icons/cuisine/com.svg`, 1); đặt `is_active = false` cho một loại bằng SQL thì phần tử đó biến mất khỏi danh sách (FR-002); `POST /cuisine-types` → 405 theo định dạng lỗi chuẩn.
+- [x] T038 [P] [US6] Tạo `MAIN/cuisine/CuisineTypeResponse.java` (record: `Short id`, `String name`, `String slug`, `String icon`, `Short displayOrder`).
+- [x] T039 [US6] Tạo `MAIN/cuisine/CuisineTypeController.java`: `GET /cuisine-types` trả `List<CuisineTypeResponse>` từ `findByActiveTrueOrderByDisplayOrderAsc()` (T020), không đòi danh tính.
 
 ---
 
