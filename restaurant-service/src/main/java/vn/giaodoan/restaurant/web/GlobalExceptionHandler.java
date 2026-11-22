@@ -1,5 +1,6 @@
 package vn.giaodoan.restaurant.web;
 
+import java.nio.file.FileSystemException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,8 @@ import org.springframework.web.multipart.MultipartException;
 public class GlobalExceptionHandler {
 
     static final String CORRELATION_ID = "X-Correlation-Id";
+
+    private static final String TRACE_ID_ATTRIBUTE = GlobalExceptionHandler.class.getName() + ".traceId";
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -95,9 +98,38 @@ public class GlobalExceptionHandler {
             return respond(HttpStatus.valueOf(status.value()), codeFor(status), "Yêu cầu không hợp lệ", List.of(),
                     request);
         }
-        log.error("Lỗi không dự kiến khi xử lý {} {}", request.getMethod(), request.getRequestURI(), ex);
+        if (hasFileSystemCause(ex)) {
+            // Thông điệp và stack trace của lỗi hệ thống tệp chứa đường dẫn tuyệt đối của kho: chỉ log tên lớp ngoại
+            // lệ, phương thức, đường dẫn yêu cầu và traceId (cùng giá trị trả về cho người gọi)
+            log.error("Lỗi hệ thống tệp ({}) khi xử lý {} {}, traceId={}", fileSystemCause(ex).getClass().getSimpleName(),
+                    request.getMethod(), request.getRequestURI(), traceId(request));
+        } else {
+            log.error("Lỗi không dự kiến khi xử lý {} {}", request.getMethod(), request.getRequestURI(), ex);
+        }
         return respond(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR,
                 "Đã xảy ra lỗi, vui lòng thử lại sau", List.of(), request);
+    }
+
+    private static boolean hasFileSystemCause(Throwable ex) {
+        return fileSystemCause(ex) != null;
+    }
+
+    /** Ngoại lệ {@link FileSystemException} đầu tiên trong chuỗi nguyên nhân (kể cả ngoại lệ bị chặn), hoặc {@code null}. */
+    private static Throwable fileSystemCause(Throwable ex) {
+        // giới hạn độ sâu để chuỗi nguyên nhân vòng không treo
+        Throwable current = ex;
+        for (int depth = 0; current != null && depth < 20; depth++) {
+            if (current instanceof FileSystemException) {
+                return current;
+            }
+            for (Throwable suppressed : current.getSuppressed()) {
+                if (suppressed instanceof FileSystemException) {
+                    return suppressed;
+                }
+            }
+            current = current.getCause() == current ? null : current.getCause();
+        }
+        return null;
     }
 
     private static ErrorCode codeFor(HttpStatusCode status) {
@@ -115,11 +147,24 @@ public class GlobalExceptionHandler {
         return dot < 0 ? path : path.substring(dot + 1);
     }
 
+    /** {@code X-Correlation-Id} nếu có, không thì một UUID mới (nhớ trong yêu cầu để log và thân lỗi dùng cùng giá trị). */
+    private static String traceId(HttpServletRequest request) {
+        String correlationId = request.getHeader(CORRELATION_ID);
+        if (correlationId != null && !correlationId.isBlank()) {
+            return correlationId;
+        }
+        Object generated = request.getAttribute(TRACE_ID_ATTRIBUTE);
+        if (generated instanceof String id) {
+            return id;
+        }
+        String id = UUID.randomUUID().toString();
+        request.setAttribute(TRACE_ID_ATTRIBUTE, id);
+        return id;
+    }
+
     private static ResponseEntity<ApiError> respond(HttpStatus status, ErrorCode code, String message,
             List<FieldError> errors, HttpServletRequest request) {
-        String correlationId = request.getHeader(CORRELATION_ID);
-        String traceId = correlationId == null || correlationId.isBlank() ? UUID.randomUUID().toString() : correlationId;
-        ApiError body = new ApiError(code.name(), message, Instant.now().toString(), traceId, errors);
+        ApiError body = new ApiError(code.name(), message, Instant.now().toString(), traceId(request), errors);
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

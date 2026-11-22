@@ -7,15 +7,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.NoSuchFileException;
 import java.util.List;
 import java.util.UUID;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -31,6 +39,9 @@ import org.springframework.web.multipart.MultipartException;
 
 /** Lỗi theo contracts/restaurant-api.md mục 17: bốn trường chung, thêm {@code errors[]} khi lỗi theo trường. */
 class GlobalExceptionHandlerTest {
+
+    /** Đường dẫn tuyệt đối của kho tệp: không bao giờ được xuất hiện trong thân lỗi hay log. */
+    static final String SECRET_PATH = "C:\\data\\restaurant-documents\\4f9c1d2e.part";
 
     record Payload(@NotBlank String name, Integer count) {
     }
@@ -65,6 +76,17 @@ class GlobalExceptionHandlerTest {
                     "kết nối jdbc:postgresql://nội-bộ/restaurant_db thất bại, mật khẩu=abc, tệp C:\\data\\restaurant-documents");
         }
 
+        @GetMapping("/probe/fs-no-such-file")
+        String fsNoSuchFile() {
+            throw new IllegalStateException("không đọc được tệp",
+                    new UncheckedIOException(new NoSuchFileException(SECRET_PATH)));
+        }
+
+        @GetMapping("/probe/fs-access-denied")
+        String fsAccessDenied() {
+            throw new UncheckedIOException(new AccessDeniedException(SECRET_PATH, null, "từ chối truy cập"));
+        }
+
         @PostMapping(value = "/probe/validated", consumes = MediaType.APPLICATION_JSON_VALUE)
         String validated(@Valid @RequestBody Payload payload) {
             return "ok";
@@ -77,15 +99,27 @@ class GlobalExceptionHandlerTest {
     }
 
     private MockMvc mvc;
+    private ListAppender<ILoggingEvent> logs;
+    private ch.qos.logback.classic.Logger handlerLogger;
 
     @BeforeEach
     void setUp() {
+        handlerLogger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        handlerLogger.setLevel(Level.ALL);
+        logs = new ListAppender<>();
+        logs.start();
+        handlerLogger.addAppender(logs);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mvc = MockMvcBuilders.standaloneSetup(new ProbeController())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        handlerLogger.detachAppender(logs);
     }
 
     @Test
@@ -216,5 +250,51 @@ class GlobalExceptionHandlerTest {
         String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(body).doesNotContain("IllegalStateException", "jdbc", "mật khẩu=abc", "restaurant_db",
                 "restaurant-documents", "C:\\");
+    }
+
+    // ----- lỗi hệ thống tệp: log không chứa đường dẫn tuyệt đối -----
+
+    @Test
+    void fileSystemErrorIsLoggedWithoutMessageStackTraceOrAbsolutePath() throws Exception {
+        String correlationId = "corr-" + UUID.randomUUID();
+
+        MvcResult result = mvc.perform(get("/probe/fs-no-such-file").header("X-Correlation-Id", correlationId))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andReturn();
+
+        assertThat(logs.list).hasSize(1);
+        ILoggingEvent event = logs.list.get(0);
+        assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+        String logged = event.getFormattedMessage();
+        assertThat(logged).contains("NoSuchFileException", "GET", "/probe/fs-no-such-file", correlationId);
+        assertThat(event.getThrowableProxy()).as("không kèm stack trace").isNull();
+        assertThat(logged).doesNotContain("C:\\", "restaurant-documents", "4f9c1d2e", ".part");
+        assertThat(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .doesNotContain("C:\\", "restaurant-documents", "4f9c1d2e", "NoSuchFileException");
+    }
+
+    @Test
+    void accessDeniedIsHandledTheSameWayAndTheLogCarriesTheTraceIdOfTheResponse() throws Exception {
+        MvcResult result = mvc.perform(get("/probe/fs-access-denied"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andReturn();
+
+        String traceId = JsonPath.read(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8),
+                "$.traceId");
+        assertThat(logs.list).hasSize(1);
+        ILoggingEvent event = logs.list.get(0);
+        assertThat(event.getFormattedMessage()).contains("AccessDeniedException", "/probe/fs-access-denied", traceId);
+        assertThat(event.getThrowableProxy()).isNull();
+        assertThat(event.getFormattedMessage()).doesNotContain("C:\\", "restaurant-documents", "từ chối truy cập");
+    }
+
+    @Test
+    void errorsThatAreNotFileSystemErrorsStillLogTheFullException() throws Exception {
+        mvc.perform(get("/probe/boom")).andExpect(status().isInternalServerError());
+
+        assertThat(logs.list).hasSize(1);
+        assertThat(logs.list.get(0).getThrowableProxy()).isNotNull();
     }
 }
