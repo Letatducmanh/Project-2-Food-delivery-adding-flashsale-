@@ -1,6 +1,6 @@
 # Frontend: quy luật giao diện và sơ đồ trang – Đồ án 2
 
-> **Cập nhật:** 2026-10-28. Dành cho Claude Code và sinh viên. Đọc file này **trước khi** làm bất cứ tính năng nào có giao diện (tính năng `003-giao-dien-xac-thuc` trở đi).
+> **Cập nhật:** 2026-10-28; mục 1, 1.1, 1.2, 5.1, 5.2, 6, 9, 11.3 cập nhật 2026-11-19 theo kết quả tính năng `003-giao-dien-xac-thuc`; mục 5.1, 5.3, 9 cập nhật 2026-11-22 (tên thương hiệu **DishDy**, thành phần `Logo`). Dành cho Claude Code và sinh viên. Đọc file này **trước khi** làm bất cứ tính năng nào có giao diện (tính năng `003-giao-dien-xac-thuc` trở đi).
 > Sinh viên không có kinh nghiệm frontend nên Claude Code làm phần lớn code giao diện; file này là hợp đồng về **trang nào, bố cục ra sao, trông thế nào, code theo quy ước nào**. Không tự bịa trang, màu, thư viện ngoài file này; muốn khác thì hỏi sinh viên.
 > Nguồn: use case ở `docs/use-case-tong-hop.md`, kiến trúc ở `docs/ke-hoach-do-an-2.md`. Điểm còn đề xuất (chưa chốt) ghi rõ ở mục 9.
 
@@ -17,23 +17,26 @@
 
 **Bắt buộc dùng:** React + TypeScript (Vite), Tailwind CSS, shadcn/ui, Axios, React Query (TanStack Query), Nginx để phục vụ bản build.
 
-**Đề xuất thêm (cần sinh viên đồng ý khi làm tính năng 003, rồi thêm vào danh sách công nghệ):** React Router (định tuyến), react-hook-form + zod (form và kiểm tra dữ liệu), lucide-react (icon), một thư viện STOMP cho WebSocket. **Không thêm thư viện giao diện khác** (Material UI, Ant Design, Bootstrap…).
+**Đã đồng ý thêm:** React Router (định tuyến) và react-hook-form + zod (form và kiểm tra dữ liệu), sinh viên đồng ý 2026-11-18, đang dùng ở tính năng 003; lucide-react (icon), sinh viên đồng ý 2026-11-19: là bộ icon mặc định của shadcn/ui, đang dùng, không phải thư viện giao diện mới. **Chưa thêm:** thư viện STOMP cho WebSocket (đề xuất, cần sinh viên đồng ý khi làm tính năng thông báo). **Không thêm thư viện giao diện khác** (Material UI, Ant Design, Bootstrap…).
 
 **Không đoán phiên bản và cách cấu hình**: Tailwind và shadcn/ui đổi cách cài đặt theo phiên bản. Tra tài liệu chính thức của đúng phiên bản đang dùng rồi ghi lại phiên bản vào repo.
 
-### 1.1 Cấu trúc thư mục (đề xuất)
+### 1.1 Cấu trúc thư mục (theo thực tế tính năng 003, cập nhật 2026-11-19)
 
 ```text
 frontend/
 ├── src/
-│   ├── app/            # khởi tạo, router, provider (React Query, auth)
-│   ├── layouts/        # CustomerLayout, MerchantLayout, AdminLayout, AuthLayout
+│   ├── app/            # router, provider (React Query), guards/ (chặn trang), pages/ (không tìm thấy, không có quyền)
 │   ├── components/ui/  # thành phần shadcn/ui (nút, thẻ, hộp thoại, bảng…)
 │   ├── components/     # thành phần dùng chung của dự án (DishCard, PriceTag, StatusBadge…)
-│   ├── features/       # mỗi nghiệp vụ một thư mục: auth, restaurants, cart, orders, flash-sale, ...
-│   │   └── <feature>/  # api/ (gọi API), hooks/, components/, pages/
-│   ├── lib/            # axios, format tiền/ngày, hằng số
-│   └── styles/         # màu, font (biến CSS)
+│   ├── dev/            # trang chỉ cho nhà phát triển (/dev/thanh-phan), không có trong bản build
+│   ├── features/       # mỗi nghiệp vụ một thư mục: auth (đã có), restaurants, cart, orders, flash-sale, ...
+│   │   └── <feature>/  # api/ (gọi API), hooks/, components/, pages/ (auth có thêm session/ giữ phiên đăng nhập)
+│   ├── layouts/        # CustomerLayout, MerchantLayout, AdminLayout, AuthLayout
+│   ├── lib/            # axios (http.ts), format tiền/ngày, status.ts (nhãn trạng thái), hằng số, biến môi trường
+│   ├── mocks/          # dữ liệu mẫu có kiểu (quán, món) cho trang dev
+│   ├── styles/         # theme.css: màu, font, bo góc (biến CSS), nguồn chuẩn giá trị thiết kế
+│   └── test/           # tiện ích kiểm thử (adapter Axios giả, thiết lập Vitest)
 ```
 
 ### 1.2 Quy tắc code
@@ -41,7 +44,7 @@ frontend/
 - Mọi lời gọi API đi qua **một instance Axios** trỏ tới địa chỉ của API Gateway; không gọi thẳng service nào. Lỗi trả về theo định dạng chung của Gateway (đặc tả khi làm tính năng 001/002).
 - Dữ liệu từ server lấy bằng **React Query** (không tự lưu vào `useState` rồi đồng bộ tay). Sau thao tác ghi thì làm mới đúng truy vấn liên quan.
 - **Chặn trang theo vai trò** bằng một thành phần bảo vệ route: Guest vào trang cần đăng nhập thì chuyển sang đăng nhập rồi quay lại; sai vai trò thì hiện trang "không có quyền". Việc chặn ở frontend chỉ để trải nghiệm tốt; **bảo mật thật do Gateway và service**.
-- Access token sống 15 phút, refresh token 7 ngày; frontend tự làm mới khi gặp 401. **Cách lưu token (bộ nhớ, cookie hay localStorage) chưa chốt** (mục 9): hỏi sinh viên khi làm tính năng 003, không tự quyết.
+- Access token sống 15 phút, refresh token 7 ngày; frontend tự làm mới khi gặp 401 `UNAUTHENTICATED` (một lệnh làm mới dùng chung cho mọi yêu cầu đang chờ). **Cách lưu token đã chốt (ĐM-08, 2026-11-18):** access token chỉ giữ trong bộ nhớ; refresh token và bản chụp người dùng (id, email, họ tên, vai trò) lưu ở `localStorage`, khóa `giaodoan.session.v1`; không dùng cookie. Bản chụp người dùng chỉ để hiển thị nhanh, không là căn cứ bảo mật.
 - **Không bao giờ** tin dữ liệu tính ở frontend cho việc tiền bạc: tổng tiền, giá, tồn kho, hạn mức đều lấy từ server; frontend chỉ hiển thị.
 - Tất cả chữ trên giao diện bằng **tiếng Việt** (tên biến, file, route code bằng tiếng Anh; đường dẫn hiển thị cho người dùng xem mục 2).
 - Mỗi trang xử lý đủ **4 trạng thái**: đang tải (khung xương/skeleton), rỗng (có hình minh họa và nút hành động), lỗi (thông báo và nút thử lại), thành công.
@@ -104,7 +107,7 @@ Khung `AdminLayout`. Tiền tố `/quan-tri`.
 | `/quan-tri/don-hang` | Giám sát đơn toàn hệ thống, lọc theo trạng thái (Should) | UC37 |
 | `/quan-tri/tai-khoan` | Hồ sơ, đổi mật khẩu | UC10 |
 
-Admin đăng nhập cùng trang `/dang-nhap`; sau khi đăng nhập hệ thống chuyển theo vai trò (khách → `/`, Merchant → `/nha-hang/tong-quan` hoặc `/nha-hang/ho-so`, Admin → `/quan-tri/tong-quan`).
+Admin đăng nhập cùng trang `/dang-nhap`; sau khi đăng nhập hệ thống chuyển theo vai trò (khách → `/`, Merchant → `/nha-hang/ho-so`, Admin → `/quan-tri/tong-quan`).
 
 ## 3. Bố cục khung trang
 
@@ -180,17 +183,21 @@ Màn hình đơn giản, một cột ở giữa: logo, form, liên kết chuyể
 | Thành công / cảnh báo / lỗi | Xanh lá, vàng cam, đỏ | Trạng thái, thông báo |
 
 - Khai báo màu **một lần** thành biến theme của Tailwind/shadcn (theo hướng dẫn của đúng phiên bản), cả giao diện chỉ dùng biến đó. **Cấm** viết mã màu tùy ý trong thành phần.
+- **Nguồn chuẩn giá trị thiết kế:** `frontend/src/styles/theme.css` (màu, font, bo góc, khoảng cách); `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md` giải thích lý do, bảng tương phản và kích thước điều khiển. Bảng trên chỉ là gợi ý ban đầu; khác nhau thì theo `theme.css`. Nền nút chính dùng `action` `#D1361A` (chữ trắng trên đó 4,94:1); `#EE4D2D` chỉ dùng cho logo, biểu tượng, chữ lớn từ 24px và vòng focus (chữ trắng trên đó chỉ 3,66:1).
+- **Logo và tên thương hiệu (đổi 2026-11-22):** tên là **DishDy** (hằng số `BRAND_NAME` ở `frontend/src/lib/constants.ts`; `<title>` ở `frontend/index.html` phải khớp). Logo gồm hình xe máy giao hàng (`frontend/src/assets/logo-xe-may.png`) và wordmark: "Dish" màu chữ chính, "Dy" màu cam `--color-logo` (`#DF5900`, token riêng ở `theme.css`). **Màu `#DF5900` chỉ dùng cho chữ "Dy" của wordmark**, không đổi màu thương hiệu `#EE4D2D` hay màu nút `#D1361A`. Chữ `#DF5900` trên nền trắng chỉ khoảng 3,8:1 nên chỉ dùng ở cỡ chữ **từ 24px trở lên**; chỗ nhỏ hơn 24px dùng toàn chữ màu tối, không dùng cam. Nguồn hình xe máy: xem `docs/tham-chieu/anh-nguon.md`.
 - Chỉ một màu chính. Không dùng gradient nhiều màu, không dùng tím/xanh dương làm màu chủ đạo, không dùng bóng đổ nặng.
 
 ### 5.2 Chữ và khoảng cách
 
-- Font hỗ trợ tiếng Việt đầy đủ dấu (đề xuất **Be Vietnam Pro** hoặc Inter). Cỡ chữ nội dung tối thiểu 14px trên điện thoại.
+- Font hỗ trợ tiếng Việt đầy đủ dấu (đã chốt **Be Vietnam Pro**, cài bằng gói `@fontsource/be-vietnam-pro`, không nhúng link ngoài). Cỡ chữ nội dung tối thiểu 14px trên điện thoại.
 - Dùng thang khoảng cách của Tailwind (bội số của 4px). Góc bo vừa phải (thẻ khoảng 12px, nút khoảng 8px), thống nhất toàn bộ.
 - Thẻ có viền mảnh hoặc bóng rất nhẹ; ưu tiên khoảng trắng hơn đường kẻ.
 
 ### 5.3 Thành phần dùng lại (tạo một lần, mọi trang dùng chung)
 
-`DishCard`, `RestaurantCard`, `PriceTag` (giá, giá gốc gạch ngang), `QuantityStepper`, `StatusBadge` (theo mục 6), `CountdownTimer`, `EmptyState`, `ErrorState`, `PageSkeleton`, `ConfirmDialog` (có ô lý do), `DataTable` (có phân trang, lọc), `ImageWithFallback`.
+`DishCard`, `RestaurantCard`, `PriceTag` (giá, giá gốc gạch ngang), `QuantityStepper`, `StatusBadge` (theo mục 6), `CountdownTimer`, `EmptyState`, `ErrorState`, `PageSkeleton`, `ConfirmDialog` (có ô lý do), `DataTable` (có phân trang, lọc), `ImageWithFallback`, `Logo` (`frontend/src/components/brand/Logo.tsx`).
+
+**Cách dùng `Logo`:** mọi chỗ hiển thị thương hiệu (thanh đầu trang các khung, `AuthLayout`, trang không có quyền, khung khôi phục phiên) dùng thành phần này, **không tự viết tên hay logo ở nơi khác**. Là liên kết về trang chủ (`to` đổi được, ví dụ `/nha-hang/ho-so`) với tên truy cập "DishDy, về trang chủ". Ba cỡ: `lg` (chữ 24px, "Dy" màu cam; chỗ rộng rãi), `sm` (chữ 20px, toàn chữ tối), `auto` (`sm` dưới 640px, `lg` từ 640px; dùng cho thanh đầu trang vì điện thoại hẹp còn phải chứa nút bên phải). Hình xe máy là trang trí (alt rỗng, aria-hidden, có width/height).
 
 ### 5.4 Định dạng hiển thị
 
@@ -208,6 +215,8 @@ Màn hình đơn giản, một cột ở giữa: logo, form, liên kết chuyể
 
 Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đúng như trong cơ sở dữ liệu.
 
+**Nguồn chuẩn trong code:** `frontend/src/lib/status.ts` giữ ánh xạ giá trị → nhãn và tông màu huy hiệu (bảng dưới chưa có cột tông; màu của từng tông nằm ở `frontend/src/styles/theme.css`). Khác nhau thì theo `status.ts`.
+
 **Trạng thái đơn (`orders.status`)**
 
 | Giá trị | Nhãn | Màu huy hiệu |
@@ -218,7 +227,7 @@ Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đú
 | `PREPARING` | Đang chuẩn bị | xanh dương nhạt |
 | `DELIVERING` | Đang giao | xanh dương |
 | `COMPLETED` | Hoàn tất | xanh lá |
-| `CANCELLED` | Đã hủy | xám/đỏ |
+| `CANCELLED` | Đã hủy | xám |
 
 **Lý do hủy (`orders.cancel_reason`):** `CUSTOMER_CANCELLED` "Bạn đã hủy đơn"; `RESTAURANT_REJECTED` "Quán đã từ chối đơn"; `PAYMENT_FAILED` "Thanh toán thất bại"; `PAYMENT_TIMEOUT` "Quá hạn thanh toán"; `CONFIRMATION_TIMEOUT` "Quán không xác nhận kịp".
 
@@ -240,12 +249,12 @@ Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đú
 
 ## 9. Điểm chưa chốt (hỏi sinh viên, không tự quyết)
 
-1. **Nơi lưu token** ở trình duyệt (bộ nhớ, cookie `HttpOnly` hay localStorage): ảnh hưởng cả frontend lẫn identity-service/Gateway; chốt khi làm tính năng `003`.
-2. **Danh sách thư viện đề xuất thêm** (mục 1): React Router, react-hook-form + zod, thư viện STOMP.
-3. **Thanh toán lại đơn VNPay chưa trả** từ trang chi tiết đơn (xem mục 7 của `use-case-tong-hop.md`).
-4. **Logo, tên thương hiệu của hệ thống:** chưa có; dùng tên tạm cho đến khi sinh viên cung cấp.
-5. **Nguồn ảnh món và ảnh quán** cho dữ liệu mẫu (mục 11.1): sinh viên tự chụp hoặc lấy ảnh miễn phí bản quyền; chưa có bộ ảnh nào.
-6. **Ảnh tham chiếu** (mục 11.2): sinh viên tự chụp màn hình và bỏ vào `docs/tham-chieu/`; chưa có.
+Đã chốt khỏi mục này (2026-11-18 đến 2026-11-19): nơi lưu token (mục 1.2), React Router, react-hook-form + zod và lucide-react (mục 1). Thư viện STOMP chưa thêm (mục 1).
+
+1. **Thanh toán lại đơn VNPay chưa trả** từ trang chi tiết đơn (xem mục 7 của `use-case-tong-hop.md`).
+2. **Biểu tượng thương hiệu chính thức:** tên đã chốt **DishDy** và đã có logo (hình xe máy + wordmark, mục 5.1, 5.3). Favicon hiện là **bản tạm** (`frontend/public/favicon.svg`: ô cam `#EE4D2D` với biểu tượng Soup của lucide-react); chờ sinh viên cung cấp biểu tượng chính thức.
+3. **Nguồn ảnh món và ảnh quán** cho dữ liệu mẫu (mục 11.1): sinh viên tự chụp hoặc lấy ảnh miễn phí bản quyền; chưa có bộ ảnh nào.
+4. **Ảnh tham chiếu** (mục 11.2): sinh viên tự chụp màn hình và bỏ vào `docs/tham-chieu/`; chưa có.
 
 ## 10. Luật dành cho AI khi làm giao diện
 
@@ -282,7 +291,7 @@ Giao diện đầy "Món 1, Món 2", giá `100`, ảnh xám, tên dài 3 ký t�
 ### 11.3 Quy trình làm giao diện
 
 **Giai đoạn A: nền móng (làm trước, sinh viên duyệt rồi mới sang B).**
-1. Khai báo màu, font, bo góc, khoảng cách thành biến theme.
+1. Khai báo màu, font, bo góc, khoảng cách thành biến theme (đã dựng ở `frontend/src/styles/theme.css`, nguồn chuẩn; ánh xạ nhãn trạng thái ở `frontend/src/lib/status.ts`).
 2. Dựng 6–8 thành phần cốt lõi: nút, thẻ món, thẻ quán, giá (`PriceTag`), huy hiệu trạng thái, ô nhập, hộp thoại xác nhận, đếm ngược.
 3. Dựng một trang chỉ dành cho nhà phát triển (ví dụ `/dev/thanh-phan`, **không** có ở bản demo) hiển thị mọi thành phần ở mọi trạng thái bằng dữ liệu mẫu thật.
 4. Chụp màn hình trang này ở 390px và 1280px rộng, đưa sinh viên xem.

@@ -9,6 +9,7 @@ Một sinh viên làm một mình trong 12 tuần. Tài liệu, spec, tasks và 
 3. `docs/quyet-dinh-con-treo.md` – các điểm chưa chốt. **Không tự chọn thay sinh viên**; gặp điểm này thì dừng và hỏi.
 4. `docs/use-case-tong-hop.md` và `docs/thiet-ke-csdl.md` khi làm tính năng liên quan.
 4b. `docs/frontend-quy-luat-giao-dien.md` – **bắt buộc đọc trước mọi việc có giao diện**: sơ đồ trang, bố cục, màu sắc, thành phần, quy ước code frontend. Không tự thêm trang hay thư viện giao diện ngoài file này. Làm giao diện phải theo mục 11 (dữ liệu mẫu thật, ảnh tham chiếu trong `docs/tham-chieu/`, chụp màn hình để tự kiểm tra); không tuyên bố giao diện đã xong khi chưa nhìn thấy ảnh chụp.
+    **Nguồn chuẩn thiết kế đã dựng ở tính năng 003:** `frontend/src/styles/theme.css` (**nguồn chuẩn giá trị thiết kế**: màu, chữ, khoảng cách, bo góc; không viết giá trị màu ở nơi khác), `frontend/src/lib/status.ts` (**nguồn chuẩn ánh xạ nhãn và tông màu** trạng thái), `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md` (lý do, bảng tương phản, kích thước điều khiển).
 5. `database/<service>/V*.sql` – nguồn chuẩn của cấu trúc bảng. Tài liệu và SQL lệch nhau thì **theo SQL**.
 
 ## Quy trình bắt buộc
@@ -23,7 +24,7 @@ Một sinh viên làm một mình trong 12 tuần. Tài liệu, spec, tasks và 
 
 - Dùng đúng 9 tên service: `api-gateway`, `discovery-server`, `config-server`, `identity-service`, `restaurant-service`, `order-service`, `payment-service`, `flashsale-service`, `notification-service`.
 - Mỗi service có database PostgreSQL riêng; **không đọc database của service khác, không có khóa ngoại giữa hai database**.
-- Thay đổi trạng thái liên service đi qua sự kiện Kafka (Transactional Outbox, Idempotent Consumer). REST/OpenFeign chỉ để đọc hoặc kiểm tra hợp lệ. **Chỉ dùng OpenFeign**, không dùng RestTemplate/WebClient.
+- Thay đổi trạng thái liên service đi qua sự kiện Kafka (Transactional Outbox, Idempotent Consumer). REST/OpenFeign chỉ để đọc hoặc kiểm tra hợp lệ. **Chỉ dùng OpenFeign**, không dùng RestTemplate/WebClient. **Quy tắc này áp dụng cho backend**; frontend dùng Axios (một instance duy nhất) theo `docs/frontend-quy-luat-giao-dien.md` mục 1.2.
 - Chỉ API Gateway giải mã JWT. Service phía sau đọc `X-User-Id`, `X-User-Roles`; không mở cổng ra ngoài mạng Docker nội bộ.
 - Bảng do Flyway tạo, Hibernate `ddl-auto=validate`. **Không sửa `V1`, `V2` đã chạy**; thay đổi schema = file mới `V3__...`.
 - Tiền là `BIGINT` (đồng), thời gian `TIMESTAMPTZ` (UTC), trạng thái `VARCHAR + CHECK` map `@Enumerated(EnumType.STRING)`.
@@ -43,4 +44,11 @@ Một sinh viên làm một mình trong 12 tuần. Tài liệu, spec, tasks và 
 docker compose up -d          # dựng toàn bộ hạ tầng
 docker compose ps             # xem trạng thái
 ./mvnw -pl <module> test      # chạy test một module (điều chỉnh khi repo đã có)
+
+# Frontend (thư mục frontend/; trong Windows PowerShell 5.1 dùng `;` thay cho `&&`)
+cd frontend; npm install      # cài gói (lần đầu hoặc khi đổi package-lock.json)
+npm run dev                   # chạy dev, cổng 5173 (khớp CORS của Gateway)
+npm test                      # test logic (Vitest)
+npm run build                 # build bản phát hành (không có trang /dev/thanh-phan)
+npm run lint                  # oxlint
 ```

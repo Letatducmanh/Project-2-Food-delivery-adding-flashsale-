@@ -1,0 +1,193 @@
+/*
+ * THEME: nơi DUY NHẤT chứa giá trị thiết kế (màu, font, cỡ chữ, bo góc, bóng, chuyển động).
+ * Mọi thành phần chỉ dùng tên token (bg-action, text-foreground-muted, rounded-card…),
+ * KHÔNG viết mã màu (#hex, rgb(, hsl(, oklch() ở bất kỳ tệp nào khác.
+ * Giải thích lý do và bảng tương phản: specs/003-giao-dien-xac-thuc/contracts/design-tokens.md.
+ * Không có chế độ tối (color-scheme: light).
+ */
+
+/* Font Be Vietnam Pro: tự lưu trong gói npm (không nhúng link ngoài), 4 trọng lượng.
+ * Dùng tệp `<trọng lượng>.css` của gói: có unicode-range theo từng tập (vietnamese, latin, latin-ext) nên trình duyệt
+ * chỉ tải tập nào có ký tự được dùng. (Các tệp `latin-400.css`, `vietnamese-400.css` lẻ KHÔNG có unicode-range:
+ * nạp chung sẽ chồng lấn nhau.) */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+
+/* ---------- Giá trị gốc ---------- */
+@theme {
+  /* Xóa bảng màu, cỡ chữ, bóng mặc định của Tailwind để buộc dùng token ở đây. */
+  --color-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+  --drop-shadow-*: initial;
+  --inset-shadow-*: initial;
+
+  --font-sans: "Be Vietnam Pro", system-ui, "Segoe UI", Roboto, sans-serif;
+
+  /* Thương hiệu và hành động */
+  --color-brand: #ee4d2d; /* trang trí, vòng focus, chữ lớn ≥24px: trắng trên brand chỉ 3,66:1 */
+  --color-logo: #df5900; /* CHỈ chữ "Dy" của wordmark (Logo.tsx, cỡ ≥24px): trắng nền ~3,8:1 nên không dùng cho chữ nhỏ */
+  --color-action: #d1361a; /* nền nút chính, liên kết: trắng trên action 4,94:1 */
+  --color-action-hover: #b82e15;
+  --color-action-tint: #fef1ed;
+  --color-on-action: #ffffff;
+
+  /* Flash Sale */
+  --color-flash: #b1180f; /* giá sale, huy hiệu Flash Sale */
+  --color-flash-surface: #1f1a17; /* nền tối của đếm ngược */
+  --color-on-flash-surface: #ffffff;
+  --color-flash-surface-muted: #ffd9cf; /* chữ phụ trên nền tối */
+  --color-flash-warn: #f59e0b; /* trạng thái "sắp hết" trên nền tối */
+
+  /* Nền, chữ, viền */
+  --color-background: #f9fafb;
+  --color-surface: #ffffff;
+  --color-foreground: #1f2328;
+  --color-foreground-muted: #5b6270;
+  --color-placeholder: #6b7280;
+  --color-border: #e5e7eb; /* viền thẻ (trang trí) */
+  --color-input: #868c98; /* viền ô nhập (tên token thiết kế: border-input) */
+  --color-ring: #ee4d2d; /* vòng focus bàn phím */
+  --color-destructive: #b42318; /* chữ lỗi, viền ô lỗi */
+  --color-destructive-action: #b91c1c; /* nền nút nguy hiểm (xóa, từ chối, khóa): đỏ sẫm, khác hẳn cam của nút chính */
+  --color-destructive-action-hover: #991b1b;
+  --color-muted: #f3f4f6; /* khung ảnh thay thế, khung xương */
+  --color-overlay: rgb(31 35 40 / 0.4); /* lớp phủ sau hộp thoại */
+
+  /* Sáu tông trạng thái (nền / chữ) */
+  --color-tone-warning: #fef3c7;
+  --color-tone-warning-foreground: #8a4b08;
+  --color-tone-info-light: #dbeafe;
+  --color-tone-info-light-foreground: #1e40af;
+  --color-tone-info: #1d4ed8;
+  --color-tone-info-foreground: #ffffff;
+  --color-tone-success: #dcfce7;
+  --color-tone-success-foreground: #166534;
+  --color-tone-neutral: #f3f4f6;
+  --color-tone-neutral-foreground: #4b5563;
+  --color-tone-danger: #fee4e2;
+  --color-tone-danger-foreground: #b42318;
+
+  /* Thang cỡ chữ (cỡ / cao dòng) */
+  --text-xs: 0.75rem; /* 12 */
+  --text-xs--line-height: 1rem; /* 16 */
+  --text-sm: 0.875rem; /* 14 */
+  --text-sm--line-height: 1.25rem; /* 20 */
+  --text-base: 1rem; /* 16 */
+  --text-base--line-height: 1.5rem; /* 24 */
+  --text-lg: 1.125rem; /* 18 */
+  --text-lg--line-height: 1.75rem; /* 28 */
+  --text-xl: 1.25rem; /* 20 */
+  --text-xl--line-height: 1.75rem; /* 28 */
+  --text-2xl: 1.5rem; /* 24 */
+  --text-2xl--line-height: 2rem; /* 32 */
+  --text-3xl: 1.875rem; /* 30 */
+  --text-3xl--line-height: 2.25rem; /* 36 */
+
+  /* Bo góc: thẻ và hộp thoại 12, nút và ô nhập 8, huy hiệu 6 */
+  --radius-badge: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
+  --radius-4xl: 12px;
+
+  /* Bóng: thẻ không bóng; chỉ hộp thoại có một bóng nhẹ */
+  --shadow-dialog: 0 4px 16px rgb(0 0 0 / 0.08);
+
+  /* Chuyển động: 150ms ease-out; khung xương nhấp nháy độ mờ 1,5 giây (không shimmer ngang) */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: ease-out;
+  --animate-skeleton: skeleton-pulse 1.5s ease-in-out infinite;
+
+  @keyframes skeleton-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+}
+
+/* ---------- Tên token của shadcn trỏ về token thiết kế ---------- */
+@theme inline {
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-foreground);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-foreground);
+  --color-primary: var(--color-action);
+  --color-primary-foreground: var(--color-on-action);
+  --color-secondary: var(--color-surface);
+  --color-secondary-foreground: var(--color-foreground);
+  --color-muted-foreground: var(--color-foreground-muted);
+  --color-accent: var(--color-action-tint);
+  --color-accent-foreground: var(--color-action-hover);
+}
+
+/* ---------- Nền tảng ---------- */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Chỉ các trang form xác thực (đăng nhập, đăng ký, đăng ký đối tác, khung khôi phục của chúng) chừa chỗ thanh cuộn,
+     để form không lệch ngang giữa trang có và không có thanh cuộn. Khung khách hàng không áp để thanh trên chạm mép phải. */
+  html:has([data-scrollbar-gutter="stable"]) {
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    min-height: 100dvh; /* không dùng 100vh: thanh địa chỉ điện thoại làm 100vh lớn hơn vùng nhìn thấy */
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+
+  /* Vòng focus bàn phím: 2px, cách 2px, luôn thấy. */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Thanh hành động dính đáy (nút chính 48px bên trong); chừa vùng an toàn của điện thoại. */
+@utility sticky-bottom-bar {
+  position: sticky;
+  bottom: 0;
+  padding-top: 12px;
+  padding-left: 16px;
+  padding-right: 16px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Giảm chuyển động: tắt hoạt ảnh và chuyển tiếp, khung xương đứng yên. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-skeleton {
+    animation: none !important;
+  }
+}

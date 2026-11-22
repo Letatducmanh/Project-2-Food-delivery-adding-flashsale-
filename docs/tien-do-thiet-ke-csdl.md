@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-11-19:** tính năng `003-giao-dien-xac-thuc` (frontend: đăng ký, đăng nhập, đăng xuất, giữ phiên, chặn trang) đã xong; kết quả, quyết định mới (kể cả **ĐM-08 đã chốt**) và hạn chế đã biết ở **mục 12**.
 > **Cập nhật 2026-11-18:** tính năng `002-tai-khoan` (identity-service) đã làm xong; kết quả, quyết định mới và hạn chế đã biết ở **mục 11**.
 > **Cập nhật 2026-11-07:** tính năng `001-nen-tang-he-thong` đã làm xong (Maven nhiều module, `discovery-server`, `api-gateway`, Docker Compose); quyết định và hạn chế đã biết ở **mục 10**.
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
@@ -48,11 +49,11 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10) và 002 (mục 11) đã xong. Còn lại: `003-giao-dien-xac-thuc`.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11) và 003 (mục 12) đã xong (T001–T106). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
 
 ### 1.3 Thời gian biểu
 
-Trạng thái các tuần ghi trong mục 7 của `ke-hoach-do-an-2.md` (T1 gần xong, T2 đang làm, T3 sắp bắt đầu). `config-server` là mục Should nhưng nằm trong T3; làm cuối tuần hoặc dời sau.
+Trạng thái các tuần ghi trong mục 7 của `ke-hoach-do-an-2.md` (T1 gần xong, T2 đang làm, T3 gần xong: 001, 002 và phần mã của 003 đã xong). `config-server` là mục Should nhưng nằm trong T3; làm cuối tuần hoặc dời sau.
 
 ## 2. Quyết định
 
@@ -294,7 +295,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 1. **Sinh viên:** mở `csdl-erd.drawio` và `use-case-phan-ra.drawio` bản đã sửa, xuất lại `csdl-hinh-ve.pdf`, `png/` và `use-case-hinh-ve.pdf`.
 2. ~~Tạo repo, đặt `CLAUDE.md`, cài Spec Kit~~ **Xong** (repo đã đẩy lên GitHub).
-3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10) và `002-tai-khoan` (mục 11) **đã xong**; còn `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
+3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10) và `002-tai-khoan` (mục 11) **đã xong**; `003-giao-dien-xac-thuc` **đã xong** (mục 12). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
 4. Hoàn tất các phần còn lại của tuần 2 sát tuần cần dùng: API spec (OpenAPI), sequence diagram (đặt hàng, kiểm duyệt món, Flash Sale), danh sách Kafka topic chi tiết, wireframe.
 5. Sau tuần 3: đánh giá có giữ Spec Kit không (tiêu chí ở hướng dẫn, mục 9).
 6. Trước khi demo: đổi mật khẩu dev của 6 role và mật khẩu Admin seed, truyền qua biến môi trường.
@@ -411,6 +412,55 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 ### 11.4 Việc kế tiếp
 
-- `003-giao-dien-xac-thuc`: giao diện đăng ký, đăng nhập, đăng xuất; nơi lưu token ở frontend (ĐM-08); phân biệt 401 `INVALID_CREDENTIALS` và 401 hết hạn bằng trường `code`.
+- `003-giao-dien-xac-thuc`: **đã xong (mục 12)**; giao diện đăng ký, đăng nhập, đăng xuất đã làm; **ĐM-08 đã chốt** (access token trong bộ nhớ, refresh token và bản chụp người dùng ở `localStorage`); frontend phân biệt 401 `INVALID_CREDENTIALS` và 401 hết hạn bằng trường `code`.
 - UC30 (khóa/mở khóa) sẽ ghi `auth:user-revoked:{userId}` (hợp đồng 001 đã có); khi có notification-service thì làm job phát outbox.
 - Trước khi demo: đổi mật khẩu Admin seed và mật khẩu dev.
+
+
+## 12. Tính năng 003-giao-dien-xac-thuc: đã xong (2026-11-19)
+
+Đặc tả, kế hoạch, hợp đồng, quickstart và danh sách task nằm ở `specs/003-giao-dien-xac-thuc/`; nhật ký kiểm tay, số đo và ảnh chụp ở `specs/003-giao-dien-xac-thuc/screenshots/giai-doan-a/ghi-chu.md` và `giai-doan-b/ghi-chu.md`. Phiên bản đã dùng: `docs/phien-ban-cong-nghe.md` mục 6. **Trạng thái:** T001–T106 xong (106/106). Chưa commit.
+
+### 12.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Ứng dụng `frontend/` | Một ứng dụng React 19 + TypeScript 7 + Vite 8 + Tailwind CSS 4 + shadcn/ui (kiểu `radix-nova`), chỉ web, tiếng Việt, điện thoại 390px trước rồi máy tính 1280px. Dev ở cổng 5173 (khớp CORS của Gateway); địa chỉ Gateway lấy từ `VITE_API_BASE_URL`; một instance Axios duy nhất. Thêm React Router 8, react-hook-form, zod 4, TanStack Query (đã được sinh viên đồng ý 2026-11-18); chưa có STOMP |
+| Nền móng giao diện (giai đoạn A) | `src/styles/theme.css` là nguồn chuẩn giá trị thiết kế (mọi màu, chữ, khoảng cách ở một nơi; không có chế độ tối); `src/lib/status.ts` là nguồn chuẩn nhãn và tông màu trạng thái; thành phần cốt lõi (nút, ô nhập, mật khẩu, thẻ, huy hiệu trạng thái, giá, đếm ngược theo giờ máy chủ, thẻ quán, thẻ món, hộp thoại xác nhận, khung xương, trạng thái lỗi, ảnh có khung dự phòng); trang dev `/dev/thanh-phan` với dữ liệu mẫu có nghĩa, **chỉ có ở bản dev**. Sinh viên đã duyệt ảnh 390px và 1280px (cổng dừng T032) trước khi dựng trang xác thực |
+| Trang và khung | `/dang-nhap`, `/dang-ky`, `/dang-ky-doi-tac` (chỉ bước tài khoản), `/` (khách: có lối vào đăng nhập, đăng ký, đăng ký đối tác), `/nha-hang/ho-so`, `/quan-tri/tong-quan` (hai trang giữ chỗ), "không có quyền" (tại chỗ, không có đường riêng), "không tìm thấy", "lỗi bất ngờ"; bốn khung (xác thực, khách hàng, chủ nhà hàng, quản trị) và khung khôi phục phiên |
+| Phiên và bảo mật phía giao diện | Access token chỉ trong bộ nhớ; refresh token và bản chụp người dùng (`id`, `email`, `fullName`, `roles`) ở `localStorage` khóa `giaodoan.session.v1`; khôi phục khi khởi động (khung xương, lỗi mạng giữ bản ghi và có "Thử lại"); làm mới **một lần duy nhất** khi nhiều yêu cầu cùng gặp `401 UNAUTHENTICATED`, không lặp vô hạn, `401 INVALID_CREDENTIALS` không bao giờ làm mới; hết phiên về `/dang-nhap` kèm đúng thông báo (hết hạn, khóa); đăng xuất xóa phiên ở máy **trước** rồi gọi `POST /auth/logout` bằng token đã chụp; đồng bộ đăng xuất giữa các tab; chặn trang theo đăng nhập và vai trò (`RequireAuth`, `RequireRole`, `GuestOnly`); địa chỉ quay lại chỉ nhận đường nội bộ và đủ quyền |
+| Kiểm thử logic (FR-031) | **16 tệp, 270 test xanh** (Vitest 5 + jsdom + Testing Library, adapter Axios tự viết, không MSW): phiên, làm mới một lần, phân biệt các loại `401`, chặn trang và ma trận 4×3, lược đồ form, địa chỉ quay lại, khóa gửi trùng, ánh xạ lỗi vào ô, trạng thái điều hướng `registered` dưới StrictMode, đăng xuất, đồng bộ tab. `npm run lint` 0 cảnh báo; `npx tsc -b` đạt; `npm run build` đạt (JS 599,20 kB, gzip 191,24 kB, cảnh báo chunk >500 kB) |
+| Kiểm tra chất lượng | Quét mã màu: 0 giá trị màu hoặc `dark:` ngoài `theme.css`; quét `dist/`: không có `thanh-phan`, `DevComponentsPage` hay tên quán và món mẫu; không có `console.*`, `atob`, `Date.now` trong mã; FR-026: không có phép tính tiền ngoài `formatMoney` và phần trăm giảm hiển thị |
+| Kiểm tay với backend thật (Gateway 8080) | Đủ US1–US7 ở 390px và 1280px; làm access token hết hạn thật (TTL 1 phút, đợi 135 giây, 5 yêu cầu đồng thời → đúng 1 lệnh làm mới); hai trình duyệt cho đăng xuất (phiên thiết bị khác không đổi, `refresh_tokens.revoked_at` đúng); ảnh chụp thật 390px và 1280px (giai đoạn A 28 ảnh, giai đoạn B 75 ảnh) đã mở xem từng ảnh và tự liệt kê điểm chưa tốt |
+| Đo tiêu chí | SC-009 (390px và 1280px: không cuộn ngang, vùng bấm ≥44px, chữ ≥14px và ≥12px) đạt, ngoại lệ chỉ ở trang dev. **SC-001: 35,97 giây** (người thử là chính sinh viên, đã quen giao diện, nên là kết quả tham khảo, không phải bằng chứng người lạ; không hỏi ai, không lỗi, không khựng). **SC-002 (đăng nhập tới trang đích): dk.moi2 1,65 giây, dk.doitac1 1,5 giây, admin 1,5 giây** (đạt dưới 3 giây). Chi tiết bảng SC-001…SC-010 ở `giai-doan-b/ghi-chu.md` |
+| `npm audit` cuối (2026-11-19) | 4 lỗ hổng **mức vừa**, chuỗi `minimatch` → `@ts-morph/common` → `ts-morph` → `shadcn` (công cụ dev); `npm audit --omit=dev`: **0**. Không áp dụng `npm audit fix --force` (cài `shadcn@1.0.0`, thay đổi phá vỡ). Không có `msw` |
+| Backend | **Không đổi** `identity-service`, `api-gateway`, `pom.xml`, Dockerfile, Compose |
+
+### 12.2 Quyết định mới
+
+| Chủ đề | Quyết định |
+| --- | --- |
+| Nơi lưu token (**ĐM-08 chốt hoàn toàn**, 2026-11-18) | Access token chỉ trong bộ nhớ; refresh token và bản chụp người dùng ở `localStorage` khóa `giaodoan.session.v1` (P3). Mật khẩu không bao giờ lưu |
+| P1–P6 (sinh viên duyệt 2026-11-18) | P1: Vitest + Testing Library + jsdom, giả lập HTTP bằng adapter Axios tự viết, không MSW. P2: duyệt bảng token làm bản dựng đầu; mọi giá trị chỉ ở `theme.css`. P3: lưu bản chụp người dùng cạnh refresh token. P4: tên thương hiệu tạm **"Giao Nhanh"** (hằng số `BRAND_NAME`). P5: `shadcn` ở `devDependencies`, chấp nhận gói `cn` 0.5.2, ghi kết quả `npm audit`. P6: huy hiệu `CANCELLED` màu xám |
+| Sau `/speckit-analyze` (2026-11-18) | Tài khoản bị khóa khi khôi phục hoặc làm mới → "Tài khoản đã bị khóa"; phiên hết hạn hoặc bị thu hồi → "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại" (US5, FR-020). Đăng xuất về `/`, hoặc `/dang-nhap` nếu đang ở khu cần đăng nhập (US7). Người dùng không có vai trò nào biết: khu mặc định `/`, xem `/` như người đã đăng nhập, vẫn "không có quyền" ở `/nha-hang` và `/quan-tri`. Kế hoạch tổng 106 task |
+| Làm rõ (`/speckit-clarify`, 2026-11-18) | Sau đăng ký: thông báo thành công, email điền sẵn qua trạng thái điều hướng (đọc một lần, không lên URL), không tự đăng nhập. Đích của chủ nhà hàng: `/nha-hang/ho-so`. Dữ liệu mẫu trang dev: bộ nhỏ có kiểu (6 quán, 8 món). Đăng nhập sai xóa ô mật khẩu và đưa con trỏ vào đó; đăng ký lỗi giữ mọi ô trừ mật khẩu |
+| Chỉnh sau khi duyệt ảnh | Giai đoạn A: tông thành công của thông báo, không làm mờ cả thẻ, ngoại lệ thẻ dài, nút nguy hiểm `#B91C1C`. Giai đoạn B: thông báo "Vì an toàn, bạn nhập lại mật khẩu" (gộp với quy tắc mật khẩu) khi mật khẩu bị xóa sau lỗi theo ô (lỗi mạng hoặc 5xx vẫn giữ mật khẩu); thông báo hết hạn tông thông tin (xanh dương nhạt), "tài khoản bị khóa" giữ đỏ; `scrollbar-gutter: stable` chỉ cho các trang form xác thực; nhãn "Họ và tên chủ quán" ở trang đối tác (trường gửi vẫn `fullName`) |
+| Tên thương hiệu và logo (2026-11-22, bước nhỏ ngoài Spec Kit) | Đổi tên tạm **Giao Nhanh** (P4) thành **DishDy**; thêm thành phần `Logo` (hình xe máy + wordmark "Dish"+"Dy", "Dy" màu `--color-logo` `#DF5900`, chỉ ở chữ ≥24px; cỡ `auto` dưới 640px dùng chữ tối) cho mọi khung; favicon **tạm** `frontend/public/favicon.svg`. Nguồn hình xe máy ở `docs/tham-chieu/anh-nguon.md`. Ảnh: `specs/003-giao-dien-xac-thuc/screenshots/thuong-hieu-dishdy/`. |
+| Đồng bộ tab | Tab nhận sự kiện `storage` báo bản ghi bị xóa (đăng xuất hoặc hết phiên ở tab khác) chuyển `/dang-nhap` **không kèm `from`** (xử lý như `loggingOut`) để máy dùng chung không đưa người kế tiếp về trang người trước vừa rời. **Đánh đổi:** hết phiên phát hiện ở tab khác thì không quay lại trang đang dở |
+
+### 12.3 Hạn chế đã biết
+
+- Một lần trong lần kiểm đầu (2026-11-18), access token cũ vẫn qua Gateway sau khi đăng xuất (refresh token đã thu hồi trong DB); 9 lần thử lại đều bị từ chối ngay, không thấy độ trễ blacklist. **Chưa kết luận là lỗi thật**; nếu tái hiện thì xem nhật ký identity-service quanh `auth:blacklist` (chi tiết ở `giai-doan-b/ghi-chu.md`).
+- Chưa có endpoint nào đòi vai trò theo `role-rules` ở Gateway, nên chưa chứng minh được việc "tự sửa `roles` trong `localStorage` thì yêu cầu thật bị từ chối"; Gateway chỉ dùng claim `roles` của token. `restoreSession` vẫn tin `user` trong `localStorage` (chỉ ảnh hưởng chặn trang ở giao diện).
+- Đóng tab ngay lúc lệnh đăng xuất ở nền chưa xong: phiên ở máy đã xóa nhưng thu hồi ở máy chủ có thể không xảy ra (refresh token tự hết hạn sau 7 ngày). Đăng nhập ở tab khác không tự đăng nhập tab đang mở.
+- Refresh token ở `localStorage` có thể bị đánh cắp nếu trang có lỗ hổng chèn mã (đồ án chấp nhận).
+- Thanh trên của khung khách có nút "Đăng ký" tô cam nên trang "không tìm thấy" và `/` khi chưa đăng nhập có hai nút cam cùng lúc (vi phạm "một hành động chính"); chờ sinh viên quyết.
+- JS đóng gói 599,20 kB (cảnh báo chunk >500 kB của Vite); chưa tách chunk. Trên Windows `scrollbar-gutter` chừa 15px ở các trang form khi không có thanh cuộn.
+- SC-001 chỉ có một lần đo của chính sinh viên (đã quen giao diện); SC-002 mỗi vai trò chỉ một lần đo (quickstart yêu cầu ba lần); đăng ký hợp lệ (US3, US4) chưa chạy lại sau lần kiểm đầu; thử trên điện thoại thật qua LAN cần thêm nguồn gốc vào `CORS_ALLOWED_ORIGINS` của Gateway.
+- Dữ liệu tài khoản thử (`dk.*`, `smoke*`, tài khoản đo SC-001) để lại trong `identity_db`; dọn theo `specs/002-tai-khoan/quickstart.md` mục 5. Mỗi lần đăng ký để lại một dòng `outbox_events`.
+
+### 12.4 Việc kế tiếp
+
+- **T105 (xong 2026-11-19):** sinh viên đồng ý; `docs/frontend-quy-luat-giao-dien.md` đã sửa mục 1, 1.1, 1.2, 2.3, 5.1, 5.2, 6, 9, 11.3 (React Router, react-hook-form + zod, lucide-react đã đồng ý, STOMP chưa; cách lưu token đã chốt; cấu trúc thư mục thật; tham chiếu `theme.css`, `status.ts`, `design-tokens.md`; CANCELLED xám; mục 9 còn 4 điểm; mục 2.3: chủ quán sau đăng nhập vào `/nha-hang/ho-so`). **T106 (xong 2026-11-19):** rà soát cuối: lint, tsc, 270 test, build đạt; không đổi backend; không có tệp bí mật hay thư mục build trong thay đổi chờ commit.
+- Các tính năng giao diện sau (trang chủ, quán, giỏ hàng…) đọc `CLAUDE.md` mục 4b rồi dùng `theme.css`, `status.ts` và `design-tokens.md`; client STOMP thêm ở tính năng thông báo; đóng gói frontend vào Nginx ở tuần 11.
+- UC09 (quên mật khẩu), UC10 (hồ sơ, đổi mật khẩu) và hồ sơ quán của đối tác là tính năng riêng sau; khi có UC30 thì xem lại đồng bộ phiên khi khóa tài khoản.
