@@ -118,7 +118,8 @@ public final class RestaurantRequests {
             return HttpRequest.BodyPublishers.ofInputStream(this::openStream);
         }
 
-        private InputStream openStream() {
+        /** Luồng byte của cả thân (mỗi lần gọi mở một luồng mới). */
+        public InputStream openStream() {
             List<InputStream> streams = new ArrayList<>();
             for (Part part : parts) {
                 streams.add(new ByteArrayInputStream(partHeader(part)));

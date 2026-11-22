@@ -20,6 +20,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
@@ -51,9 +52,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleInvalid(MethodArgumentNotValidException ex, HttpServletRequest request) {
         List<FieldError> errors = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
+                // lỗi gắn dữ liệu (sai kiểu) có thông điệp kỹ thuật tiếng Anh chứa giá trị người gọi gửi: dùng thông điệp chung
+                .map(error -> error.isBindingFailure()
+                        ? new FieldError(error.getField(), "Giá trị không hợp lệ")
+                        : new FieldError(error.getField(), error.getDefaultMessage()))
                 .toList();
         return respond(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors, request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request) {
+        // Không đưa giá trị người gọi gửi hay thông điệp kỹ thuật ra ngoài
+        return respond(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ",
+                List.of(new FieldError(ex.getName(), "Giá trị không hợp lệ")), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

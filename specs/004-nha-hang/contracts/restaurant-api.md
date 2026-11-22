@@ -130,7 +130,7 @@ Lỗi:
 | 409 | `RESTAURANT_ALREADY_EXISTS` | Chủ quán đã có nhà hàng (mọi trạng thái), kể cả hai yêu cầu đồng thời |
 | 500 | `INTERNAL_ERROR` | Lỗi ghi tệp hoặc DB; không để lại nhà hàng, giấy tờ, sự kiện hay tệp (D2) |
 
-Thứ tự kiểm tra: vai trò (401, 403) → kiểm tra trường chữ và `cuisineIds` (400) → kích thước từng tệp (413) → loại từng tệp theo nội dung (400) → ghi tệp → giao dịch (409 khi trùng chủ quán).
+Thứ tự kiểm tra: vai trò (401, 403) → trường chữ, `cuisineIds` và sự có mặt của hai tệp (400) → kích thước từng tệp (413) → loại từng tệp theo nội dung (400) → chủ quán đã có nhà hàng (409) → ghi tệp → giao dịch DB. Mọi kiểm tra xong trước khi ghi bất kỳ tệp nào. Ràng buộc duy nhất `uq_restaurants_owner` vẫn là lưới chốt khi hai yêu cầu của cùng chủ quán đến đồng thời (cả hai qua kiểm tra 409): bên thua nhận vi phạm ràng buộc trong giao dịch, trả cùng `409 RESTAURANT_ALREADY_EXISTS` và các tệp của bên thua bị xóa.
 
 ## 3. Xem hồ sơ của tôi
 

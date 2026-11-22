@@ -1,0 +1,236 @@
+package vn.giaodoan.restaurant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.RecordComponent;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
+import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
+import vn.giaodoan.restaurant.support.RestaurantRequests;
+import vn.giaodoan.restaurant.support.RestaurantRequests.Multipart;
+import vn.giaodoan.restaurant.support.TestFiles;
+
+/**
+ * US1: bí mật không rò ra ngoài qua {@code toString()} và log (constitution: không đưa nội dung tệp giấy tờ hay đường
+ * dẫn nội bộ vào log).
+ *
+ * <p>Phủ: FR-011 (tên lưu và đường dẫn kho không lộ), FR-012 (giấy tờ không công khai), FR-041 (lỗi và log không chứa
+ * thân yêu cầu, nội dung tệp, đường dẫn nội bộ). Phần một kiểm {@code toString()} của mọi record yêu cầu trong
+ * {@code vn.giaodoan.restaurant} có mang tệp hoặc byte (hiện là {@code SubmitRestaurantForm}): chỉ được ghi dung lượng,
+ * không ghi byte, nội dung hay tên tệp gốc. Phần hai bật log {@code org.springframework.web} ở DEBUG khi nộp hồ sơ và
+ * khẳng định log không chứa nội dung tệp hay đường dẫn tuyệt đối của kho tệp.
+ */
+class SecretMaskingToStringTest extends RestaurantIntegrationTest {
+
+    private static final String BASE_PACKAGE = "vn.giaodoan.restaurant";
+    private static final String SECRET_MARKER = "NOI-DUNG-BI-MAT-";
+
+    // ----- toString() của record yêu cầu -----
+
+    /** Mọi record của mã chính trong gói service có thành phần {@code MultipartFile} hoặc {@code byte[]} (record yêu cầu mang tệp). */
+    private static List<Class<?>> recordsCarryingFiles() throws ClassNotFoundException {
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AssignableTypeFilter(Record.class));
+        List<Class<?>> found = new ArrayList<>();
+        for (var definition : scanner.findCandidateComponents(BASE_PACKAGE)) {
+            Class<?> type = Class.forName(definition.getBeanClassName());
+            if (type.getProtectionDomain().getCodeSource().getLocation().toString().contains("test-classes")) {
+                continue; // record của chính test (ví dụ Response, Part), không phải mã của service
+            }
+            boolean carriesFile = Arrays.stream(type.getRecordComponents())
+                    .anyMatch(c -> MultipartFile.class.isAssignableFrom(c.getType()) || c.getType() == byte[].class);
+            if (carriesFile) {
+                found.add(type);
+            }
+        }
+        return found;
+    }
+
+    private static byte[] secretBytes(int size) {
+        byte[] data = new byte[size];
+        byte[] marker = (SECRET_MARKER + UUID.randomUUID()).getBytes(StandardCharsets.US_ASCII);
+        Arrays.fill(data, (byte) 'x');
+        System.arraycopy(TestFiles.PDF_HEADER, 0, data, 0, TestFiles.PDF_HEADER.length);
+        System.arraycopy(marker, 0, data, TestFiles.PDF_HEADER.length, marker.length);
+        return data;
+    }
+
+    /** Dựng một thể hiện của record bằng hàm khởi tạo chính; mỗi tệp có dung lượng và tên gốc riêng. */
+    private static Object instantiate(Class<?> type, List<Integer> sizes, List<String> fileNames) throws Exception {
+        RecordComponent[] components = type.getRecordComponents();
+        Class<?>[] types = new Class<?>[components.length];
+        Object[] values = new Object[components.length];
+        int fileIndex = 0;
+        for (int i = 0; i < components.length; i++) {
+            Class<?> componentType = components[i].getType();
+            types[i] = componentType;
+            if (MultipartFile.class.isAssignableFrom(componentType)) {
+                values[i] = new MockMultipartFile(components[i].getName(), fileNames.get(fileIndex),
+                        "application/pdf", secretBytes(sizes.get(fileIndex)));
+                fileIndex++;
+            } else if (componentType == byte[].class) {
+                values[i] = secretBytes(sizes.get(fileIndex++));
+            } else if (componentType == String.class) {
+                values[i] = "gia-tri-" + components[i].getName();
+            } else if (componentType == Long.class) {
+                values[i] = 15000L;
+            } else if (componentType == Integer.class) {
+                values[i] = 1;
+            } else if (List.class.isAssignableFrom(componentType)) {
+                values[i] = List.of();
+            } else {
+                values[i] = null;
+            }
+        }
+        Constructor<?> constructor = type.getDeclaredConstructor(types);
+        constructor.setAccessible(true);
+        return constructor.newInstance(values);
+    }
+
+    @Test
+    void submitRestaurantFormIsARecordThatCarriesTheTwoFiles() throws Exception {
+        assertThat(recordsCarryingFiles()).extracting(Class::getSimpleName).contains("SubmitRestaurantForm");
+    }
+
+    @Test
+    void toStringOfEveryRequestRecordCarryingFilesNeverHoldsBytesContentOrOriginalNames() throws Exception {
+        List<Class<?>> records = recordsCarryingFiles();
+        assertThat(records).as("có ít nhất một record yêu cầu mang tệp").isNotEmpty();
+
+        for (Class<?> type : records) {
+            int fileCount = (int) Arrays.stream(type.getRecordComponents())
+                    .filter(c -> MultipartFile.class.isAssignableFrom(c.getType()) || c.getType() == byte[].class)
+                    .count();
+            List<Integer> sizes = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            for (int i = 0; i < fileCount; i++) {
+                sizes.add(4321 + 111 * i);
+                names.add("giay-phep-bi-mat-" + i + ".pdf");
+            }
+
+            String text = instantiate(type, sizes, names).toString();
+
+            assertThat(text).as("toString của %s", type.getSimpleName())
+                    .doesNotContain(SECRET_MARKER)
+                    .doesNotContain("%PDF")
+                    .doesNotContain("[B@")
+                    .doesNotContain("giay-phep-bi-mat")
+                    .doesNotContain("MockMultipartFile")
+                    .doesNotContain("org.springframework");
+            for (int size : sizes) {
+                assertThat(text).as("%s ghi dung lượng %d", type.getSimpleName(), size).contains(String.valueOf(size));
+            }
+        }
+    }
+
+    @Test
+    void toStringStillShowsTheNonSecretTextFieldsSoLogsStayUseful() throws Exception {
+        Class<?> form = recordsCarryingFiles().stream().filter(t -> t.getSimpleName().equals("SubmitRestaurantForm"))
+                .findFirst().orElseThrow();
+
+        String text = instantiate(form, List.of(100, 200), List.of("a.pdf", "b.png")).toString();
+
+        assertThat(text).contains("SubmitRestaurantForm").contains("gia-tri-name");
+    }
+
+    // ----- log của org.springframework.web ở DEBUG -----
+
+    private ListAppender<ILoggingEvent> logs;
+    private Logger rootLogger;
+    private Logger webLogger;
+    private Level originalWebLevel;
+
+    @BeforeEach
+    void captureLogs() {
+        rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        webLogger = (Logger) LoggerFactory.getLogger("org.springframework.web");
+        originalWebLevel = webLogger.getLevel();
+        webLogger.setLevel(Level.DEBUG);
+        logs = new ListAppender<>();
+        logs.start();
+        rootLogger.addAppender(logs);
+    }
+
+    @AfterEach
+    void releaseLogs() {
+        rootLogger.detachAppender(logs);
+        webLogger.setLevel(originalWebLevel);
+    }
+
+    /** Mọi chuỗi log đã ghi: thông điệp đã ghép tham số, tên lớp, thông điệp và stack trace của ngoại lệ. */
+    private String everythingLogged() {
+        StringBuilder all = new StringBuilder();
+        for (ILoggingEvent event : logs.list) {
+            all.append(event.getFormattedMessage()).append('\n');
+            var proxy = event.getThrowableProxy();
+            while (proxy != null) {
+                all.append(proxy.getClassName()).append(' ').append(proxy.getMessage()).append('\n');
+                for (var element : proxy.getStackTraceElementProxyArray()) {
+                    all.append(element.getSTEAsString()).append('\n');
+                }
+                proxy = proxy.getCause();
+            }
+        }
+        return all.toString();
+    }
+
+    private static Multipart formWithSecretFiles() {
+        return RestaurantRequests.validSubmit().without("businessLicense").without("foodSafetyCertificate")
+                .file("businessLicense", "giay-phep-bi-mat.pdf", "application/pdf", secretBytes(3000))
+                .file("foodSafetyCertificate", "attp-bi-mat.png", "image/png", TestFiles.png());
+    }
+
+    @Test
+    void aSuccessfulSubmitAtDebugLogsNeitherFileContentNorTheStoragePath() {
+        Response response = postMultipart(RestaurantRequests.SUBMIT_PATH, Identity.merchant(42), formWithSecretFiles());
+
+        assertThat(response.status()).as(response.text()).isEqualTo(201);
+        assertThat(logs.list.stream().filter(e -> e.getLoggerName().startsWith("org.springframework.web")))
+                .as("log DEBUG của org.springframework.web có được ghi (bằng chứng bắt log hoạt động)").isNotEmpty();
+        String logged = everythingLogged();
+        assertThat(logged).doesNotContain(SECRET_MARKER).doesNotContain("%PDF").doesNotContain(documentsDir().toString());
+        assertThat(response.text()).doesNotContain(SECRET_MARKER).doesNotContain(documentsDir().toString());
+    }
+
+    @Test
+    void aRejectedSubmitAtDebugLogsNeitherFileContentNorTheStoragePath() {
+        Multipart form = RestaurantRequests.validSubmit().without("foodSafetyCertificate")
+                .file("foodSafetyCertificate", "gia.png", "image/png", secretBytes(2000));
+
+        Response response = postMultipart(RestaurantRequests.SUBMIT_PATH, Identity.merchant(42), form);
+
+        assertThat(response.status()).as(response.text()).isEqualTo(400);
+        String logged = everythingLogged();
+        assertThat(logged).doesNotContain(SECRET_MARKER).doesNotContain("%PDF").doesNotContain(documentsDir().toString());
+        assertThat(response.text()).doesNotContain(SECRET_MARKER).doesNotContain(documentsDir().toString());
+    }
+
+    @Test
+    void aSecondSubmitThatConflictsAtDebugLogsNeitherFileContentNorTheStoragePath() {
+        postMultipart(RestaurantRequests.SUBMIT_PATH, Identity.merchant(42), RestaurantRequests.validSubmit());
+        logs.list.clear();
+
+        Response response = postMultipart(RestaurantRequests.SUBMIT_PATH, Identity.merchant(42), formWithSecretFiles());
+
+        assertThat(response.status()).as(response.text()).isEqualTo(409);
+        String logged = everythingLogged();
+        assertThat(logged).doesNotContain(SECRET_MARKER).doesNotContain("%PDF").doesNotContain(documentsDir().toString());
+    }
+}

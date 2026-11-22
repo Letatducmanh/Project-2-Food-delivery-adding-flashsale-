@@ -20,7 +20,7 @@ Các cột của `restaurants` **không ánh xạ** ở 004 (Hibernate `validate
 
 | Yêu cầu spec | Cấu trúc SQL | Kết quả đối chiếu |
 |---|---|---|
-| Mỗi chủ đúng một nhà hàng (FR-006) | `uq_restaurants_owner UNIQUE (owner_id)` | Khớp. Hai yêu cầu nộp đồng thời: một cái vi phạm khóa duy nhất, bắt `DataIntegrityViolationException` thành 409 `RESTAURANT_ALREADY_EXISTS` và xóa tệp đã ghi (D2) |
+| Mỗi chủ đúng một nhà hàng (FR-006) | `uq_restaurants_owner UNIQUE (owner_id)` | Khớp. Mã kiểm "đã có nhà hàng" (409) trước khi ghi tệp để khỏi ghi tệp vô ích; ràng buộc duy nhất là lưới chốt khi hai yêu cầu nộp đồng thời: một cái vi phạm khóa duy nhất, bắt `DataIntegrityViolationException` (đúng ràng buộc `uq_restaurants_owner`) thành 409 `RESTAURANT_ALREADY_EXISTS` và xóa tệp đã ghi (D2) |
 | Quán mới chờ duyệt, tạm ngưng (FR-005) | `approval_status DEFAULT 'PENDING'`, `operating_status DEFAULT 'PAUSED'` | Khớp (mã vẫn đặt tường minh) |
 | Chỉ quán đã duyệt được nhận đơn (FR-024) | `ck_restaurants_open_only_approved: operating_status = 'PAUSED' OR approval_status = 'APPROVED'` | Khớp. Mã kiểm trước để trả lỗi nghiệp vụ; CHECK là lớp chặn cuối |
 | Từ chối hồ sơ cần lý do (FR-034) | `ck_restaurants_reject: approval_status <> 'REJECTED' OR review_note IS NOT NULL`; `review_note VARCHAR(500)` | Khớp, tối đa 500 ký tự như spec. Gửi lại đặt `PENDING` và xóa `review_note`, `reviewed_by`, `reviewed_at` về NULL: CHECK cho phép |
@@ -164,7 +164,7 @@ Thứ tự trong cùng giao dịch: kiểm mã loại hình (tồn tại, `is_ac
 - Mọi thao tác ghi liên quan một nhà hàng (nộp giấy, gửi lại, sửa, duyệt/từ chối hồ sơ, duyệt/từ chối giấy, đặt trạng thái nhận đơn) mở một giao dịch và **lấy khóa dòng** của `restaurants` (`@Lock(PESSIMISTIC_WRITE)` trên truy vấn theo `id`) trước khi đọc trạng thái giấy. Thứ tự khóa cố định: nhà hàng trước, giấy tờ sau (không có thao tác nào cần hai nhà hàng nên không có chờ vòng).
 - `@Version` (cột `version`) + số `version` do client gửi (sửa, gửi lại): nếu khác giá trị đang lưu thì 409 `STALE_VERSION` ngay, trước cả khi kiểm trạng thái. Đây là cách phát hiện "hai tab mở cùng phiên bản cũ" mà khóa dòng đơn thuần không phát hiện (khóa chỉ tuần tự hóa các giao dịch chồng nhau).
 - Admin duyệt hoặc từ chối hồ sơ hoặc giấy: người đến sau, sau khi lấy được khóa, đọc trạng thái mới (không còn `PENDING`) và nhận 409 `ALREADY_PROCESSED`; không ghi, không sự kiện (SC-005).
-- Nộp hồ sơ lần đầu chưa có dòng để khóa: dựa vào `uq_restaurants_owner`; bên thua nhận vi phạm khóa duy nhất → 409 `RESTAURANT_ALREADY_EXISTS`.
+- Nộp hồ sơ lần đầu chưa có dòng để khóa: kiểm "đã có nhà hàng" trước khi ghi tệp là đường nhanh, còn `uq_restaurants_owner` là lưới chốt khi đồng thời; bên thua nhận vi phạm khóa duy nhất → 409 `RESTAURANT_ALREADY_EXISTS`.
 
 ## 7. Truy vấn chính
 
