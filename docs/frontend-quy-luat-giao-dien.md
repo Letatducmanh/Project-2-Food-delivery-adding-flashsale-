@@ -1,6 +1,6 @@
 # Frontend: quy luật giao diện và sơ đồ trang – Đồ án 2
 
-> **Cập nhật:** 2026-10-28; mục 1, 1.1, 1.2, 5.1, 5.2, 6, 9, 11.3 cập nhật 2026-11-19 theo kết quả tính năng `003-giao-dien-xac-thuc`. Dành cho Claude Code và sinh viên. Đọc file này **trước khi** làm bất cứ tính năng nào có giao diện (tính năng `003-giao-dien-xac-thuc` trở đi).
+> **Cập nhật:** 2026-10-28; mục 1, 1.1, 1.2, 5.1, 5.2, 6, 9, 11.3 cập nhật 2026-11-19 theo kết quả tính năng `003-giao-dien-xac-thuc`; mục 5.1, 5.3, 9 cập nhật 2026-11-22 (tên thương hiệu **DishDy**, thành phần `Logo`). Dành cho Claude Code và sinh viên. Đọc file này **trước khi** làm bất cứ tính năng nào có giao diện (tính năng `003-giao-dien-xac-thuc` trở đi).
 > Sinh viên không có kinh nghiệm frontend nên Claude Code làm phần lớn code giao diện; file này là hợp đồng về **trang nào, bố cục ra sao, trông thế nào, code theo quy ước nào**. Không tự bịa trang, màu, thư viện ngoài file này; muốn khác thì hỏi sinh viên.
 > Nguồn: use case ở `docs/use-case-tong-hop.md`, kiến trúc ở `docs/ke-hoach-do-an-2.md`. Điểm còn đề xuất (chưa chốt) ghi rõ ở mục 9.
 
@@ -184,6 +184,7 @@ Màn hình đơn giản, một cột ở giữa: logo, form, liên kết chuyể
 
 - Khai báo màu **một lần** thành biến theme của Tailwind/shadcn (theo hướng dẫn của đúng phiên bản), cả giao diện chỉ dùng biến đó. **Cấm** viết mã màu tùy ý trong thành phần.
 - **Nguồn chuẩn giá trị thiết kế:** `frontend/src/styles/theme.css` (màu, font, bo góc, khoảng cách); `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md` giải thích lý do, bảng tương phản và kích thước điều khiển. Bảng trên chỉ là gợi ý ban đầu; khác nhau thì theo `theme.css`. Nền nút chính dùng `action` `#D1361A` (chữ trắng trên đó 4,94:1); `#EE4D2D` chỉ dùng cho logo, biểu tượng, chữ lớn từ 24px và vòng focus (chữ trắng trên đó chỉ 3,66:1).
+- **Logo và tên thương hiệu (đổi 2026-11-22):** tên là **DishDy** (hằng số `BRAND_NAME` ở `frontend/src/lib/constants.ts`; `<title>` ở `frontend/index.html` phải khớp). Logo gồm hình xe máy giao hàng (`frontend/src/assets/logo-xe-may.png`) và wordmark: "Dish" màu chữ chính, "Dy" màu cam `--color-logo` (`#DF5900`, token riêng ở `theme.css`). **Màu `#DF5900` chỉ dùng cho chữ "Dy" của wordmark**, không đổi màu thương hiệu `#EE4D2D` hay màu nút `#D1361A`. Chữ `#DF5900` trên nền trắng chỉ khoảng 3,8:1 nên chỉ dùng ở cỡ chữ **từ 24px trở lên**; chỗ nhỏ hơn 24px dùng toàn chữ màu tối, không dùng cam. Nguồn hình xe máy: xem `docs/tham-chieu/anh-nguon.md`.
 - Chỉ một màu chính. Không dùng gradient nhiều màu, không dùng tím/xanh dương làm màu chủ đạo, không dùng bóng đổ nặng.
 
 ### 5.2 Chữ và khoảng cách
@@ -194,7 +195,9 @@ Màn hình đơn giản, một cột ở giữa: logo, form, liên kết chuyể
 
 ### 5.3 Thành phần dùng lại (tạo một lần, mọi trang dùng chung)
 
-`DishCard`, `RestaurantCard`, `PriceTag` (giá, giá gốc gạch ngang), `QuantityStepper`, `StatusBadge` (theo mục 6), `CountdownTimer`, `EmptyState`, `ErrorState`, `PageSkeleton`, `ConfirmDialog` (có ô lý do), `DataTable` (có phân trang, lọc), `ImageWithFallback`.
+`DishCard`, `RestaurantCard`, `PriceTag` (giá, giá gốc gạch ngang), `QuantityStepper`, `StatusBadge` (theo mục 6), `CountdownTimer`, `EmptyState`, `ErrorState`, `PageSkeleton`, `ConfirmDialog` (có ô lý do), `DataTable` (có phân trang, lọc), `ImageWithFallback`, `Logo` (`frontend/src/components/brand/Logo.tsx`).
+
+**Cách dùng `Logo`:** mọi chỗ hiển thị thương hiệu (thanh đầu trang các khung, `AuthLayout`, trang không có quyền, khung khôi phục phiên) dùng thành phần này, **không tự viết tên hay logo ở nơi khác**. Là liên kết về trang chủ (`to` đổi được, ví dụ `/nha-hang/ho-so`) với tên truy cập "DishDy, về trang chủ". Ba cỡ: `lg` (chữ 24px, "Dy" màu cam; chỗ rộng rãi), `sm` (chữ 20px, toàn chữ tối), `auto` (`sm` dưới 640px, `lg` từ 640px; dùng cho thanh đầu trang vì điện thoại hẹp còn phải chứa nút bên phải). Hình xe máy là trang trí (alt rỗng, aria-hidden, có width/height).
 
 ### 5.4 Định dạng hiển thị
 
@@ -249,7 +252,7 @@ Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đú
 Đã chốt khỏi mục này (2026-11-18 đến 2026-11-19): nơi lưu token (mục 1.2), React Router, react-hook-form + zod và lucide-react (mục 1). Thư viện STOMP chưa thêm (mục 1).
 
 1. **Thanh toán lại đơn VNPay chưa trả** từ trang chi tiết đơn (xem mục 7 của `use-case-tong-hop.md`).
-2. **Logo, tên thương hiệu của hệ thống:** đang dùng tên tạm **Giao Nhanh** (`BRAND_NAME` ở `src/lib/constants.ts`), chưa có logo; dùng tên tạm cho đến khi sinh viên cung cấp.
+2. **Biểu tượng thương hiệu chính thức:** tên đã chốt **DishDy** và đã có logo (hình xe máy + wordmark, mục 5.1, 5.3). Favicon hiện là **bản tạm** (`frontend/public/favicon.svg`: ô cam `#EE4D2D` với biểu tượng Soup của lucide-react); chờ sinh viên cung cấp biểu tượng chính thức.
 3. **Nguồn ảnh món và ảnh quán** cho dữ liệu mẫu (mục 11.1): sinh viên tự chụp hoặc lấy ảnh miễn phí bản quyền; chưa có bộ ảnh nào.
 4. **Ảnh tham chiếu** (mục 11.2): sinh viên tự chụp màn hình và bỏ vào `docs/tham-chieu/`; chưa có.
 
