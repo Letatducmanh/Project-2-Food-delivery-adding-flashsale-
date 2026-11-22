@@ -1,0 +1,52 @@
+# restaurant-service. Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
+# (múi giờ Asia/Saigon bị PostgreSQL 16 từ chối). Trong Docker (Linux, UTC) không cần.
+spring:
+  application:
+    name: restaurant-service
+  datasource:
+    # Cổng 5434 là cổng host của PostgreSQL trong Docker Compose; Compose đặt lại URL cho container
+    url: ${RESTAURANT_DB_URL:jdbc:postgresql://localhost:5434/restaurant_db}
+    username: restaurant_svc
+    # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
+    password: ${RESTAURANT_DB_PASSWORD:restaurant_dev_pwd}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      # Vòng ngoài cho hai tệp giấy tờ mỗi lần nộp hồ sơ (research.md D8). "21MB" là kiểu DataSize của Spring,
+      # trong đó MB = 1024 * 1024 byte, tức 21 MiB (22 020 096 byte). Mặc định của Boot là 1MB mỗi tệp, 10MB mỗi yêu cầu.
+      # Giới hạn 10 MiB MỖI TỆP do mã kiểm (app.documents.max-file-bytes) để báo lỗi đúng tệp.
+      max-file-size: 21MB
+      max-request-size: 21MB
+
+server:
+  port: 8084
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose
+management:
+  server:
+    port: 8085
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Đăng ký bằng IP: chạy từ IDE trên Windows thì tên máy không phân giải được từ gateway/container
+    prefer-ip-address: true
+
+app:
+  documents:
+    # Kho tệp giấy tờ. Trong Docker là /data/restaurant-documents (volume restaurant_documents); chạy từ IDE nên đặt
+    # RESTAURANT_DOCUMENTS_DIR là đường dẫn tuyệt đối. Không đặt biến này thì dùng ./data/restaurant-documents (bị .gitignore).
+    dir: ${RESTAURANT_DOCUMENTS_DIR:./data/restaurant-documents}
+    # 10 MiB = 10 * 1048576 byte, khớp ck_restaurant_documents_size của V1
+    max-file-bytes: 10485760

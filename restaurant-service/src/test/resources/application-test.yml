@@ -1,0 +1,5 @@
+# Profile test của restaurant-service. Datasource và thư mục lưu tệp (app.documents.dir) do lớp cơ sở test
+# đặt qua @DynamicPropertySource vì cổng của container và thư mục tạm chọn lúc chạy; không đặt ở đây.
+eureka:
+  client:
+    enabled: false

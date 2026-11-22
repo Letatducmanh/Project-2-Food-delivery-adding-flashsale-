@@ -7,6 +7,9 @@ target/
 *.class
 *.log
 
+# Kho tệp giấy tờ của restaurant-service khi chạy từ IDE (tính năng 004)
+data/
+
 # IDE
 .idea/
 *.iml

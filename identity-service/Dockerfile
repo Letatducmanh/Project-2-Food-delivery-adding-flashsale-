@@ -8,6 +8,7 @@ COPY api-gateway/pom.xml api-gateway/
 # Khi POM cha thêm module mới, PHẢI thêm dòng COPY <module>/pom.xml tương ứng ở đây (và ở Dockerfile
 # của mọi module khác), nếu không build trong Docker báo thiếu module.
 COPY identity-service/pom.xml identity-service/
+COPY restaurant-service/pom.xml restaurant-service/
 # Migration Flyway nằm ngoài module (nguồn duy nhất của cấu trúc bảng); Maven chép vào db/migration lúc build
 # (identity-service/pom.xml, khối resources), nên phải có mặt trong tầng build.
 COPY database/identity-service database/identity-service
