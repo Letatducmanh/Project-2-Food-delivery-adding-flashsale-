@@ -26,3 +26,11 @@ Thumbs.db
 
 # Spec Kit: trang thai cuc bo cua cong cu, khong dua vao repo
 **/.spec-context.json
+
+# Frontend (frontend/): phụ thuộc, bản build, biến môi trường thật
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+
+# Công cụ trình duyệt Playwright: tệp tạm
+.playwright-mcp/
