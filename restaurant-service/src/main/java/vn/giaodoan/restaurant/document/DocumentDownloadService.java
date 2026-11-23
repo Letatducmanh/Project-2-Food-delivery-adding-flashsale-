@@ -48,6 +48,17 @@ public class DocumentDownloadService {
         return open(restaurantId, documentId);
     }
 
+    /**
+     * Đường của Admin (đường 12): quán không tồn tại thì {@code 404 RESTAURANT_NOT_FOUND}; giấy không tồn tại hoặc không
+     * thuộc quán {@code restaurantId} thì {@code 404 DOCUMENT_NOT_FOUND}. Admin tải được giấy của mọi chủ quán.
+     */
+    public Download openForAdmin(long restaurantId, long documentId) {
+        if (!restaurants.existsById(restaurantId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESTAURANT_NOT_FOUND, "Không tìm thấy nhà hàng");
+        }
+        return open(restaurantId, documentId);
+    }
+
     /** Mở tệp của giấy {@code documentId} thuộc quán {@code restaurantId}. */
     public Download open(long restaurantId, long documentId) {
         RestaurantDocument document = documents.findByIdAndRestaurantId(documentId, restaurantId)
