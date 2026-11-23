@@ -40,9 +40,11 @@ public class MockDownstreamController {
 
     /**
      * Trả lại phương thức, đường dẫn, tham số truy vấn và toàn bộ header đã nhận (khóa header viết thường).
-     * {@code /auth/**} đóng vai các đường của identity-service (đăng ký, đăng nhập, làm mới, đăng xuất).
+     * {@code /auth/**} đóng vai các đường của identity-service (đăng ký, đăng nhập, làm mới, đăng xuất);
+     * {@code /cuisine-types}, {@code /restaurants/**} và {@code /admin/**} đóng vai restaurant-service.
      */
-    @RequestMapping({"/echo", "/vnpay/ipn", "/vnpay/return", "/auth/**"})
+    @RequestMapping({"/echo", "/vnpay/ipn", "/vnpay/return", "/auth/**", "/cuisine-types", "/restaurants/**",
+            "/admin/**"})
     public Mono<Map<String, Object>> echo(ServerHttpRequest request) {
         Map<String, Object> headers = new LinkedHashMap<>();
         request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values));
@@ -83,6 +85,21 @@ public class MockDownstreamController {
     /** Nhận thân và trả số byte đã đọc, để kiểm tra giới hạn kích thước. */
     @PostMapping("/upload")
     public Mono<Map<String, Object>> upload(ServerHttpRequest request, @RequestBody Flux<DataBuffer> body) {
+        return countBody(request, body);
+    }
+
+    /**
+     * Hai đường tải tệp của restaurant-service (nộp hồ sơ và nộp giấy tờ, chỉ {@code POST}): đếm byte như
+     * {@link #upload}, trả {@code bytes}, {@code contentLength}, {@code transferEncoding} để kiểm giới hạn kích thước
+     * theo route (route {@code restaurant-service-upload} so với route chung). Mẫu đường cụ thể hơn nên thắng mẫu
+     * {@code /restaurants/**} của {@link #echo}; các phương thức khác tới hai đường này vẫn do {@link #echo} trả.
+     */
+    @PostMapping({"/restaurants/me", "/restaurants/me/documents/**"})
+    public Mono<Map<String, Object>> restaurantUpload(ServerHttpRequest request, @RequestBody Flux<DataBuffer> body) {
+        return countBody(request, body);
+    }
+
+    private static Mono<Map<String, Object>> countBody(ServerHttpRequest request, Flux<DataBuffer> body) {
         // Báo lại cách thân được gửi tới service để test biết gateway chuyển tiếp dạng Content-Length hay chunked
         String transferEncoding = request.getHeaders().getFirst("Transfer-Encoding");
         long contentLength = request.getHeaders().getContentLength();
