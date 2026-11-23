@@ -30,6 +30,23 @@ import vn.giaodoan.restaurant.support.RestaurantFixtures.Created;
  * PostgreSQL thật, Tomcat thật, hai luồng ({@code ExecutorService}) xuất phát cùng lúc ({@code CountDownLatch}); mỗi kịch bản lặp
  * {@value #ROUNDS} vòng để bắt chạy đua, và sau mỗi vòng kiểm lại bất biến giấy và số sự kiện. Kỳ vọng lấy từ spec.md
  * (FR-036, SC-005) và contracts/restaurant-api.md mục 12 đến 16 ({@code 409 ALREADY_PROCESSED} cho bên thua).
+ *
+ * <p>Vai trò của khóa dòng quán và mức bằng chứng. Mọi thao tác ghi của Admin khóa dòng {@code restaurants}
+ * ({@code SELECT ... FOR UPDATE} trong {@code AdminReviewService.lockRestaurant}) trước khi đọc giấy và kiểm trạng thái. Đã
+ * kiểm bằng đột biến: đổi {@code findByIdForUpdate} thành {@code findById} (chỉ bỏ việc khóa) làm 7 trong 8 kịch bản đỏ ngay
+ * ở vòng 1:
+ * <ul>
+ *   <li>Ba kịch bản trên hồ sơ quán (hai Admin duyệt, hai Admin từ chối, một duyệt một từ chối) nhận {@code [200, 500]}
+ *       thay vì {@code [200, 409]}: {@code @Version} của {@code restaurants} vẫn chặn ghi chồng, nhưng lỗi trả ra là
+ *       {@code 500} do {@code ObjectOptimisticLockingFailureException}, không phải {@code 409 ALREADY_PROCESSED}.</li>
+ *   <li>Bốn kịch bản trên giấy tờ (hai Admin duyệt cùng một giấy, hai Admin từ chối cùng một giấy, một duyệt một từ chối,
+ *       hai Admin duyệt giấy mới của quán đã duyệt) nhận {@code [200, 200]} thay vì {@code [200, 409]}: bảng
+ *       {@code restaurant_documents} không có cột {@code version} nên khóa dòng quán là lớp bảo vệ duy nhất.</li>
+ * </ul>
+ * Kịch bản {@code approvingADocumentWhileTheRestaurantIsBeingApprovedNeverLeavesAnInconsistentState} KHÔNG bị đột biến đó
+ * bắt trong 20 vòng: nó không phải phép thử khóa mà kiểm bất biến sau mọi thứ tự xen kẽ hợp lệ (duyệt giấy xong rồi duyệt
+ * hồ sơ thì hồ sơ {@code APPROVED} kèm đúng một sự kiện; duyệt hồ sơ trước thì {@code 409 DOCUMENTS_NOT_APPROVED}, hồ sơ vẫn
+ * {@code PENDING} và không có sự kiện; giấy luôn {@code APPROVED} và bất biến giấy luôn đúng).
  */
 class ConcurrentReviewTest extends AdminIntegrationTest {
 
