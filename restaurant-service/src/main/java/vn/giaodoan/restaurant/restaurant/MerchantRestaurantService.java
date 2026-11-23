@@ -3,12 +3,15 @@ package vn.giaodoan.restaurant.restaurant;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -22,7 +25,10 @@ import org.springframework.web.multipart.MultipartFile;
 import vn.giaodoan.restaurant.config.DocumentProperties;
 import vn.giaodoan.restaurant.cuisine.CuisineType;
 import vn.giaodoan.restaurant.cuisine.CuisineTypeRepository;
+import tools.jackson.databind.JsonNode;
+import vn.giaodoan.restaurant.document.DocumentRules;
 import vn.giaodoan.restaurant.document.DocumentType;
+import vn.giaodoan.restaurant.document.RestaurantDocumentRepository;
 import vn.giaodoan.restaurant.restaurant.RestaurantSubmitWriter.Created;
 import vn.giaodoan.restaurant.restaurant.RestaurantSubmitWriter.NewDocument;
 import vn.giaodoan.restaurant.restaurant.RestaurantSubmitWriter.NewRestaurant;
@@ -56,11 +62,16 @@ public class MerchantRestaurantService {
     private final DocumentProperties documentProperties;
     private final RestaurantSubmitWriter writer;
     private final RestaurantViewMapper mapper;
+    private final RestaurantCuisineRepository restaurantCuisines;
+    private final RestaurantDocumentRepository documents;
 
     public MerchantRestaurantService(RestaurantRepository restaurants, CuisineTypeRepository cuisineTypes,
             FileTypeDetector detector, DocumentStorage storage, DocumentProperties documentProperties,
-            RestaurantSubmitWriter writer, RestaurantViewMapper mapper) {
+            RestaurantSubmitWriter writer, RestaurantViewMapper mapper, RestaurantCuisineRepository restaurantCuisines,
+            RestaurantDocumentRepository documents) {
         this.restaurants = restaurants;
+        this.restaurantCuisines = restaurantCuisines;
+        this.documents = documents;
         this.cuisineTypes = cuisineTypes;
         this.detector = detector;
         this.storage = storage;
@@ -163,6 +174,189 @@ public class MerchantRestaurantService {
         return false;
     }
 
+    // ----- sửa thông tin và loại hình -----
+
+    /** Dữ liệu sửa đã kiểm tra và chuẩn hóa; {@code deliveryFee} là {@code null} khi người gọi không gửi (giữ nguyên). */
+    private record ValidatedUpdate(long version, String name, String phone, String street, String ward,
+            String province, Long deliveryFee, List<Short> cuisineIds) {
+    }
+
+    /**
+     * Sửa thông tin và loại hình (contracts/restaurant-api.md mục 4; FR-017, FR-022, FR-025, FR-042). Thứ tự: kiểm dữ
+     * liệu (400, không ghi DB) → KHÓA dòng quán theo chủ quán ({@code SELECT ... FOR UPDATE}; chưa có quán thì 404)
+     * → {@code version} khác giá trị đang lưu thì {@code 409 STALE_VERSION} (TRƯỚC trạng thái) → quán {@code PENDING} thì
+     * {@code 409 RESTAURANT_LOCKED} → ghi. Quán {@code REJECTED} hoặc {@code APPROVED} cùng một nhánh; không đổi trạng
+     * thái duyệt hay nhận đơn, không ghi sự kiện.
+     *
+     * <p>{@code version} LUÔN tăng đúng 1 khi sửa được chấp nhận, kể cả khi chỉ {@code cuisineIds} đổi: {@code updated_at}
+     * được đặt tường minh bằng một thời điểm lớn hơn giá trị đang lưu nên thực thể luôn "đã đổi" và Hibernate tăng
+     * {@code @Version}, không dựa vào việc cột nào khác đổi. Thứ tự ghi (data-model.md mục 5, T066): đặt xong mọi thay đổi
+     * của {@code Restaurant} rồi {@code saveAndFlush}, SAU ĐÓ mới {@code deleteByRestaurantId} (xóa hàng loạt, flush, bỏ
+     * thực thể đã nạp), rồi thêm lại các dòng loại hình theo thứ tự mới và flush. Phản hồi dựng từ dữ liệu ĐỌC LẠI sau
+     * khi ghi nên {@code version} mới có trong phản hồi.
+     */
+    @Transactional
+    public RestaurantView update(CurrentUser user, UpdateRestaurantRequest request) {
+        ValidatedUpdate input = validateUpdate(request);
+
+        Restaurant restaurant = lockMine(user);
+        requireCurrentVersion(restaurant, input.version());
+        if (restaurant.getApprovalStatus() == ApprovalStatus.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.RESTAURANT_LOCKED,
+                    "Hồ sơ đang chờ duyệt, không thể sửa");
+        }
+
+        restaurant.setName(input.name());
+        restaurant.setPhone(input.phone());
+        restaurant.setStreet(input.street());
+        restaurant.setWard(input.ward());
+        restaurant.setProvince(input.province());
+        if (input.deliveryFee() != null) {
+            restaurant.setDeliveryFee(input.deliveryFee());
+        }
+        restaurant.markUpdated(laterThan(restaurant.getUpdatedAt()));
+        restaurants.saveAndFlush(restaurant);
+
+        long restaurantId = restaurant.getId();
+        restaurantCuisines.deleteByRestaurantId(restaurantId);
+        List<RestaurantCuisine> links = new ArrayList<>();
+        for (int i = 0; i < input.cuisineIds().size(); i++) {
+            links.add(new RestaurantCuisine(restaurantId, input.cuisineIds().get(i), (short) (i + 1)));
+        }
+        restaurantCuisines.saveAllAndFlush(links);
+
+        Restaurant reread = restaurants.findById(restaurantId).orElseThrow();
+        return mapper.toView(reread);
+    }
+
+    private ValidatedUpdate validateUpdate(UpdateRestaurantRequest request) {
+        List<FieldError> errors = new ArrayList<>();
+
+        OptionalLong version = JsonValues.integral(request.version());
+        if (version.isEmpty()) {
+            errors.add(new FieldError("version", "Thiếu số phiên bản hoặc không hợp lệ"));
+        }
+
+        String name = InputNormalizer.text(request.name());
+        requireText(errors, "name", name, 150, "Tên quán");
+        String street = InputNormalizer.text(request.street());
+        requireText(errors, "street", street, 255, "Số nhà, đường");
+        String ward = InputNormalizer.text(request.ward());
+        requireText(errors, "ward", ward, 100, "Phường/xã");
+        String province = InputNormalizer.text(request.province());
+        requireText(errors, "province", province, 100, "Tỉnh/thành");
+
+        Optional<String> phone = InputNormalizer.phone(request.phone());
+        if (phone.isEmpty()) {
+            errors.add(new FieldError("phone", "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0"));
+        }
+
+        Long deliveryFee = null;
+        if (!JsonValues.isAbsent(request.deliveryFee())) {
+            OptionalLong fee = JsonValues.integral(request.deliveryFee());
+            if (fee.isEmpty() || fee.getAsLong() < 0 || fee.getAsLong() > MAX_DELIVERY_FEE) {
+                errors.add(new FieldError("deliveryFee", "Phí giao phải là số nguyên từ 0 đến 1000000"));
+            } else {
+                deliveryFee = fee.getAsLong();
+            }
+        }
+
+        List<Short> cuisineIds = readCuisineIds(request.cuisineIds());
+        if (cuisineIds == null) {
+            errors.add(new FieldError("cuisineIds", "Chọn 1 hoặc 2 loại hình"));
+        } else {
+            resolveCuisines(errors, cuisineIds);
+        }
+
+        throwIfFieldErrors(errors);
+        return new ValidatedUpdate(version.getAsLong(), name, phone.orElseThrow(), street, ward, province, deliveryFee,
+                List.copyOf(cuisineIds));
+    }
+
+    /**
+     * Đọc {@code cuisineIds} dạng mảng số nguyên nhỏ; {@code null} nếu không phải mảng hoặc có phần tử không phải số
+     * nguyên hợp lệ (số thực, chuỗi, {@code null}, ngoài phạm vi). Mảng rỗng hoặc quá dài để {@link #resolveCuisines}
+     * báo lỗi.
+     */
+    private static List<Short> readCuisineIds(JsonNode node) {
+        if (JsonValues.isAbsent(node) || !node.isArray()) {
+            return null;
+        }
+        List<Short> ids = new ArrayList<>();
+        for (JsonNode element : node) {
+            OptionalLong id = JsonValues.integral(element);
+            if (id.isEmpty() || id.getAsLong() < 0 || id.getAsLong() > Short.MAX_VALUE) {
+                return null;
+            }
+            ids.add((short) id.getAsLong());
+        }
+        return ids;
+    }
+
+    // ----- gửi lại hồ sơ bị từ chối -----
+
+    /**
+     * Gửi lại hồ sơ bị từ chối (contracts/restaurant-api.md mục 5; FR-018 đến FR-020, FR-042). Thứ tự: kiểm
+     * {@code version} có mặt và đúng kiểu (400) → KHÓA dòng quán theo chủ quán (chưa có quán thì 404) → {@code version}
+     * lệch thì {@code 409 STALE_VERSION} (TRƯỚC trạng thái) → quán không {@code REJECTED} thì
+     * {@code 409 RESTAURANT_STATE_INVALID} → giấy hiện hành {@code REJECTED} (theo {@link DocumentRules}) thì
+     * {@code 409 DOCUMENTS_REJECTED} kèm từng loại → đặt {@code PENDING} và xóa {@code review_note},
+     * {@code reviewed_by}, {@code reviewed_at}. {@code created_at} giữ nguyên nên hồ sơ về đúng vị trí cũ ở hàng chờ.
+     * Không giới hạn số lần, không ghi sự kiện. {@code version} tăng đúng 1 (cùng cách với {@link #update}).
+     */
+    @Transactional
+    public RestaurantView resubmit(CurrentUser user, ResubmitRequest request) {
+        OptionalLong version = JsonValues.integral(request.version());
+        if (version.isEmpty()) {
+            throwIfFieldErrors(List.of(new FieldError("version", "Thiếu số phiên bản hoặc không hợp lệ")));
+        }
+
+        Restaurant restaurant = lockMine(user);
+        requireCurrentVersion(restaurant, version.getAsLong());
+        if (restaurant.getApprovalStatus() != ApprovalStatus.REJECTED) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.RESTAURANT_STATE_INVALID,
+                    "Chỉ hồ sơ bị từ chối mới gửi lại được");
+        }
+        List<DocumentType> rejected = DocumentRules.of(documents.findByRestaurantId(restaurant.getId()))
+                .rejectedCurrent();
+        if (!rejected.isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.DOCUMENTS_REJECTED,
+                    "Còn giấy tờ chưa đạt, hãy tải lại trước khi gửi lại",
+                    rejected.stream().map(type -> new FieldError(type.name(), "Giấy tờ chưa đạt, hãy tải lại"))
+                            .toList());
+        }
+
+        restaurant.setApprovalStatus(ApprovalStatus.PENDING);
+        restaurant.setReviewNote(null);
+        restaurant.setReviewedBy(null);
+        restaurant.setReviewedAt(null);
+        restaurant.markUpdated(laterThan(restaurant.getUpdatedAt()));
+        return mapper.toView(restaurants.saveAndFlush(restaurant));
+    }
+
+    // ----- dùng chung cho các đường ghi của chủ quán -----
+
+    /** Khóa dòng quán của người gọi ({@code SELECT ... FOR UPDATE}); chưa nộp hồ sơ thì {@code 404}. Chỉ gọi trong giao dịch. */
+    private Restaurant lockMine(CurrentUser user) {
+        return restaurants.findByOwnerIdForUpdate(user.userId()).orElseThrow(
+                () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESTAURANT_NOT_FOUND,
+                        "Bạn chưa nộp hồ sơ nhà hàng"));
+    }
+
+    /** {@code version} khác giá trị đang lưu (đã đọc dưới khóa dòng): {@code 409 STALE_VERSION}. */
+    private static void requireCurrentVersion(Restaurant restaurant, long version) {
+        if (restaurant.getVersion() == null || restaurant.getVersion().longValue() != version) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.STALE_VERSION,
+                    "Dữ liệu đã thay đổi, vui lòng mở lại hồ sơ rồi thử lại");
+        }
+    }
+
+    /** Bây giờ (micro giây) nhưng chắc chắn LỚN HƠN {@code previous}: để {@code updated_at} luôn đổi và {@code version} luôn tăng. */
+    private static Instant laterThan(Instant previous) {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        return now.isAfter(previous) ? now : previous.plus(1, ChronoUnit.MICROS);
+    }
+
     // ----- kiểm trường chữ và loại hình (400) -----
 
     private Validated validateFields(SubmitRestaurantForm form) {
@@ -191,6 +385,22 @@ public class MerchantRestaurantService {
         }
 
         List<Short> cuisineIds = form.cuisineIds() == null ? List.of() : form.cuisineIds();
+        Map<Short, CuisineType> types = resolveCuisines(errors, cuisineIds);
+
+        requireFilePresent(errors, form.businessLicense(), LICENSE_FIELD, "giấy phép kinh doanh");
+        requireFilePresent(errors, form.foodSafetyCertificate(), CERTIFICATE_FIELD,
+                "giấy chứng nhận cơ sở đủ điều kiện an toàn thực phẩm");
+
+        throwIfFieldErrors(errors);
+        return new Validated(new NewRestaurant(name, phone.orElseThrow(), street, ward, province, deliveryFee,
+                List.copyOf(cuisineIds)), new LinkedHashMap<>(types));
+    }
+
+    /**
+     * Kiểm {@code cuisineIds} (1 hoặc 2 mã, không trùng, tồn tại và đang hoạt động) và trả các loại hình đã tra; lỗi thêm
+     * vào {@code errors} tại trường {@code cuisineIds}. Dùng chung cho nộp hồ sơ và sửa hồ sơ.
+     */
+    private Map<Short, CuisineType> resolveCuisines(List<FieldError> errors, List<Short> cuisineIds) {
         Map<Short, CuisineType> types = Map.of();
         if (cuisineIds.isEmpty() || cuisineIds.size() > 2 || cuisineIds.contains(null)) {
             errors.add(new FieldError("cuisineIds", "Chọn 1 hoặc 2 loại hình"));
@@ -203,14 +413,7 @@ public class MerchantRestaurantService {
                 errors.add(new FieldError("cuisineIds", "Loại hình không tồn tại hoặc không còn hoạt động"));
             }
         }
-
-        requireFilePresent(errors, form.businessLicense(), LICENSE_FIELD, "giấy phép kinh doanh");
-        requireFilePresent(errors, form.foodSafetyCertificate(), CERTIFICATE_FIELD,
-                "giấy chứng nhận cơ sở đủ điều kiện an toàn thực phẩm");
-
-        throwIfFieldErrors(errors);
-        return new Validated(new NewRestaurant(name, phone.orElseThrow(), street, ward, province, deliveryFee,
-                List.copyOf(cuisineIds)), new LinkedHashMap<>(types));
+        return types;
     }
 
     private static void requireText(List<FieldError> errors, String field, String value, int max, String label) {

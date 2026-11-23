@@ -150,6 +150,26 @@ class SecretMaskingToStringTest extends RestaurantIntegrationTest {
         assertThat(text).contains("SubmitRestaurantForm").contains("gia-tri-name");
     }
 
+    /**
+     * T065: {@code UpdateRestaurantRequest} mang số điện thoại và địa chỉ của quán; {@code toString()} không được ghi hai
+     * giá trị đó (vẫn ghi các trường không nhạy cảm để log còn hữu ích). Dựng bằng chính Jackson như khi nhận thân yêu cầu.
+     */
+    @Test
+    void toStringOfUpdateRestaurantRequestNeverHoldsThePhoneOrTheStreet() {
+        String json = "{\"version\":3,\"name\":\"Quan Hien Thi\",\"phone\":\"0987654321\","
+                + "\"street\":\"SO-NHA-BI-MAT 12 Duong Kin\",\"ward\":\"Phuong Hien Thi\","
+                + "\"province\":\"Tinh Hien Thi\",\"deliveryFee\":15000,\"cuisineIds\":[2,1]}";
+
+        vn.giaodoan.restaurant.restaurant.UpdateRestaurantRequest request = JSON.readValue(json,
+                vn.giaodoan.restaurant.restaurant.UpdateRestaurantRequest.class);
+        String text = request.toString();
+
+        assertThat(request.phone()).as("đối tượng thật có mang số điện thoại").isEqualTo("0987654321");
+        assertThat(text).doesNotContain("0987654321").doesNotContain("SO-NHA-BI-MAT").doesNotContain("Duong Kin");
+        assertThat(text).contains("UpdateRestaurantRequest").contains("Quan Hien Thi").contains("Phuong Hien Thi")
+                .contains("Tinh Hien Thi").contains("15000").contains("[2,1]");
+    }
+
     // ----- log của org.springframework.web ở DEBUG -----
 
     private ListAppender<ILoggingEvent> logs;

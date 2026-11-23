@@ -106,6 +106,15 @@ public class Restaurant {
         return restaurant;
     }
 
+    /**
+     * Đặt {@code updated_at} một cách tường minh. Mọi thao tác ghi của chủ quán gọi hàm này với một thời điểm LỚN HƠN
+     * giá trị đang lưu, để thực thể luôn ở trạng thái "đã đổi" và {@code version} luôn tăng đúng 1 (không dựa vào việc
+     * có cột nào khác đổi hay không).
+     */
+    public void markUpdated(Instant at) {
+        this.updatedAt = at;
+    }
+
     @PreUpdate
     void touchUpdatedAt() {
         this.updatedAt = Instant.now();
