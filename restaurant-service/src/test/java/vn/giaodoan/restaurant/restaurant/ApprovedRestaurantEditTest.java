@@ -35,8 +35,8 @@ import vn.giaodoan.restaurant.support.TableDump;
  * <p>Hồ sơ {@code APPROVED} dựng bằng {@code RestaurantFixtures} (kể cả đang {@code OPEN}). Mọi ca khẳng định phản hồi, cả
  * bốn bảng, kho tệp và {@code outbox_events} (KHÔNG đổi số dòng). Ca bị từ chối khẳng định cả bốn bảng và kho tệp giống hệt
  * trước. Kỳ vọng lấy từ spec.md (FR-022, FR-023, FR-042), data-model.md mục 5 và 6 và contracts/restaurant-api.md mục 4;
- * nhánh {@code APPROVED} của {@code PUT} dùng chung mã với nhánh {@code REJECTED} (T066) nên phần lớn ca xanh ngay (xem báo
- * cáo T070); quyền sửa theo vai trò, thân hỏng và quán chưa có hồ sơ đã được {@code RejectedEditAndUploadTest} phủ ở cùng một
+ * nhánh {@code APPROVED} của {@code PUT} dùng chung mã với nhánh {@code REJECTED} (T066) nên phần lớn ca xanh ngay từ lần chạy đầu
+ * (viết trước mã ở T070, không cần mã mới); quyền sửa theo vai trò, thân hỏng và quán chưa có hồ sơ đã được {@code RejectedEditAndUploadTest} phủ ở cùng một
  * đường.
  */
 class ApprovedRestaurantEditTest extends MerchantIntegrationTest {

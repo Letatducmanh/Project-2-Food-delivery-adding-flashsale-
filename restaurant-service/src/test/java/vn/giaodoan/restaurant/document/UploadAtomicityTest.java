@@ -14,10 +14,13 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -25,6 +28,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
+import vn.giaodoan.restaurant.restaurant.OperatingStatus;
 import vn.giaodoan.restaurant.storage.DocumentStorage;
 import vn.giaodoan.restaurant.support.MerchantIntegrationTest;
 import vn.giaodoan.restaurant.support.RestaurantFixtures.Created;
@@ -39,7 +43,7 @@ import vn.giaodoan.restaurant.web.ErrorCode;
  * US3, SC-003 cho đường nộp giấy tờ ({@code POST /restaurants/me/documents/{docType}}), D2: nộp giấy thay thế trọn vẹn hoặc
  * không gì cả. Lỗi giữa chừng không để lại tệp mới nào (kể cả {@code .part}), không thêm dòng giấy, không đổi giấy cũ sang
  * {@code SUPERSEDED}, không sự kiện, và việc dọn tệp chỉ xóa tệp của lần nộp vừa lỗi, không xóa tệp của giấy cũ. Ca tương tự
- * cho quán {@code APPROVED} được thêm ở T075 (cần T078).
+ * cho quán {@code APPROVED} nằm ở mục (e) bên dưới (T075; nhánh nộp giấy của quán {@code APPROVED} do T078 bảo đảm).
  *
  * <p>Phủ: SC-003, FR-017 (giấy cũ chỉ thành "đã được thay" khi giấy mới được ghi trọn), FR-014b (bất biến giấy luôn đúng sau
  * lỗi), FR-010 (không tệp mồ côi), FR-037 (không sự kiện), FR-004 (tinh thần "trọn vẹn hoặc không gì cả" như nộp hồ sơ).
@@ -238,6 +242,99 @@ class UploadAtomicityTest extends MerchantIntegrationTest {
         verify(storage, atLeastOnce()).store(any(), any());
         assertNothingChanged(before, REJECTED);
         assertUploadWorksAfterwards(before);
+    }
+
+    // ===== (e) quán APPROVED nộp giấy mới (T075; nhánh nộp giấy của quán APPROVED do T078 bảo đảm) =====
+
+    private Created approvedRestaurantWith(DocumentStatus... licenseStatuses) {
+        return fixtures().restaurant(OWNER).createdAt(T0).approval(ApprovalStatus.APPROVED)
+                .operating(OperatingStatus.OPEN).license(licenseStatuses).safetyCertificate(APPROVED).create();
+    }
+
+    /**
+     * Sau lỗi ở quán {@code APPROVED}: không tệp mới nào (kể cả {@code .part}), tệp cũ còn nguyên nội dung, giấy
+     * {@code APPROVED} cũ và giấy {@code PENDING}/{@code REJECTED} cũ giữ nguyên trạng thái, không dòng mới, không sự kiện,
+     * mọi bảng giống hệt trước khi nộp (kể cả {@code restaurants}: quán vẫn {@code APPROVED} và {@code OPEN}).
+     */
+    private void assertApprovedNothingChanged(Before before, List<String> licenseStatusesBefore) throws IOException {
+        assertThat(StoreState.filesIn(documentsDir())).as("kho tệp: không tệp mới, không .part, không mất tệp cũ")
+                .isEqualTo(before.store().files());
+        assertNoPartFiles();
+        Map<String, byte[]> after = contents();
+        assertThat(after.keySet()).isEqualTo(before.contents().keySet());
+        before.contents().forEach((name, bytes) -> assertThat(after.get(name)).as("nội dung tệp cũ %s", name)
+                .isEqualTo(bytes));
+        assertThat(statusesOf(before.restaurantId(), DOC_TYPE)).as("giấy cũ giữ nguyên trạng thái, không dòng mới")
+                .isEqualTo(licenseStatusesBefore);
+        assertThat(StoreState.take(jdbc, documentsDir()).rowCounts()).isEqualTo(before.store().rowCounts());
+        assertThat(outboxCount()).as("không sự kiện").isZero();
+        assertThat(TableDump.take(jdbc)).as("mọi bảng giống hệt trước khi nộp").isEqualTo(before.tables());
+        assertThat(restaurantRow(before.restaurantId()).get("approval_status")).isEqualTo("APPROVED");
+        assertThat(restaurantRow(before.restaurantId()).get("operating_status")).isEqualTo("OPEN");
+        assertDocumentInvariant(before.restaurantId());
+        assertStoreMatchesRows();
+    }
+
+    /** Gỡ lỗi chèn rồi nộp lại được; mọi giấy cũ cùng loại ở trạng thái mở thành {@code SUPERSEDED}, {@code APPROVED} còn nguyên. */
+    private void assertApprovedUploadWorksAfterwards(Before before, List<String> licenseStatusesAfterRetry) {
+        Mockito.reset(documentRepository, storage);
+
+        Response retry = uploadReplacement();
+
+        assertThat(retry.status()).as(retry.text()).isEqualTo(201);
+        assertThat(statusesOf(before.restaurantId(), DOC_TYPE)).isEqualTo(licenseStatusesAfterRetry);
+        assertThat(StoreState.filesIn(documentsDir())).hasSize(before.store().files().size() + 1)
+                .containsAll(before.store().files());
+        assertThat(restaurantRow(before.restaurantId()).get("approval_status")).isEqualTo("APPROVED");
+        assertThat(restaurantRow(before.restaurantId()).get("operating_status")).isEqualTo("OPEN");
+        assertStoreMatchesRows();
+        assertDocumentInvariant(before.restaurantId());
+    }
+
+    static Stream<Arguments> approvedRestaurantDocuments() {
+        return Stream.of(
+                Arguments.of("chỉ có giấy APPROVED", new DocumentStatus[] { APPROVED }, List.of("APPROVED"),
+                        List.of("APPROVED", "PENDING")),
+                Arguments.of("APPROVED và một giấy PENDING cũ", new DocumentStatus[] { APPROVED, PENDING },
+                        List.of("APPROVED", "PENDING"), List.of("APPROVED", "SUPERSEDED", "PENDING")),
+                Arguments.of("APPROVED và một giấy REJECTED cũ", new DocumentStatus[] { APPROVED, REJECTED },
+                        List.of("APPROVED", "REJECTED"), List.of("APPROVED", "SUPERSEDED", "PENDING")));
+    }
+
+    @ParameterizedTest(name = "quán APPROVED, {0}: save ném lỗi sau khi tệp mới đã ghi")
+    @MethodSource("approvedRestaurantDocuments")
+    void aRepositorySaveFailureWhileAnApprovedRestaurantUploadsLeavesNothingBehind(String label,
+            DocumentStatus[] license, List<String> before, List<String> afterRetry) throws Exception {
+        Before snapshot = snapshot(approvedRestaurantWith(license));
+        doAnswer(this::failDatabase).when(documentRepository).save(any(RestaurantDocument.class));
+        doAnswer(this::failDatabase).when(documentRepository).saveAndFlush(any(RestaurantDocument.class));
+        doAnswer(this::failDatabase).when(documentRepository).saveAll(any());
+        doAnswer(this::failDatabase).when(documentRepository).saveAllAndFlush(any());
+
+        Response response = uploadReplacement();
+
+        assertInternalErrorWithoutLeak(response);
+        verify(storage, atLeastOnce()).store(any(), any());
+        assertApprovedNothingChanged(snapshot, before);
+        assertApprovedUploadWorksAfterwards(snapshot, afterRetry);
+    }
+
+    /** Lỗi do chính PostgreSQL khi đổi giấy {@code PENDING} cũ sang {@code SUPERSEDED}: giấy mới đã chèn (nếu có) cũng bị hoàn tác. */
+    @Test
+    void aFailureSupersedingThePendingDocumentOfAnApprovedRestaurantLeavesEverythingUntouched() throws Exception {
+        Before snapshot = snapshot(approvedRestaurantWith(APPROVED, PENDING));
+        createTrigger(UPDATE_TRIGGER, UPDATE_FUNCTION, "BEFORE UPDATE",
+                "NEW.status = 'SUPERSEDED' AND OLD.status <> 'SUPERSEDED'");
+        try {
+            Response response = uploadReplacement();
+
+            assertInternalErrorWithoutLeak(response);
+            verify(storage, atLeastOnce()).store(any(), any());
+            assertApprovedNothingChanged(snapshot, List.of("APPROVED", "PENDING"));
+        } finally {
+            dropTrigger(UPDATE_TRIGGER, UPDATE_FUNCTION);
+        }
+        assertApprovedUploadWorksAfterwards(snapshot, List.of("APPROVED", "SUPERSEDED", "PENDING"));
     }
 
     // ===== (d) kiểm tra xong trước khi ghi tệp: lỗi dữ liệu không đụng tới kho =====

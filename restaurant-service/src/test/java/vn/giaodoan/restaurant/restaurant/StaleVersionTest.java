@@ -33,7 +33,7 @@ import vn.giaodoan.restaurant.support.TableDump;
  * <p>Phủ: FR-042, FR-025 (trạng thái kiểm tại thời điểm xử lý, không theo trang cũ), FR-036 (Admin kiểm theo trạng thái, không
  * theo {@code version}), FR-018, FR-022, FR-016, FR-037 (không sự kiện ngoài quyết định của Admin), FR-040, FR-041. Chỉ gồm
  * ca chạy được ở Phase 6; ca về {@code PUT /restaurants/me/operating-status} (bật hoặc tạm ngưng làm tăng {@code version} khi
- * trạng thái đổi, tab cũ nhận {@code STALE_VERSION}) nằm ở {@code OperatingStatusTest} (T071) vì cần T072. Hồ sơ dựng bằng
+ * trạng thái đổi, tab cũ nhận {@code STALE_VERSION}) nằm ở {@code OperatingStatusTest} (T071) vì đường đó do T072 tạo. Hồ sơ dựng bằng
  * {@code RestaurantFixtures}; số {@code version} luôn lấy từ {@code GET /restaurants/me} như client thật. Kỳ vọng lấy từ
  * spec.md (FR-042, edge case về yêu cầu đúng lúc Admin xử lý), data-model.md mục 5 và 6 và contracts/restaurant-api.md mục 4,
  * 5 và 17. Mọi ca bị từ chối khẳng định cả bốn bảng và kho tệp không đổi và {@code outbox_events} không đổi số dòng.

@@ -4,6 +4,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -32,4 +34,24 @@ public interface RestaurantDocumentRepository extends JpaRepository<RestaurantDo
             + "group by d.restaurantId, d.status")
     List<DocumentStatusCount> countByRestaurantIdsAndStatus(@Param("restaurantIds") Collection<Long> restaurantIds,
             @Param("excluded") DocumentStatus excluded);
+
+    /**
+     * Trang các quán {@code APPROVED} có ít nhất một giấy {@code PENDING}, nhóm theo quán, sắp theo thời điểm tải lên
+     * sớm nhất của giấy chờ rồi {@code id} quán (contracts mục 10; dùng {@code idx_restaurant_documents_pending}). Thứ tự
+     * nằm trong truy vấn nên {@code Pageable} phải không kèm {@code Sort}. Chỉ đọc, không khóa.
+     */
+    @Query(value = "select new vn.giaodoan.restaurant.document.PendingDocumentsRestaurant(r.id, r.name, r.ownerId, "
+            + "min(d.uploadedAt)) from Restaurant r join RestaurantDocument d on d.restaurantId = r.id "
+            + "where r.approvalStatus = vn.giaodoan.restaurant.restaurant.ApprovalStatus.APPROVED "
+            + "and d.status = vn.giaodoan.restaurant.document.DocumentStatus.PENDING "
+            + "group by r.id, r.name, r.ownerId order by min(d.uploadedAt), r.id",
+            countQuery = "select count(distinct r.id) from Restaurant r join RestaurantDocument d "
+                    + "on d.restaurantId = r.id "
+                    + "where r.approvalStatus = vn.giaodoan.restaurant.restaurant.ApprovalStatus.APPROVED "
+                    + "and d.status = vn.giaodoan.restaurant.document.DocumentStatus.PENDING")
+    Page<PendingDocumentsRestaurant> findRestaurantsWithPendingDocuments(Pageable pageable);
+
+    /** Mọi giấy {@code PENDING} của các quán trong trang bằng MỘT truy vấn (tránh N+1), cũ nhất trước. */
+    List<RestaurantDocument> findByRestaurantIdInAndStatusOrderByUploadedAtAscIdAsc(Collection<Long> restaurantIds,
+            DocumentStatus status);
 }

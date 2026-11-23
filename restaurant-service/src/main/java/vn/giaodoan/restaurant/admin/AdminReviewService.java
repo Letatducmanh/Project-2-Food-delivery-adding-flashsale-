@@ -2,6 +2,7 @@ package vn.giaodoan.restaurant.admin;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import vn.giaodoan.restaurant.document.DocumentStatus;
 import vn.giaodoan.restaurant.document.DocumentStatusCount;
 import vn.giaodoan.restaurant.document.DocumentType;
 import vn.giaodoan.restaurant.document.DocumentView;
+import vn.giaodoan.restaurant.document.PendingDocumentsRestaurant;
 import vn.giaodoan.restaurant.document.RestaurantDocument;
 import vn.giaodoan.restaurant.document.RestaurantDocumentRepository;
 import vn.giaodoan.restaurant.outbox.RestaurantEventWriter;
@@ -95,6 +97,30 @@ public class AdminReviewService {
 
     private static int count(Map<DocumentStatus, Long> byStatus, DocumentStatus status) {
         return byStatus.getOrDefault(status, 0L).intValue();
+    }
+
+    /**
+     * Quán {@code APPROVED} có giấy mới chờ xem (FR-032): một truy vấn trang (kèm đếm), một truy vấn nạp mọi giấy
+     * {@code PENDING} của các quán trong trang. Chỉ đọc, không khóa.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<PendingDocumentsItem> listRestaurantsWithPendingDocuments(int page, int size) {
+        PageResponse.validate(page, size);
+        Page<PendingDocumentsRestaurant> found = documents.findRestaurantsWithPendingDocuments(PageRequest.of(page, size));
+        List<Long> ids = found.getContent().stream().map(PendingDocumentsRestaurant::id).toList();
+        Map<Long, List<DocumentView>> pendingByRestaurant = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (RestaurantDocument document : documents.findByRestaurantIdInAndStatusOrderByUploadedAtAscIdAsc(ids,
+                    DocumentStatus.PENDING)) {
+                pendingByRestaurant.computeIfAbsent(document.getRestaurantId(), key -> new ArrayList<>())
+                        .add(DocumentView.from(document));
+            }
+        }
+        List<PendingDocumentsItem> items = found.getContent().stream()
+                .map(row -> new PendingDocumentsItem(row.id(), row.name(), row.ownerId(),
+                        row.oldestPendingAt().toString(), pendingByRestaurant.getOrDefault(row.id(), List.of())))
+                .toList();
+        return PageResponse.of(found, items);
     }
 
     /** Chi tiết hồ sơ ở mọi trạng thái (không có giấy {@code SUPERSEDED}). */

@@ -31,7 +31,8 @@ import vn.giaodoan.restaurant.support.TableDump;
  * <p>Hồ sơ dựng bằng {@code RestaurantFixtures}. Mọi ca khẳng định phản hồi, cả bốn bảng, kho tệp và {@code outbox_events}
  * (KHÔNG đổi số dòng). Ca không thay đổi gì (bị từ chối hoặc đặt đúng trạng thái đang có) khẳng định cả bốn bảng và kho tệp
  * giống hệt trước. Kỳ vọng lấy từ spec.md (FR-024, FR-042), data-model.md mục 5 và contracts/restaurant-api.md mục 8.
- * Đường này chưa tồn tại tới khi làm T072 nên mọi ca đỏ vì {@code 404 NOT_FOUND} của khung xử lý, trừ các ca vai trò.
+ * Đường này do T072 bảo đảm. Viết trước mã (test-first): ở lần chạy đầu đường chưa tồn tại nên mọi ca đỏ vì
+ * {@code 404 NOT_FOUND} của khung xử lý, trừ các ca vai trò (xanh ngay vì RoleInterceptor chặn trước); xanh sau T072.
  */
 class OperatingStatusTest extends MerchantIntegrationTest {
 
@@ -352,7 +353,7 @@ class OperatingStatusTest extends MerchantIntegrationTest {
         assertUnchanged(before);
     }
 
-    // ===== version: các ca chuyển từ T064 (cần T072) =====
+    // ===== version: các ca chuyển từ T064 (đường operating-status do T072 tạo) =====
 
     @Test
     void aTabHoldingTheOldVersionGetsStaleVersionWhenEditingAfterTheStatusChanged() {

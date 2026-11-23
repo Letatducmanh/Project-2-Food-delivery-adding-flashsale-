@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import vn.giaodoan.restaurant.document.DocumentType;
 import vn.giaodoan.restaurant.document.RestaurantDocument;
 import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
@@ -183,7 +184,10 @@ class AdminDetailTest extends AdminIntegrationTest {
         Response response = get("/admin/restaurants/abc", admin());
 
         assertError(response, 400, "VALIDATION_ERROR", "id");
-        assertThat(response.text()).doesNotContain("abc");
+        // traceId là UUID ngẫu nhiên có thể tự chứa "abc": kiểm trên thân đã bỏ traceId
+        ObjectNode withoutTraceId = (ObjectNode) response.json();
+        withoutTraceId.remove("traceId");
+        assertThat(withoutTraceId.toString()).doesNotContain("abc");
     }
 
     // ----- tải tệp qua đường Admin -----

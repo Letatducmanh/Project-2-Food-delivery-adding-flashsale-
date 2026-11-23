@@ -20,7 +20,7 @@ import vn.giaodoan.restaurant.web.PageResponse;
  * {@code RoleInterceptor} kiểm; contracts/restaurant-api.md mục 9 đến 16). {@code X-User-Id} là {@code adminId}. Đường
  * {@code /pending} là chuỗi cố định nên luôn được chọn trước đường biến {@code /{id}}. Thân từ chối được kiểm
  * ({@code reason}) trước khi vào dịch vụ nên lỗi dữ liệu (400) đi trước lỗi trạng thái (409). Đường {@code pending-documents}
- * (mục 10) làm ở T079.
+ * (mục 10) cũng là chuỗi cố định.
  */
 @RestController
 @RequestMapping("/admin/restaurants")
@@ -39,6 +39,14 @@ public class AdminRestaurantController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "" + PageResponse.DEFAULT_SIZE) int size) {
         return service.pending(page, size);
+    }
+
+    /** Mục 10: chuỗi cố định nên thắng đường biến {@code /{id}}. */
+    @GetMapping("/pending-documents")
+    public PageResponse<PendingDocumentsItem> pendingDocuments(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "" + PageResponse.DEFAULT_SIZE) int size) {
+        return service.listRestaurantsWithPendingDocuments(page, size);
     }
 
     @GetMapping("/{id}")

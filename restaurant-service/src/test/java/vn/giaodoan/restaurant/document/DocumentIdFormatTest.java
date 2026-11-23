@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
 
 /**
@@ -29,7 +30,10 @@ class DocumentIdFormatTest extends RestaurantIntegrationTest {
         assertThat(body.get("errors")).hasSize(1);
         assertThat(body.get("errors").get(0).get("field").asString()).isEqualTo("documentId");
         assertThat(body.get("errors").get(0).get("message").asString()).isNotBlank();
-        assertThat(response.text()).doesNotContain("abc").doesNotContain("MethodArgumentTypeMismatch")
+        // traceId là UUID ngẫu nhiên có thể tự chứa "abc": kiểm trên thân đã bỏ traceId
+        ObjectNode withoutTraceId = (ObjectNode) response.json();
+        withoutTraceId.remove("traceId");
+        assertThat(withoutTraceId.toString()).doesNotContain("abc").doesNotContain("MethodArgumentTypeMismatch")
                 .doesNotContain("java.lang");
     }
 

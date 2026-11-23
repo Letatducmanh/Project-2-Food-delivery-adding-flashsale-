@@ -773,20 +773,4 @@ class RejectedEditAndUploadTest extends MerchantIntegrationTest {
                 "application/pdf", TestFiles.pdf())), 401, "UNAUTHENTICATED");
         assertUnchanged(before);
     }
-
-    /**
-     * CA TẠM (chỉ đúng tới khi làm T078): quán {@code APPROVED} nộp giấy trả {@code 409 RESTAURANT_STATE_INVALID}, không đổi
-     * gì và không để lại tệp (kể cả {@code .part}). T075 xóa ca này vì T078 thay nhánh đó bằng nhánh thật (201).
-     */
-    @Test
-    void temporaryUntilT078AnApprovedRestaurantUploadIs409StateInvalidAndWritesNoFile() {
-        fixtures().restaurant(OWNER).createdAt(T0).approval(ApprovalStatus.APPROVED).create();
-        Snapshot before = snapshot();
-
-        Response response = uploadPdf(owner(), "BUSINESS_LICENSE");
-
-        assertError(response, 409, "RESTAURANT_STATE_INVALID");
-        assertUnchanged(before);
-        assertStoreMatchesRows();
-    }
 }

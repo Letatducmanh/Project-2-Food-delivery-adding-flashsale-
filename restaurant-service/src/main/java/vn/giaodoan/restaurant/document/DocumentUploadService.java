@@ -92,14 +92,13 @@ public class DocumentUploadService {
     /**
      * Đường nhanh trước khi ghi tệp: chưa có quán thì {@code 404}; quán {@code PENDING} thì {@code 409 RESTAURANT_LOCKED};
      * quán {@code REJECTED} có giấy hiện hành {@code APPROVED} thì {@code 409 DOCUMENT_LOCKED}; quán {@code APPROVED}
-     * tạm {@code 409 RESTAURANT_STATE_INVALID} (T078). Không khóa dòng: kết quả cuối cùng do {@link DocumentUploadWriter}
-     * quyết dưới khóa dòng.
+     * luôn được nộp thêm (FR-026, T078). Không khóa dòng: kết quả cuối cùng do {@link DocumentUploadWriter} quyết dưới
+     * khóa dòng.
      */
     private void precheck(CurrentUser user, DocumentType type) {
         Restaurant restaurant = restaurants.findByOwnerId(user.userId()).orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESTAURANT_NOT_FOUND,
                         "Bạn chưa nộp hồ sơ nhà hàng"));
-        DocumentUploadWriter.requireUploadAllowed(restaurant.getApprovalStatus());
         DocumentRules.of(documents.findByRestaurantIdAndDocType(restaurant.getId(), type))
                 .planUpload(restaurant.getApprovalStatus(), type);
     }

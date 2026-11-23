@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
 import vn.giaodoan.restaurant.restaurant.Restaurant;
 import vn.giaodoan.restaurant.restaurant.RestaurantRepository;
 import vn.giaodoan.restaurant.storage.DocumentStorage;
@@ -47,7 +46,10 @@ public class DocumentUploadWriter {
      * Ghi giấy mới {@code PENDING} cho {@code type} của quán thuộc {@code ownerId}: khóa dòng quán; quán {@code PENDING}
      * thì {@code 409 RESTAURANT_LOCKED}; quán {@code REJECTED}: giấy hiện hành {@code APPROVED} thì
      * {@code 409 DOCUMENT_LOCKED}, còn lại các dòng {@code PENDING}/{@code REJECTED} cũ chuyển {@code SUPERSEDED} (flush)
-     * rồi thêm dòng mới. Quán {@code APPROVED}: tạm {@code 409 RESTAURANT_STATE_INVALID} tới khi làm T078.
+     * rồi thêm dòng mới. Quán {@code APPROVED} (FR-026, FR-027): mọi dòng {@code PENDING}/{@code REJECTED} cũ của loại đó
+     * chuyển {@code SUPERSEDED}, dòng {@code APPROVED} giữ nguyên, thêm dòng mới {@code PENDING}; KHÔNG ghi bảng
+     * {@code restaurants} ({@code approval_status}, {@code operating_status}, {@code version}, {@code updated_at} đều
+     * không đổi), không sự kiện, không xóa tệp của giấy bị thay.
      */
     @Transactional
     public DocumentView write(long ownerId, DocumentType type, String originalName, StoredFile file) {
@@ -65,7 +67,6 @@ public class DocumentUploadWriter {
         Restaurant restaurant = restaurants.findByOwnerIdForUpdate(ownerId).orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESTAURANT_NOT_FOUND,
                         "Bạn chưa nộp hồ sơ nhà hàng"));
-        requireUploadAllowed(restaurant.getApprovalStatus());
         long restaurantId = restaurant.getId();
 
         List<RestaurantDocument> superseded = DocumentRules.of(documents.findByRestaurantIdAndDocType(restaurantId, type))
@@ -77,16 +78,5 @@ public class DocumentUploadWriter {
         RestaurantDocument created = documents.saveAndFlush(RestaurantDocument.pending(restaurantId, type, originalName,
                 file.key(), file.contentType(), (int) file.sizeBytes(), now));
         return DocumentView.from(created);
-    }
-
-    /**
-     * Nhánh tạm của T068: quán {@code APPROVED} chưa được hỗ trợ ở đây, trả {@code 409 RESTAURANT_STATE_INVALID} (T078
-     * thay bằng nhánh thật).
-     */
-    static void requireUploadAllowed(ApprovalStatus status) {
-        if (status == ApprovalStatus.APPROVED) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.RESTAURANT_STATE_INVALID,
-                    "Quán đã duyệt chưa hỗ trợ nộp giấy tờ ở bước này");
-        }
     }
 }
