@@ -57,6 +57,17 @@ public class MerchantRestaurantController {
     }
 
     /**
+     * Bật hoặc tạm ngưng nhận đơn (mục 8): {@code 200} + {@link RestaurantView}. Không khai báo {@code consumes} và thân
+     * không bắt buộc ở tầng gắn dữ liệu: thân thiếu hẳn hoặc rỗng cho {@code 400 VALIDATION_ERROR} (không phải 415), thân
+     * hỏng cũng 400; {@code status} được kiểm chặt trong {@link OperatingStatusRequest}. {@code version} thừa bị bỏ qua.
+     */
+    @PutMapping("/operating-status")
+    public RestaurantView operatingStatus(CurrentUser user,
+            @RequestBody(required = false) OperatingStatusRequest request) {
+        return service.setOperatingStatus(user, request);
+    }
+
+    /**
      * Gửi lại hồ sơ bị từ chối (mục 5): {@code 200} + {@link RestaurantView}. Không khai báo {@code consumes}: thân thiếu
      * hẳn hoặc không phải JSON do bộ chuyển đổi báo (400 thân thiếu, 415 sai kiểu nội dung) cùng định dạng lỗi chung.
      */

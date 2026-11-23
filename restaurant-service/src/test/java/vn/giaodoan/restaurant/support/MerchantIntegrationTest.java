@@ -58,6 +58,15 @@ public abstract class MerchantIntegrationTest extends AdminIntegrationTest {
         return upload(who, docType, RestaurantRequests.upload("moi.pdf", "application/pdf", TestFiles.pdf()));
     }
 
+    /** {@code PUT} không thân và không {@code Content-Type} (thân thiếu hẳn). */
+    protected Response putWithoutBody(String path, Identity who) {
+        java.net.http.HttpRequest.Builder builder = java.net.http.HttpRequest.newBuilder(uri(path))
+                .timeout(java.time.Duration.ofSeconds(30))
+                .PUT(java.net.http.HttpRequest.BodyPublishers.noBody());
+        who.applyTo(builder);
+        return send(builder.build());
+    }
+
     /** {@code GET /restaurants/me} và khẳng định 200. */
     protected JsonNode myView(Identity who) {
         Response response = get(ME, who);

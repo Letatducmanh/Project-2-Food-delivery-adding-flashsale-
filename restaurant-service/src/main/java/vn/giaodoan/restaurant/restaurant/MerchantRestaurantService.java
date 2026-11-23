@@ -293,6 +293,40 @@ public class MerchantRestaurantService {
         return ids;
     }
 
+    // ----- bật hoặc tạm ngưng nhận đơn -----
+
+    /**
+     * Bật hoặc tạm ngưng nhận đơn (contracts/restaurant-api.md mục 8; FR-024, FR-042, UC23.1). Thứ tự: kiểm thân (400 tại
+     * {@code status}) → KHÓA dòng quán theo chủ quán (chưa có quán thì 404) → {@code OPEN} khi chưa {@code APPROVED} thì
+     * {@code 409 RESTAURANT_STATE_INVALID} (mã chặn trước {@code ck_restaurants_open_only_approved}, không để CHECK của DB
+     * báo lỗi) → ghi. {@code PAUSED} luôn hợp lệ. Không đòi {@code version}.
+     *
+     * <p>Đặt đúng trạng thái đang có thì KHÔNG ghi gì (không {@code save}, không {@code markUpdated}): {@code version} và
+     * {@code updated_at} đều không đổi, trả hồ sơ hiện có. Khi trạng thái đổi thật: đổi {@code operating_status} rồi
+     * {@code saveAndFlush} (thực thể "đã đổi" nên Hibernate tăng {@code @Version} đúng 1 lần) và đọc lại bằng
+     * {@code findById} để phản hồi mang {@code version} mới. Không sự kiện, không đụng trạng thái duyệt, {@code review_*},
+     * giấy tờ hay loại hình.
+     */
+    @Transactional
+    public RestaurantView setOperatingStatus(CurrentUser user, OperatingStatusRequest request) {
+        OperatingStatus target = (request == null ? Optional.<OperatingStatus>empty() : request.parsed()).orElseThrow(
+                () -> new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ",
+                        List.of(new FieldError("status", "Trạng thái phải là OPEN hoặc PAUSED"))));
+
+        Restaurant restaurant = lockMine(user);
+        if (target == OperatingStatus.OPEN && restaurant.getApprovalStatus() != ApprovalStatus.APPROVED) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.RESTAURANT_STATE_INVALID,
+                    "Chỉ quán đã duyệt mới được nhận đơn");
+        }
+        if (restaurant.getOperatingStatus() == target) {
+            return mapper.toView(restaurant);
+        }
+
+        restaurant.setOperatingStatus(target);
+        restaurants.saveAndFlush(restaurant);
+        return mapper.toView(restaurants.findById(restaurant.getId()).orElseThrow());
+    }
+
     // ----- gửi lại hồ sơ bị từ chối -----
 
     /**
