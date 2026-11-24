@@ -95,7 +95,13 @@ function Measure-Ms([scriptblock]$Action) {
     return @{ Ms = [double]$elapsed.TotalMilliseconds; Result = $script:measureResult }
 }
 
-# Chạy curl.exe với đối số đã dựng sẵn, đọc tệp thân và tệp header rồi trả @{ Status; Seconds; Text; Json; Headers }.
+# Chạy curl.exe với đối số đã dựng sẵn, đọc tệp thân và tệp header rồi trả
+# @{ Status; Seconds; Text; Json; Headers; BodyFile; Error }.
+#   - curl.exe thoát khác 0 (không nối được, hết thời gian, ...) thì KHÔNG ném lỗi: Status = 0, Text rỗng, Error ghi mã thoát
+#     cùng Method và Url, để Check ghi một kịch bản không đạt rồi script chạy tiếp. Lời gọi thành công có Error = $null.
+#   - BodyFile là đường dẫn tệp thân phản hồi, giữ nguyên trong thư mục tạm của lượt chạy cho tới khi khối finally dọn
+#     (dùng để so byte tệp tải về bằng Get-FileHash -Algorithm SHA256).
+#   - Json được dựng khi thân là đối tượng JSON ({) hoặc mảng JSON ([).
 function Invoke-Curl {
     param(
         [string[]]$CurlArgs,
@@ -107,14 +113,27 @@ function Invoke-Curl {
     )
     Add-CurlCall
     $meta = (& curl.exe @CurlArgs)
-    if ($LASTEXITCODE -ne 0) { throw "curl.exe lỗi ($LASTEXITCODE) khi gọi $Method $Url" }
+    $exit = $LASTEXITCODE
+    if ($exit -ne 0) {
+        if ($PauseMs -gt 0) { Start-Sleep -Milliseconds $PauseMs }
+        return @{
+            Status   = 0
+            Seconds  = 0.0
+            Text     = ''
+            Json     = $null
+            Headers  = @{}
+            BodyFile = $OutFile
+            Error    = "curl.exe thoát mã $exit khi gọi $Method $Url"
+        }
+    }
     $parts = ([string]$meta).Split('|')
     $text = ''
-    if (Test-Path $OutFile) { $text = [System.IO.File]::ReadAllText($OutFile, [System.Text.Encoding]::UTF8) }
+    if (Test-Path -LiteralPath $OutFile) { $text = [System.IO.File]::ReadAllText($OutFile, [System.Text.Encoding]::UTF8) }
     $json = $null
-    if ($text.Trim().StartsWith('{')) { try { $json = $text | ConvertFrom-Json } catch { $json = $null } }
+    $trimmed = $text.Trim()
+    if ($trimmed.StartsWith('{') -or $trimmed.StartsWith('[')) { try { $json = $text | ConvertFrom-Json } catch { $json = $null } }
     $hdrs = @{}
-    if (Test-Path $HdrFile) {
+    if (Test-Path -LiteralPath $HdrFile) {
         foreach ($line in [System.IO.File]::ReadAllLines($HdrFile)) {
             $i = $line.IndexOf(':')
             if ($i -gt 0) { $hdrs[$line.Substring(0, $i).Trim().ToLowerInvariant()] = $line.Substring($i + 1).Trim() }
@@ -122,11 +141,13 @@ function Invoke-Curl {
     }
     if ($PauseMs -gt 0) { Start-Sleep -Milliseconds $PauseMs }
     return @{
-        Status  = [int]$parts[0]
-        Seconds = [double]::Parse($parts[1], [System.Globalization.CultureInfo]::InvariantCulture)
-        Text    = $text
-        Json    = $json
-        Headers = $hdrs
+        Status   = [int]$parts[0]
+        Seconds  = [double]::Parse($parts[1], [System.Globalization.CultureInfo]::InvariantCulture)
+        Text     = $text
+        Json     = $json
+        Headers  = $hdrs
+        BodyFile = $OutFile
+        Error    = $null
     }
 }
 
@@ -192,10 +213,17 @@ function Invoke-Multipart {
 }
 
 function Add-Result([string]$Scenario, [string]$Expected, [string]$Actual, [bool]$Ok) {
-    $results.Add([pscustomobject]@{ Scenario = $Scenario; Expected = $Expected; Actual = $Actual; Ok = $Ok }) | Out-Null
+    $results.Add([pscustomobject]@{ Scenario = $Scenario; Expected = $Expected; Actual = $Actual; Ok = $Ok; Skipped = $false }) | Out-Null
     $mark = if ($Ok) { 'đạt' } else { 'KHÔNG ĐẠT' }
     $color = if ($Ok) { 'Green' } else { 'Red' }
     Write-Host ("  [{0}] {1}  (mong đợi {2}, thực tế {3})" -f $mark, $Scenario, $Expected, $Actual) -ForegroundColor $color
+}
+
+# Ghi một kiểm tra KHÔNG làm được (ví dụ không xác định được thư mục kho tệp) kèm lý do. Không tính là đạt hay không đạt;
+# bảng kết quả ghi "không kiểm được" và tổng kết đếm riêng.
+function Add-Skipped([string]$Scenario, [string]$Expected, [string]$Reason) {
+    $results.Add([pscustomobject]@{ Scenario = $Scenario; Expected = $Expected; Actual = "không kiểm được: $Reason"; Ok = $true; Skipped = $true }) | Out-Null
+    Write-Host ("  [không kiểm được] {0}  (mong đợi {1}; lý do: {2})" -f $Scenario, $Expected, $Reason) -ForegroundColor Yellow
 }
 
 # Kiểm tra mã HTTP và (tùy chọn) điều kiện thêm; điều kiện thêm sai thì ghi vào cột thực tế.
@@ -209,14 +237,23 @@ function Check([string]$Scenario, [string]$Expected, $Response, [int]$ExpectedSt
     } elseif (-not $ok) {
         $actual = "$($Response.Status); thân: $($Response.Text)"
     }
+    if (-not $ok -and $Response.Error) { $actual = "$($Response.Status); $($Response.Error)" }
     Add-Result $Scenario $Expected $actual $ok
 }
 
 # Truy vấn restaurant_db qua docker compose (chạy ở thư mục gốc repo). Trả về chuỗi đã cắt khoảng trắng hai đầu.
+# CHỈ DÙNG VỚI SQL CÓ DẤU NHÁY ĐƠN: PowerShell 5.1 làm hỏng dấu nháy kép khi truyền đối số cho chương trình ngoài, nên
+# KHÔNG đặt dấu nháy kép trong SQL (chuỗi SQL dùng nháy đơn; muốn ký tự đặc biệt thì dùng chr(92) cho dấu gạch chéo ngược).
 function Invoke-Db([string]$Sql) {
     $out = & docker compose exec -T postgres psql -U restaurant_svc -d restaurant_db -t -A -c $Sql
     if ($LASTEXITCODE -ne 0) { throw "psql lỗi: $Sql" }
     return (($out | Out-String).Trim())
+}
+
+# Như Invoke-Db nhưng không ném lỗi: lỗi psql trả về chuỗi bắt đầu bằng "LỖI-DB:" để kịch bản đang chạy ghi không đạt
+# và các kịch bản sau vẫn chạy.
+function Get-DbValue([string]$Sql) {
+    try { return (Invoke-Db $Sql) } catch { return "LỖI-DB: $($_.Exception.Message)" }
 }
 
 function Section([string]$Title) { Write-Host ""; Write-Host "== $Title" -ForegroundColor Cyan }
@@ -324,6 +361,195 @@ function New-TestFiles([string]$Dir) {
     return $files
 }
 
+# --- Hàm hỗ trợ kịch bản (T090) -------------------------------------------------------------------------------------
+# Lưu ý khi viết khối kiểm thêm cho Check: khối chạy trong phạm vi của Check nên KHÔNG đặt tên biến trùng với biến của
+# Check (Scenario, Expected, Response, ExpectedStatus, Extra, ExtraDesc, ok, actual, extraOk).
+
+$myIds = New-Object System.Collections.Generic.List[long]   # mã các hồ sơ do lượt chạy này tạo (mọi kiểm DB đếm theo danh sách này)
+$script:docsDir = $null            # thư mục kho tệp đã xác nhận (chứa tệp vừa nộp); $null = không xác định được
+$script:docsDirWhy = 'chưa xác định'
+$script:dirBaseline = @()          # tên tệp đã có trong kho trước lần nộp hợp lệ đầu tiên của lượt chạy
+
+function Get-AuthHeader($Account) { return @{ Authorization = "Bearer $($Account.Token)" } }
+function Test-Code($Resp, [string]$Code) { return ($Resp.Json.code -eq $Code) }
+function Test-FieldError($Resp, [string]$Field) { return (@($Resp.Json.errors | Where-Object { $_.field -eq $Field }).Count -ge 1) }
+
+# Trường chữ và tệp hợp lệ của một lần nộp hồ sơ (ASCII: tên quán và địa chỉ đi qua đối số dòng lệnh của curl.exe).
+function New-ValidFields([string]$Name, [string]$Phone = '0901 234 567', [string[]]$CuisineIds = @('2', '1')) {
+    return [ordered]@{ name = $Name; phone = $Phone; street = '12 Nguyen Trai'; ward = 'Phuong Ben Thanh'
+        province = 'TP. Ho Chi Minh'; cuisineIds = $CuisineIds }
+}
+function New-ValidFiles {
+    return [ordered]@{
+        businessLicense       = @{ Path = $testFiles['SmallPdf']; Type = 'application/pdf' }
+        foodSafetyCertificate = @{ Path = $testFiles['SmallPng']; Type = 'image/png' }
+    }
+}
+function Submit-Restaurant($Account, $Fields, $Files) {
+    $h = @{}
+    if ($null -ne $Account) { $h = Get-AuthHeader $Account }
+    return Invoke-Multipart -Url "$rsGw/restaurants/me" -Fields $Fields -Files $Files -Headers $h
+}
+
+function ConvertTo-Utc($Value) {
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    return [datetimeoffset]::Parse([string]$Value, [System.Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+
+# Hàng chờ sắp theo submittedAt tăng dần rồi id tăng dần.
+function Test-QueueOrder($Items) {
+    $prev = $null
+    foreach ($it in $Items) {
+        $t = ConvertTo-Utc $it.submittedAt
+        if ($null -ne $prev) {
+            if ($t -lt $prev.T -or ($t -eq $prev.T -and $it.id -lt $prev.Id)) { return $false }
+        }
+        $prev = @{ T = $t; Id = $it.id }
+    }
+    return $true
+}
+
+# Tìm hồ sơ theo id trong hàng chờ của Admin, duyệt từng trang (không giả định nằm ở trang đầu) cho tới khi thấy hoặc hết
+# trang. Trả về @{ Found; Pages; Items; Status; Text }; Status khác 200 nghĩa là một trang trả lỗi.
+function Find-InQueue([long]$RestaurantId, [int]$Size = 100) {
+    $all = New-Object System.Collections.Generic.List[object]
+    $found = $null
+    $page = 0
+    $pages = 0
+    while ($true) {
+        $r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending?page=$page&size=$Size" -Headers (Get-AuthHeader $admin)
+        if ($r.Status -ne 200) { return @{ Found = $null; Pages = $pages; Items = $all; Status = $r.Status; Text = "$($r.Text) $($r.Error)" } }
+        foreach ($it in @($r.Json.content)) {
+            $all.Add($it)
+            if ($it.id -eq $RestaurantId) { $found = $it }
+        }
+        $pages++
+        $page++
+        if ($null -ne $found -or $page -ge [int]$r.Json.totalPages) { break }
+    }
+    return @{ Found = $found; Pages = $pages; Items = $all; Status = 200; Text = '' }
+}
+
+# Mô tả kết quả tìm trong hàng chờ để ghi vào cột thực tế. Viết thành hàm (không dùng $(if ...) làm đối số lệnh vì
+# PowerShell 5.1 báo ArgumentException "Argument types do not match" ở dạng đó).
+function Format-QueueResult($Q) {
+    $summary = "$($Q.Items.Count) hồ sơ qua $($Q.Pages) trang"
+    if ($Q.Status -ne 200) { return "trang hàng chờ trả mã $($Q.Status): $($Q.Text)" }
+    if ($null -eq $Q.Found) { return "không thấy ($summary)" }
+    $c = $Q.Found.documentCounts
+    return "thấy ($summary); pending=$($c.pending) approved=$($c.approved) rejected=$($c.rejected)"
+}
+
+# --- Kiểm DB (chỉ theo mã hồ sơ hoặc chủ quán của lượt chạy này, không đếm toàn bảng) -----------------------------------
+
+function Get-EventCount([long]$RestaurantId, [string]$Type = '') {
+    $where = "aggregate_type = 'Restaurant' and aggregate_id = '$RestaurantId'"
+    if ($Type) { $where += " and event_type = '$Type'" }
+    return (Get-DbValue "select count(*) from outbox_events where $where")
+}
+
+function Get-RestaurantState([long]$RestaurantId) {
+    return (Get-DbValue "select approval_status || '|' || operating_status || '|' || version from restaurants where id = $RestaurantId")
+}
+
+# Kiểm các hàng restaurant_documents của một hồ sơ theo danh sách đặc tả (xếp theo doc_type). Mỗi đặc tả:
+# @{ Type; Status; FileName; ContentType; Size; Ext }. Trả về @{ Ok; Detail; Urls }. file_url phải là <uuid>.<đuôi>,
+# không chứa tên gốc hay dấu phân cách đường dẫn.
+function Test-StoredDocuments([long]$RestaurantId, [object[]]$Specs) {
+    $v = Get-DbValue "select doc_type || '|' || status || '|' || file_name || '|' || file_url || '|' || content_type || '|' || file_size_bytes from restaurant_documents where restaurant_id = $RestaurantId order by doc_type"
+    $rows = @($v -split "`r?`n" | Where-Object { $_ })
+    $urls = @()
+    $problems = @()
+    if ($rows.Count -ne $Specs.Count) { $problems += "có $($rows.Count) hàng, cần $($Specs.Count): $v" }
+    for ($i = 0; $i -lt [Math]::Min($rows.Count, $Specs.Count); $i++) {
+        $c = $rows[$i].Split('|')
+        $s = $Specs[$i]
+        if ($c.Count -ne 6) { $problems += "hàng $i không đủ 6 cột: $($rows[$i])"; continue }
+        $urls += $c[3]
+        if ($c[0] -ne $s.Type) { $problems += "doc_type $($c[0]) khác $($s.Type)" }
+        if ($c[1] -ne $s.Status) { $problems += "status $($c[1]) khác $($s.Status)" }
+        if ($c[2] -ne $s.FileName) { $problems += "file_name $($c[2]) khác $($s.FileName)" }
+        if ($c[4] -ne $s.ContentType) { $problems += "content_type $($c[4]) khác $($s.ContentType)" }
+        if ([string]$c[5] -ne [string]$s.Size) { $problems += "file_size_bytes $($c[5]) khác $($s.Size)" }
+        if ($c[3] -notmatch ('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.' + $s.Ext + '$')) { $problems += "file_url không có dạng <uuid>.$($s.Ext): $($c[3])" }
+        $stem = [System.IO.Path]::GetFileNameWithoutExtension($s.FileName)
+        if ($c[3].Contains($s.FileName) -or $c[3].Contains($stem) -or $c[3].Contains('/') -or $c[3].Contains('\')) { $problems += "file_url chứa tên gốc hoặc dấu phân cách: $($c[3])" }
+    }
+    $detail = if ($problems.Count -eq 0) { "$($rows.Count) hàng đúng" } else { $problems -join '; ' }
+    return @{ Ok = ($problems.Count -eq 0); Detail = $detail; Urls = $urls }
+}
+
+# --- Kho tệp -------------------------------------------------------------------------------------------------------
+
+# Thư mục kho tệp theo quickstart: biến RESTAURANT_DOCUMENTS_DIR của phiên chạy script, không có thì ./data/restaurant-documents.
+function Get-DocsDirCandidate {
+    $raw = $env:RESTAURANT_DOCUMENTS_DIR
+    if ([string]::IsNullOrWhiteSpace($raw)) { return (Join-Path $repoRoot 'data/restaurant-documents') }
+    if (-not [System.IO.Path]::IsPathRooted($raw)) { return (Join-Path $repoRoot $raw) }
+    return $raw
+}
+
+function Get-DirFileNames([string]$Dir) {
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return @() }
+    return @(Get-ChildItem -LiteralPath $Dir -File -Force | ForEach-Object { $_.Name })
+}
+
+# Sau lần nộp hợp lệ đầu tiên: thư mục ứng viên chỉ được tin khi chứa đủ các tệp có tên đúng file_url vừa ghi vào DB.
+# Không thì mọi kiểm tra kho tệp ghi "không kiểm được" kèm lý do thay vì đoán.
+function Confirm-DocsDir([string[]]$Urls) {
+    $cand = Get-DocsDirCandidate
+    $missing = @($Urls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $cand $_)) })
+    if ($Urls.Count -gt 0 -and $missing.Count -eq 0) { $script:docsDir = $cand; $script:docsDirWhy = ''; return }
+    $script:docsDir = $null
+    $script:docsDirWhy = "thư mục '$cand' (từ RESTAURANT_DOCUMENTS_DIR hoặc mặc định của quickstart) không chứa tệp vừa nộp; service có thể dùng thư mục khác hoặc chạy trong Docker"
+}
+
+# file_url của mọi giấy thuộc các hồ sơ của lượt chạy; $null nếu không truy vấn được DB.
+function Get-MyFileUrls {
+    if ($myIds.Count -eq 0) { return , @() }
+    $v = Get-DbValue "select file_url from restaurant_documents where restaurant_id in ($($myIds -join ','))"
+    if ($v -like 'LỖI-DB*') { return $null }
+    return , @($v -split "`r?`n" | Where-Object { $_ })
+}
+
+# Tệp mồ côi: tệp mới trong kho (không có từ trước lần nộp đầu) mà không là file_url của giấy nào của lượt chạy này.
+# Gồm cả tệp .part còn sót. Trả về $null nếu không đọc được DB.
+function Get-OrphanFiles {
+    $mine = Get-MyFileUrls
+    if ($null -eq $mine) { return $null }
+    $now = Get-DirFileNames $script:docsDir
+    # dấu phẩy đầu: giữ mảng rỗng là mảng rỗng (không có thì PowerShell trả $null và bị hiểu nhầm là "không đọc được DB")
+    return , @($now | Where-Object { ($script:dirBaseline -notcontains $_) -and ($mine -notcontains $_) })
+}
+
+# Sau một ca lỗi (SC-003): hàng của chủ quán trong restaurants | restaurant_documents | outbox_events đúng như mong đợi
+# (ca lỗi của chủ quán chưa có hồ sơ: 0|0|0) và kho tệp không có tệp mồ côi hay .part mới.
+function Test-NoSideEffects([string]$CaseName, $OwnerId, [string]$Rows = '0|0|0') {
+    $q = "select (select count(*) from restaurants where owner_id = $OwnerId) || '|' || (select count(*) from restaurant_documents d join restaurants r on r.id = d.restaurant_id where r.owner_id = $OwnerId) || '|' || (select count(*) from outbox_events e join restaurants r on e.aggregate_id = r.id::text where r.owner_id = $OwnerId)"
+    $v = Get-DbValue $q
+    Add-Result "SC-003 sau ca lỗi '$CaseName': số hàng restaurants|restaurant_documents|outbox_events của chủ quán không đổi" $Rows $v ($v -eq $Rows)
+    if ($null -ne $script:docsDir) {
+        $orphans = Get-OrphanFiles
+        if ($null -eq $orphans) {
+            Add-Result "SC-003 sau ca lỗi '$CaseName': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' 'không đọc được DB' $false
+        } else {
+            Add-Result "SC-003 sau ca lỗi '$CaseName': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' "$(@($orphans).Count) tệp: $(@($orphans) -join ', ')" (@($orphans).Count -eq 0)
+        }
+    } else {
+        Add-Skipped "SC-003 sau ca lỗi '$CaseName': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' $script:docsDirWhy
+    }
+}
+
+# Kết thúc chạy: hồ sơ của lượt này còn PENDING (kịch bản dừng giữa chừng) thì Admin từ chối để không tích hồ sơ chờ.
+function Close-MyPendingRestaurants {
+    if ($null -eq $script:admin -or -not $script:admin.Token -or $myIds.Count -eq 0) { return }
+    $left = Get-DbValue "select id from restaurants where id in ($($myIds -join ',')) and approval_status = 'PENDING'"
+    foreach ($leftId in @($left -split "`r?`n" | Where-Object { $_ -match '^\d+$' })) {
+        $c = Invoke-Api -Url "$rsGw/admin/restaurants/$leftId/reject" -Body ([ordered]@{ reason = 'smoke-004 don dep ho so' }) -Headers (Get-AuthHeader $script:admin)
+        Write-Host "  dọn hồ sơ chờ $leftId của lượt chạy: từ chối -> $($c.Status)" -ForegroundColor DarkYellow
+    }
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Tệp thử và điều kiện tiên quyết
 # ---------------------------------------------------------------------------------------------------------------
@@ -342,11 +568,11 @@ try {
 try {
     $idProbe = Invoke-Api -Url "$idGw/auth/login" -Body ([ordered]@{ email = 'x@example.com'; password = 'x' }) -PauseMs 0
     if ($idProbe.Status -eq 503 -or $idProbe.Status -eq 0) {
-        throw "Gateway trả $($idProbe.Status) cho identity-service: service chưa chạy hoặc chưa đăng ký Eureka (xem quickstart mục 1)."
+        throw "Gateway trả $($idProbe.Status) cho identity-service: service chưa chạy hoặc chưa đăng ký Eureka (xem quickstart mục 1). $($idProbe.Error)"
     }
     $rsProbe = Invoke-Api -Method GET -Url "$rsGw/cuisine-types" -PauseMs 0
     if ($rsProbe.Status -ne 200) {
-        throw "Gateway trả $($rsProbe.Status) cho GET /cuisine-types của restaurant-service: service chưa chạy hoặc chưa đăng ký Eureka (xem quickstart mục 1)."
+        throw "Gateway trả $($rsProbe.Status) cho GET /cuisine-types của restaurant-service: service chưa chạy hoặc chưa đăng ký Eureka (xem quickstart mục 1). $($rsProbe.Error)"
     }
     Invoke-Db 'select 1' | Out-Null
 } catch {
@@ -377,14 +603,432 @@ Add-Result 'Dữ liệu nền sẵn sàng (3 chủ quán, 1 khách hàng, Admin 
 if (-not $baseReady) { throw 'Dữ liệu nền chưa sẵn sàng: dừng các kịch bản sau.' }
 
 # ---------------------------------------------------------------------------------------------------------------
-# KỊCH BẢN: T090 (US6, US1, US2 và số đo SC-001, SC-002, SC-010), T091 (US3, US4, US5), T092 (bảo mật, tệp mất) thêm vào đây.
-# Dùng $owner1, $owner2, $owner3, $customer, $admin (Token), $testFiles (đường dẫn tệp thử), Invoke-Api, Invoke-Multipart,
-# Measure-Ms, Reset-CurlCount/Get-CurlCount, Check, Add-Result, $measures.
+Section 'US6 – Danh sách loại hình (công khai)'
+# ---------------------------------------------------------------------------------------------------------------
+$r = Invoke-Api -Method GET -Url "$rsGw/cuisine-types"
+Check 'US6: GET /cuisine-types không token' '200, 12 phần tử, displayOrder 1 đến 12 theo thứ tự' $r 200 {
+    param($x) (@($x.Json).Count -eq 12) `
+        -and ((@($x.Json | ForEach-Object { [int]$_.displayOrder }) -join ',') -eq '1,2,3,4,5,6,7,8,9,10,11,12') `
+        -and (@($x.Json | Where-Object { $_.id -and $_.name -and $_.slug -and $_.icon }).Count -eq 12) } '12 phần tử có id, name, slug, icon; displayOrder 1..12'
+$r = Invoke-Api -Method GET -Url "$rsGw/cuisine-types" -Headers @{ Authorization = 'Bearer rac' }
+Check 'US6: GET /cuisine-types kèm token rác (Bearer rac)' '200, 12 phần tử (Gateway bỏ qua token ở đường công khai)' $r 200 {
+    param($x) @($x.Json).Count -eq 12 } '12 phần tử'
+$r = Invoke-Api -Method POST -Url "$rsGw/cuisine-types"
+Check 'US6: POST /cuisine-types' '405 METHOD_NOT_ALLOWED' $r 405 { param($x) Test-Code $x 'METHOD_NOT_ALLOWED' } 'code=METHOD_NOT_ALLOWED'
+
+# ---------------------------------------------------------------------------------------------------------------
+Section 'US1 – Nộp hồ sơ và xem trạng thái (chủ quán 1)'
+# ---------------------------------------------------------------------------------------------------------------
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $owner1)
+Check 'US1: chủ quán 1 xem hồ sơ khi chưa nộp' '404 RESTAURANT_NOT_FOUND' $r 404 { param($x) Test-Code $x 'RESTAURANT_NOT_FOUND' } 'code=RESTAURANT_NOT_FOUND'
+
+# Tên tệp trong kho trước lần nộp hợp lệ đầu tiên (thư mục chưa có thì coi là rỗng; service tạo thư mục ở lần ghi đầu)
+$script:dirBaseline = Get-DirFileNames (Get-DocsDirCandidate)
+
+$name1 = "Quan Smoke4 $sfx A"
+$r1 = Submit-Restaurant $owner1 (New-ValidFields $name1) (New-ValidFiles)
+Check 'US1: nộp hồ sơ hợp lệ (chủ quán 1, SĐT có dấu cách, cuisineIds 2 rồi 1)' '201, PENDING, PAUSED, phone 0901234567, cuisines [2 position 1, 1 position 2], hai giấy PENDING, ownerId đúng' $r1 201 {
+    param($x) $v = $x.Json
+    ($v.approvalStatus -eq 'PENDING') -and ($v.operatingStatus -eq 'PAUSED') -and ($v.phone -eq '0901234567') -and ($v.name -eq $name1) `
+        -and ($v.ownerId -eq $owner1.Id) -and ($v.version -ge 0) `
+        -and (@($v.cuisines).Count -eq 2) -and ($v.cuisines[0].id -eq 2) -and ($v.cuisines[0].position -eq 1) `
+        -and ($v.cuisines[1].id -eq 1) -and ($v.cuisines[1].position -eq 2) `
+        -and (@($v.documents).Count -eq 2) -and (@($v.documents | Where-Object { $_.status -eq 'PENDING' }).Count -eq 2) `
+        -and ((@($v.documents | ForEach-Object { $_.docType } | Sort-Object) -join ',') -eq 'BUSINESS_LICENSE,FOOD_SAFETY_CERTIFICATE') `
+        -and ($x.Text -notmatch 'fileUrl|file_url') } 'trạng thái, phone chuẩn hóa, cuisines theo thứ tự, hai giấy PENDING, không lộ đường dẫn tệp'
+if ($r1.Status -ne 201) { throw 'Chủ quán 1 nộp hồ sơ không thành công: dừng các kịch bản phụ thuộc (US2).' }
+$rest1Id = [long]$r1.Json.id
+$myIds.Add($rest1Id)
+$docBL1 = @($r1.Json.documents | Where-Object { $_.docType -eq 'BUSINESS_LICENSE' })[0]
+$docFS1 = @($r1.Json.documents | Where-Object { $_.docType -eq 'FOOD_SAFETY_CERTIFICATE' })[0]
+
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $owner1)
+Check 'US1: chủ quán 1 xem hồ sơ sau khi nộp' '200, đúng id, PENDING' $r 200 {
+    param($x) ($x.Json.id -eq $rest1Id) -and ($x.Json.approvalStatus -eq 'PENDING') -and ($x.Json.ownerId -eq $owner1.Id) } 'id, PENDING, ownerId'
+
+$specs1 = @(
+    @{ Type = 'BUSINESS_LICENSE'; Status = 'PENDING'; FileName = 'gpkd.pdf'; ContentType = 'application/pdf'; Size = (Get-Item -LiteralPath $testFiles['SmallPdf']).Length; Ext = 'pdf' },
+    @{ Type = 'FOOD_SAFETY_CERTIFICATE'; Status = 'PENDING'; FileName = 'attp.png'; ContentType = 'image/png'; Size = (Get-Item -LiteralPath $testFiles['SmallPng']).Length; Ext = 'png' })
+$sd = Test-StoredDocuments $rest1Id $specs1
+Add-Result "DB: restaurant_documents của hồ sơ $rest1Id (file_url dạng <uuid>.pdf/.png, không chứa tên gốc hay đường dẫn)" 'hai hàng PENDING đúng loại, tên, cỡ, file_url' $sd.Detail $sd.Ok
+$st = Get-RestaurantState $rest1Id
+$stSubmitted = $st
+Add-Result "DB: restaurants của hồ sơ $rest1Id sau khi nộp" 'PENDING|PAUSED|<version>' $st ($st -like 'PENDING|PAUSED|*')
+$ev = Get-EventCount $rest1Id
+Add-Result "DB: outbox_events của hồ sơ $rest1Id sau khi nộp" '0 (nộp hồ sơ không ghi sự kiện)' $ev ($ev -eq '0')
+
+Confirm-DocsDir $sd.Urls
+if ($null -ne $script:docsDir) {
+    $newNames = @((Get-DirFileNames $script:docsDir) | Where-Object { $script:dirBaseline -notcontains $_ } | Sort-Object)
+    $wantNames = @($sd.Urls | Sort-Object)
+    Add-Result 'US1: kho tệp có đúng hai tệp mới, tên bằng file_url trong DB' ($wantNames -join ', ') ($newNames -join ', ') (($newNames -join ',') -eq ($wantNames -join ','))
+} else {
+    Add-Skipped 'US1: kho tệp có đúng hai tệp mới, tên bằng file_url trong DB' 'đúng hai tệp tương ứng' $script:docsDirWhy
+}
+
+$r = Submit-Restaurant $owner1 (New-ValidFields $name1) (New-ValidFiles)
+Check 'US1: chủ quán 1 nộp lần hai' '409 RESTAURANT_ALREADY_EXISTS' $r 409 { param($x) Test-Code $x 'RESTAURANT_ALREADY_EXISTS' } 'code=RESTAURANT_ALREADY_EXISTS'
+Test-NoSideEffects 'nộp lần hai' $owner1.Id '1|2|0'
+
+# --- ca lỗi của chủ quán 2 (chưa có hồ sơ): mỗi ca không để lại hàng DB hay tệp (SC-003) ---
+$bad = New-ValidFiles
+$bad.Remove('foodSafetyCertificate')
+$r = Submit-Restaurant $owner2 (New-ValidFields "Quan Smoke4 $sfx B") $bad
+Check 'US1: thiếu foodSafetyCertificate' '400 VALIDATION_ERROR, lỗi tại foodSafetyCertificate' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'foodSafetyCertificate') } 'code=VALIDATION_ERROR, field=foodSafetyCertificate'
+Test-NoSideEffects 'thiếu foodSafetyCertificate' $owner2.Id
+
+$f = New-ValidFields '' '090123'
+$f.Remove('cuisineIds')
+$r = Submit-Restaurant $owner2 $f (New-ValidFiles)
+Check 'US1: name rỗng, phone=090123, không có cuisineIds' '400 VALIDATION_ERROR, lỗi tại name, phone, cuisineIds' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'name') -and (Test-FieldError $x 'phone') -and (Test-FieldError $x 'cuisineIds') } 'lỗi tại name, phone, cuisineIds'
+Test-NoSideEffects 'name rỗng, phone sai, không cuisineIds' $owner2.Id
+
+$cuisineCases = [ordered]@{ 'cuisineIds ba mã (1, 2, 3)' = @('1', '2', '3'); 'cuisineIds trùng mã (1, 1)' = @('1', '1'); 'cuisineIds mã 999 không tồn tại' = @('999') }
+foreach ($caseName in $cuisineCases.Keys) {
+    $r = Submit-Restaurant $owner2 (New-ValidFields "Quan Smoke4 $sfx B" '0901 234 567' ([string[]]$cuisineCases[$caseName])) (New-ValidFiles)
+    Check "US1: $caseName" '400 VALIDATION_ERROR, lỗi tại cuisineIds' $r 400 {
+        param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'cuisineIds') } 'code=VALIDATION_ERROR, field=cuisineIds'
+    Test-NoSideEffects $caseName $owner2.Id
+}
+
+$badFiles = New-ValidFiles
+$badFiles['businessLicense'] = @{ Path = $testFiles['FakePdf']; Type = 'application/pdf' }
+$r = Submit-Restaurant $owner2 (New-ValidFields "Quan Smoke4 $sfx B") $badFiles
+Check 'US1: businessLicense là gia.pdf (đuôi pdf, nội dung chữ)' '400 VALIDATION_ERROR, lỗi tại businessLicense (kiểm theo nội dung)' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'businessLicense') } 'code=VALIDATION_ERROR, field=businessLicense'
+Test-NoSideEffects 'businessLicense là gia.pdf' $owner2.Id
+
+$badFiles = New-ValidFiles
+$badFiles['businessLicense'] = @{ Path = $testFiles['SmallPdf']; Type = 'image/png' }
+$r = Submit-Restaurant $owner2 (New-ValidFields "Quan Smoke4 $sfx B") $badFiles
+Check 'US1: businessLicense là PDF thật nhưng khai báo image/png' '400 VALIDATION_ERROR, lỗi tại businessLicense (khai báo mâu thuẫn nội dung)' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'businessLicense') } 'code=VALIDATION_ERROR, field=businessLicense'
+Test-NoSideEffects 'businessLicense khai báo sai loại' $owner2.Id
+
+$badFiles = New-ValidFiles
+$badFiles['businessLicense'] = @{ Path = $testFiles['OverLimitPdf']; Type = 'application/pdf' }
+$r = Submit-Restaurant $owner2 (New-ValidFields "Quan Smoke4 $sfx B") $badFiles
+Check 'US1: businessLicense là lon.pdf (10 MiB + 1 byte, đầu %PDF-)' '413 PAYLOAD_TOO_LARGE, lỗi tại businessLicense' $r 413 {
+    param($x) (Test-Code $x 'PAYLOAD_TOO_LARGE') -and (Test-FieldError $x 'businessLicense') } 'code=PAYLOAD_TOO_LARGE, field=businessLicense'
+Test-NoSideEffects 'businessLicense 10 MiB + 1 byte' $owner2.Id
+
+# --- quyền ở Gateway ---
+$r = Submit-Restaurant $customer (New-ValidFields "Quan Smoke4 $sfx B") (New-ValidFiles)
+Check 'US1: token khách hàng gọi POST /restaurants/me' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Submit-Restaurant $admin (New-ValidFields "Quan Smoke4 $sfx B") (New-ValidFiles)
+Check 'US1: token Admin gọi POST /restaurants/me' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Submit-Restaurant $null (New-ValidFields "Quan Smoke4 $sfx B") (New-ValidFiles)
+Check 'US1: không token gọi POST /restaurants/me' '401 UNAUTHENTICATED' $r 401 { param($x) Test-Code $x 'UNAUTHENTICATED' } 'code=UNAUTHENTICATED'
+
+# --- chủ quán 2 nộp hồ sơ hợp lệ (để Admin từ chối ở US2): một loại hình, SĐT có dấu chấm, hai tệp đổi chỗ ---
+$name2 = "Quan Smoke4 $sfx B"
+$files2 = [ordered]@{
+    businessLicense       = @{ Path = $testFiles['SmallPng']; Type = 'image/png' }
+    foodSafetyCertificate = @{ Path = $testFiles['SmallPdf']; Type = 'application/pdf' }
+}
+$r2 = Submit-Restaurant $owner2 (New-ValidFields $name2 '0987.654.321' ([string[]]@('3'))) $files2
+Check 'US1: nộp hồ sơ hợp lệ (chủ quán 2, SĐT dấu chấm, một loại hình, PNG làm giấy phép, PDF làm giấy ATTP)' '201, PENDING, phone 0987654321, một loại hình id 3 position 1, hai giấy PENDING' $r2 201 {
+    param($x) $v = $x.Json
+    ($v.approvalStatus -eq 'PENDING') -and ($v.phone -eq '0987654321') -and ($v.ownerId -eq $owner2.Id) `
+        -and (@($v.cuisines).Count -eq 1) -and ($v.cuisines[0].id -eq 3) -and ($v.cuisines[0].position -eq 1) `
+        -and (@($v.documents).Count -eq 2) -and (@($v.documents | Where-Object { $_.status -eq 'PENDING' }).Count -eq 2) `
+        -and (@($v.documents | Where-Object { $_.docType -eq 'BUSINESS_LICENSE' -and $_.contentType -eq 'image/png' }).Count -eq 1) `
+        -and (@($v.documents | Where-Object { $_.docType -eq 'FOOD_SAFETY_CERTIFICATE' -and $_.contentType -eq 'application/pdf' }).Count -eq 1) } 'phone chuẩn hóa, một loại hình, loại tệp theo nội dung'
+if ($r2.Status -ne 201) { throw 'Chủ quán 2 nộp hồ sơ không thành công: dừng các kịch bản phụ thuộc (US2).' }
+$rest2Id = [long]$r2.Json.id
+$myIds.Add($rest2Id)
+$docBL2 = @($r2.Json.documents | Where-Object { $_.docType -eq 'BUSINESS_LICENSE' })[0]
+$docFS2 = @($r2.Json.documents | Where-Object { $_.docType -eq 'FOOD_SAFETY_CERTIFICATE' })[0]
+
+# ---------------------------------------------------------------------------------------------------------------
+Section 'US2 – Admin: hàng chờ, chi tiết, tải tệp, duyệt giấy, duyệt và từ chối hồ sơ'
+# ---------------------------------------------------------------------------------------------------------------
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending" -Headers (Get-AuthHeader $owner1)
+Check 'US2: token chủ quán gọi GET /admin/restaurants/pending' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending" -Headers (Get-AuthHeader $customer)
+Check 'US2: token khách hàng gọi GET /admin/restaurants/pending' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Invoke-Api -Method POST -Url "$rsGw/admin/restaurants/$rest1Id/approve" -Headers (Get-AuthHeader $owner1)
+Check 'US2: token chủ quán gọi POST /admin/restaurants/{id}/approve' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending?page=0&size=101" -Headers (Get-AuthHeader $admin)
+Check 'US2: hàng chờ với size=101' '400 VALIDATION_ERROR' $r 400 { param($x) Test-Code $x 'VALIDATION_ERROR' } 'code=VALIDATION_ERROR'
+
+# Hàng chờ dùng chung toàn DB: tìm hồ sơ của lượt này theo id, duyệt từng trang cho tới khi thấy
+$q = Find-InQueue $rest1Id
+$qDesc = "$($q.Items.Count) hồ sơ qua $($q.Pages) trang"
+Add-Result "US2: hồ sơ $rest1Id có trong hàng chờ (tìm theo id qua các trang), tên, ownerId, documentCounts đúng" 'thấy; name, ownerId đúng; pending=2, approved=0, rejected=0' `
+    (Format-QueueResult $q) `
+    (($null -ne $q.Found) -and ($q.Found.name -eq $name1) -and ($q.Found.ownerId -eq $owner1.Id) -and ($q.Found.documentCounts.pending -eq 2) -and ($q.Found.documentCounts.approved -eq 0) -and ($q.Found.documentCounts.rejected -eq 0))
+Add-Result 'US2: hàng chờ sắp theo submittedAt tăng dần (rồi id) trên các trang đã duyệt' 'đúng thứ tự' "$qDesc" (Test-QueueOrder $q.Items)
+$q2 = Find-InQueue $rest2Id
+Add-Result "US2: hồ sơ $rest2Id có trong hàng chờ" 'thấy' (Format-QueueResult $q2) ($null -ne $q2.Found)
+
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest1Id" -Headers (Get-AuthHeader $admin)
+Check 'US2: Admin xem chi tiết hồ sơ chủ quán 1' '200, đúng id, PENDING, hai giấy, ownerId đúng' $r 200 {
+    param($x) ($x.Json.id -eq $rest1Id) -and ($x.Json.approvalStatus -eq 'PENDING') -and ($x.Json.ownerId -eq $owner1.Id) -and (@($x.Json.documents).Count -eq 2) } 'id, PENDING, ownerId, hai giấy'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/999999999" -Headers (Get-AuthHeader $admin)
+Check 'US2: Admin xem chi tiết hồ sơ không tồn tại' '404 RESTAURANT_NOT_FOUND' $r 404 { param($x) Test-Code $x 'RESTAURANT_NOT_FOUND' } 'code=RESTAURANT_NOT_FOUND'
+
+# Tải tệp (Admin): header an toàn và byte khớp tệp đã nộp
+$downloads = @(
+    @{ Doc = $docBL1; Src = $testFiles['SmallPdf']; MediaType = 'application/pdf'; Name = 'gpkd.pdf' },
+    @{ Doc = $docFS1; Src = $testFiles['SmallPng']; MediaType = 'image/png'; Name = 'attp.png' })
+foreach ($dl in $downloads) {
+    $r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($dl.Doc.id)/file" -Headers (Get-AuthHeader $admin)
+    Check "US2: Admin tải tệp $($dl.Name)" '200, Content-Type đúng, Content-Disposition attachment filename*, nosniff, Cache-Control private no-store, SHA-256 khớp tệp đã nộp' $r 200 {
+        param($x)
+        ([string]$x.Headers['content-type']).StartsWith($dl.MediaType) `
+            -and ([string]$x.Headers['content-disposition']).StartsWith("attachment; filename*=UTF-8''$($dl.Name)") `
+            -and ($x.Headers['x-content-type-options'] -eq 'nosniff') `
+            -and ($x.Headers['cache-control'] -eq 'private, no-store') `
+            -and ([string]$x.Headers['content-security-policy']).StartsWith("default-src 'none'") `
+            -and ((Get-FileHash -LiteralPath $x.BodyFile -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dl.Src -Algorithm SHA256).Hash) } 'header an toàn hoặc SHA-256 lệch'
+}
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me/documents/$($docBL1.id)/file" -Headers (Get-AuthHeader $owner1)
+Check 'US2: chủ quán 1 tải lại giấy phép của mình' '200, SHA-256 khớp tệp đã nộp' $r 200 {
+    param($x) (Get-FileHash -LiteralPath $x.BodyFile -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $testFiles['SmallPdf'] -Algorithm SHA256).Hash } 'SHA-256 lệch'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest1Id/documents/999999999/file" -Headers (Get-AuthHeader $admin)
+Check 'US2: Admin tải giấy không tồn tại' '404 DOCUMENT_NOT_FOUND' $r 404 { param($x) Test-Code $x 'DOCUMENT_NOT_FOUND' } 'code=DOCUMENT_NOT_FOUND'
+
+# Duyệt hồ sơ khi giấy còn PENDING: không đổi gì, không sự kiện
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt hồ sơ khi cả hai giấy còn PENDING' '409 DOCUMENTS_NOT_APPROVED, errors[] nêu loại giấy chưa đạt' $r 409 {
+    param($x) (Test-Code $x 'DOCUMENTS_NOT_APPROVED') -and (@($x.Json.errors).Count -ge 1) } 'code=DOCUMENTS_NOT_APPROVED, có errors[]'
+$st = Get-RestaurantState $rest1Id
+$ev = Get-EventCount $rest1Id
+Add-Result "DB: sau duyệt bị chặn, hồ sơ $rest1Id không đổi (trạng thái và version như lúc nộp) và không có sự kiện" "$stSubmitted và 0 sự kiện" "$st và $ev sự kiện" (($st -eq $stSubmitted) -and ($ev -eq '0'))
+
+# Từ chối giấy với lý do sai (không đổi trạng thái giấy)
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($docFS1.id)/reject" -Body ([ordered]@{ reason = '' }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối giấy với reason trống' '400 VALIDATION_ERROR, lỗi tại reason' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'reason') } 'code=VALIDATION_ERROR, field=reason'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($docFS1.id)/reject" -Body ([ordered]@{ reason = ('x' * 501) }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối giấy với reason 501 ký tự' '400 VALIDATION_ERROR, lỗi tại reason' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'reason') } 'code=VALIDATION_ERROR, field=reason'
+$ds = Get-DbValue "select status from restaurant_documents where id = $($docFS1.id)"
+Add-Result "DB: giấy $($docFS1.id) vẫn PENDING sau hai lần từ chối sai" 'PENDING' $ds ($ds -eq 'PENDING')
+
+# Chủ quán 1: duyệt hai giấy rồi duyệt hồ sơ
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($docBL1.id)/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt giấy phép kinh doanh (chủ quán 1)' '200, DocumentView APPROVED, reviewedBy có giá trị' $r 200 {
+    param($x) ($x.Json.id -eq $docBL1.id) -and ($x.Json.status -eq 'APPROVED') -and ($null -ne $x.Json.reviewedBy) -and ($null -ne $x.Json.reviewedAt) } 'APPROVED, reviewedBy, reviewedAt'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($docFS1.id)/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt giấy ATTP (chủ quán 1)' '200, DocumentView APPROVED' $r 200 {
+    param($x) ($x.Json.id -eq $docFS1.id) -and ($x.Json.status -eq 'APPROVED') } 'APPROVED'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($docBL1.id)/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt lại giấy đã duyệt' '409 ALREADY_PROCESSED' $r 409 { param($x) Test-Code $x 'ALREADY_PROCESSED' } 'code=ALREADY_PROCESSED'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($docBL1.id)/reject" -Body ([ordered]@{ reason = 'Da duyet roi' }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối giấy đã duyệt' '409 ALREADY_PROCESSED' $r 409 { param($x) Test-Code $x 'ALREADY_PROCESSED' } 'code=ALREADY_PROCESSED'
+$ev = Get-EventCount $rest1Id
+Add-Result "DB: xử lý giấy không ghi sự kiện (hồ sơ $rest1Id)" '0 sự kiện' $ev ($ev -eq '0')
+
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt hồ sơ chủ quán 1 khi cả hai giấy đã APPROVED' '200, APPROVED, reviewedBy có giá trị, reviewNote null, operatingStatus PAUSED' $r 200 {
+    param($x) $v = $x.Json
+    ($v.id -eq $rest1Id) -and ($v.approvalStatus -eq 'APPROVED') -and ($null -ne $v.reviewedBy) -and ($null -ne $v.reviewedAt) -and ($null -eq $v.reviewNote) `
+        -and ($v.operatingStatus -eq 'PAUSED') -and (@($v.documents | Where-Object { $_.status -eq 'APPROVED' }).Count -eq 2) } 'APPROVED, reviewedBy, reviewNote null, PAUSED, hai giấy APPROVED'
+$ev = Get-EventCount $rest1Id 'RestaurantApproved'
+$evAll = Get-EventCount $rest1Id
+Add-Result "DB: hồ sơ $rest1Id có đúng một RestaurantApproved và không sự kiện nào khác" '1 và 1' "$ev và $evAll" (($ev -eq '1') -and ($evAll -eq '1'))
+$evRow = Get-DbValue "select status || '|' || topic || '|' || aggregate_type || '|' || (payload->>'restaurantId') || '|' || (payload->>'ownerId') || '|' || (case when payload->>'eventId' = id::text then 'eventId-ok' else 'eventId-sai' end) from outbox_events where aggregate_id = '$rest1Id' and event_type = 'RestaurantApproved'"
+$wantRow = "PENDING|restaurant-events|Restaurant|$rest1Id|$($owner1.Id)|eventId-ok"
+Add-Result "DB: RestaurantApproved của hồ sơ $rest1Id có status, topic, aggregate_type, payload đúng hợp đồng" $wantRow $evRow ($evRow -eq $wantRow)
+$leak = Get-DbValue "select count(*) from outbox_events where aggregate_id = '$rest1Id' and (payload::text like '%0901234567%' or payload::text like '%gpkd%' or payload::text like '%attp%')"
+Add-Result 'DB: payload RestaurantApproved không chứa số điện thoại hay tên tệp' '0' $leak ($leak -eq '0')
+
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt lại hồ sơ đã duyệt' '409 ALREADY_PROCESSED' $r 409 { param($x) Test-Code $x 'ALREADY_PROCESSED' } 'code=ALREADY_PROCESSED'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest1Id/reject" -Body ([ordered]@{ reason = 'Da duyet roi' }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối hồ sơ đã duyệt' '409 ALREADY_PROCESSED' $r 409 { param($x) Test-Code $x 'ALREADY_PROCESSED' } 'code=ALREADY_PROCESSED'
+$ev = Get-EventCount $rest1Id
+Add-Result "DB: sau các lần duyệt hoặc từ chối bị chặn, hồ sơ $rest1Id vẫn đúng một sự kiện" '1' $ev ($ev -eq '1')
+$st = Get-RestaurantState $rest1Id
+Add-Result "DB: restaurants của hồ sơ $rest1Id sau khi duyệt" 'APPROVED|PAUSED|' $st ($st -like 'APPROVED|PAUSED|*')
+
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $owner1)
+Check 'US2: chủ quán 1 xem hồ sơ sau khi được duyệt' '200, APPROVED, PAUSED, hai giấy APPROVED' $r 200 {
+    param($x) ($x.Json.approvalStatus -eq 'APPROVED') -and ($x.Json.operatingStatus -eq 'PAUSED') -and (@($x.Json.documents | Where-Object { $_.status -eq 'APPROVED' }).Count -eq 2) } 'APPROVED, PAUSED, hai giấy APPROVED'
+$q = Find-InQueue $rest1Id
+Add-Result "US2: hồ sơ $rest1Id đã duyệt không còn trong hàng chờ" 'không thấy' (Format-QueueResult $q) (($q.Status -eq 200) -and ($null -eq $q.Found))
+
+# Chủ quán 2: từ chối một giấy (hồ sơ vẫn PENDING, không sự kiện) rồi từ chối cả hồ sơ
+$reasonDoc = 'Anh mo khong doc duoc'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest2Id/documents/$($docFS2.id)/reject" -Body ([ordered]@{ reason = $reasonDoc }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối giấy ATTP hợp lệ (chủ quán 2)' '200, DocumentView REJECTED kèm lý do' $r 200 {
+    param($x) ($x.Json.id -eq $docFS2.id) -and ($x.Json.status -eq 'REJECTED') -and ($x.Json.reviewNote -eq $reasonDoc) -and ($null -ne $x.Json.reviewedBy) } 'REJECTED, reviewNote, reviewedBy'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest2Id" -Headers (Get-AuthHeader $admin)
+Check 'US2: chi tiết hồ sơ chủ quán 2 sau khi từ chối một giấy' '200, hồ sơ vẫn PENDING, giấy ATTP REJECTED' $r 200 {
+    param($x) ($x.Json.approvalStatus -eq 'PENDING') -and (@($x.Json.documents | Where-Object { $_.docType -eq 'FOOD_SAFETY_CERTIFICATE' -and $_.status -eq 'REJECTED' }).Count -eq 1) } 'PENDING, giấy ATTP REJECTED'
+$ev = Get-EventCount $rest2Id
+Add-Result "DB: từ chối giấy không ghi sự kiện (hồ sơ $rest2Id)" '0 sự kiện' $ev ($ev -eq '0')
+
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest2Id/reject" -Body ([ordered]@{ reason = '' }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối hồ sơ với reason trống' '400 VALIDATION_ERROR, lỗi tại reason' $r 400 {
+    param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'reason') } 'code=VALIDATION_ERROR, field=reason'
+$reasonRest = 'Dia chi khong khop giay phep'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest2Id/reject" -Body ([ordered]@{ reason = $reasonRest }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối hồ sơ chủ quán 2 kèm lý do' '200, REJECTED, reviewNote là lý do, reviewedBy có giá trị' $r 200 {
+    param($x) ($x.Json.id -eq $rest2Id) -and ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.reviewNote -eq $reasonRest) -and ($null -ne $x.Json.reviewedBy) -and ($null -ne $x.Json.reviewedAt) } 'REJECTED, reviewNote, reviewedBy'
+$ev = Get-EventCount $rest2Id 'RestaurantRejected'
+$evAll = Get-EventCount $rest2Id
+Add-Result "DB: hồ sơ $rest2Id có đúng một RestaurantRejected và không sự kiện nào khác" '1 và 1' "$ev và $evAll" (($ev -eq '1') -and ($evAll -eq '1'))
+$evRow = Get-DbValue "select status || '|' || topic || '|' || (payload->>'restaurantId') || '|' || (payload->>'ownerId') || '|' || (payload->>'reason') from outbox_events where aggregate_id = '$rest2Id' and event_type = 'RestaurantRejected'"
+$wantRow = "PENDING|restaurant-events|$rest2Id|$($owner2.Id)|$reasonRest"
+Add-Result "DB: RestaurantRejected của hồ sơ $rest2Id có payload đúng hợp đồng (kèm reason)" $wantRow $evRow ($evRow -eq $wantRow)
+
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest2Id/reject" -Body ([ordered]@{ reason = 'Lan hai' }) -Headers (Get-AuthHeader $admin)
+Check 'US2: từ chối lại hồ sơ đã từ chối' '409 ALREADY_PROCESSED' $r 409 { param($x) Test-Code $x 'ALREADY_PROCESSED' } 'code=ALREADY_PROCESSED'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest2Id/approve" -Headers (Get-AuthHeader $admin)
+Check 'US2: duyệt hồ sơ đã bị từ chối' '409 ALREADY_PROCESSED' $r 409 { param($x) Test-Code $x 'ALREADY_PROCESSED' } 'code=ALREADY_PROCESSED'
+$ev = Get-EventCount $rest2Id
+Add-Result "DB: sau các thao tác bị chặn, hồ sơ $rest2Id vẫn đúng một sự kiện" '1' $ev ($ev -eq '1')
+
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $owner2)
+Check 'US2: chủ quán 2 xem hồ sơ sau khi bị từ chối' '200, REJECTED, reviewNote là lý do' $r 200 {
+    param($x) ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.reviewNote -eq $reasonRest) } 'REJECTED, reviewNote'
+$q = Find-InQueue $rest2Id
+Add-Result "US2: hồ sơ $rest2Id đã từ chối không còn trong hàng chờ" 'không thấy' (Format-QueueResult $q) (($q.Status -eq 200) -and ($null -eq $q.Found))
+
+# --- Kiểm DB cuối: tên tệp gốc và kho tệp sau toàn bộ các ca, kể cả ca lỗi ---
+$sd2 = Test-StoredDocuments $rest2Id @(
+    @{ Type = 'BUSINESS_LICENSE'; Status = 'PENDING'; FileName = 'attp.png'; ContentType = 'image/png'; Size = (Get-Item -LiteralPath $testFiles['SmallPng']).Length; Ext = 'png' },
+    @{ Type = 'FOOD_SAFETY_CERTIFICATE'; Status = 'REJECTED'; FileName = 'gpkd.pdf'; ContentType = 'application/pdf'; Size = (Get-Item -LiteralPath $testFiles['SmallPdf']).Length; Ext = 'pdf' })
+Add-Result "DB: restaurant_documents của hồ sơ $rest2Id (file_url dạng <uuid>.png/.pdf, không chứa tên gốc)" 'hai hàng đúng, giấy ATTP REJECTED' $sd2.Detail $sd2.Ok
+$sd1 = Test-StoredDocuments $rest1Id @(
+    @{ Type = 'BUSINESS_LICENSE'; Status = 'APPROVED'; FileName = 'gpkd.pdf'; ContentType = 'application/pdf'; Size = (Get-Item -LiteralPath $testFiles['SmallPdf']).Length; Ext = 'pdf' },
+    @{ Type = 'FOOD_SAFETY_CERTIFICATE'; Status = 'APPROVED'; FileName = 'attp.png'; ContentType = 'image/png'; Size = (Get-Item -LiteralPath $testFiles['SmallPng']).Length; Ext = 'png' })
+Add-Result "DB: restaurant_documents của hồ sơ $rest1Id sau khi duyệt (file_url không đổi, không chứa tên gốc)" 'hai hàng APPROVED đúng' $sd1.Detail $sd1.Ok
+if ($null -ne $script:docsDir) {
+    $orphans = Get-OrphanFiles
+    if ($null -eq $orphans) {
+        Add-Result 'Kho tệp sau toàn bộ US1 và US2: không có tệp mồ côi hay .part mới' '0 tệp' 'không đọc được DB' $false
+    } else {
+        Add-Result 'Kho tệp sau toàn bộ US1 và US2: không có tệp mồ côi hay .part mới (mọi tệp mới đều là file_url của hồ sơ trong lượt này)' '0 tệp' "$(@($orphans).Count) tệp: $(@($orphans) -join ', ')" (@($orphans).Count -eq 0)
+    }
+} else {
+    Add-Skipped 'Kho tệp sau toàn bộ US1 và US2: không có tệp mồ côi hay .part mới' '0 tệp' $script:docsDirWhy
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+Section 'Số đo giờ (SC-001, SC-010) và đếm lời gọi (SC-002) – hồ sơ của chủ quán 3'
+# ---------------------------------------------------------------------------------------------------------------
+# Điều kiện đo (ghi vào bảng kết quả và -MarkdownOut): máy phát triển, PostgreSQL và Redis cục bộ; các service đã làm nóng
+# (đã nhận thành công các lần nộp hợp lệ của chủ quán 1 và 2 ở US1, và một lần GET /cuisine-types làm nóng cho SC-010);
+# mỗi phép đo chạy MỘT lần; lời gọi trong phép đo dùng -PauseMs 0 để Start-Sleep không cộng vào số đo. Vượt ngưỡng thì
+# kịch bản không đạt, ghi số đo thật, không nâng ngưỡng.
+$measureConditions = 'máy phát triển, PostgreSQL và Redis cục bộ, service đã làm nóng, đo một lần'
+$sc001Limit = 5000
+$sc010Limit = 1000
+
+# --- SC-001: chủ quán 3 nộp hồ sơ với hai tệp PDF 5 MiB (chưa từng có giấy; không làm nóng riêng cho chủ quán 3) ---
+$name3 = "Quan Smoke4 $sfx C"
+$fields3 = New-ValidFields $name3 '0912 345 678' ([string[]]@('4'))
+$files3 = [ordered]@{
+    businessLicense       = @{ Path = $testFiles['TimingPdfA']; Type = 'application/pdf' }
+    foodSafetyCertificate = @{ Path = $testFiles['TimingPdfB']; Type = 'application/pdf' }
+}
+$t1 = Measure-Ms { Invoke-Multipart -Url "$rsGw/restaurants/me" -Fields $fields3 -Files $files3 -Headers (Get-AuthHeader $owner3) -PauseMs 0 }
+$resp3 = $t1.Result
+$ms1 = [math]::Round($t1.Ms)
+$curlMs1 = [math]::Round($resp3.Seconds * 1000)
+$payloadOk1 = ($resp3.Status -eq 201) -and ($resp3.Json.approvalStatus -eq 'PENDING') -and ($resp3.Json.ownerId -eq $owner3.Id) -and (@($resp3.Json.documents).Count -eq 2)
+$detail1 = "mã $($resp3.Status); Measure-Command $ms1 ms; curl time_total $curlMs1 ms; ngưỡng dưới $sc001Limit ms"
+if ($resp3.Error) { $detail1 += "; $($resp3.Error)" }
+if ($resp3.Status -ne 201) { $detail1 += "; thân: $($resp3.Text)" }
+$measures.Add("SC-001 chủ quán 3 nộp hồ sơ với hai tệp PDF 5 MiB (curl.exe -F, qua Gateway): Measure-Command $ms1 ms, curl time_total $curlMs1 ms; ngưỡng dưới $sc001Limit ms; điều kiện đo: $measureConditions")
+Add-Result 'SC-001 nộp hồ sơ hai tệp PDF 5 MiB (chủ quán 3) dưới 5 giây' "201 và dưới $sc001Limit ms" $detail1 ($payloadOk1 -and ($t1.Ms -lt $sc001Limit))
+$rest3Id = $null
+if ($resp3.Status -eq 201) {
+    $rest3Id = [long]$resp3.Json.id
+    $myIds.Add($rest3Id)
+    $docBL3 = @($resp3.Json.documents | Where-Object { $_.docType -eq 'BUSINESS_LICENSE' })[0]
+    $docFS3 = @($resp3.Json.documents | Where-Object { $_.docType -eq 'FOOD_SAFETY_CERTIFICATE' })[0]
+}
+
+# --- SC-010: GET /cuisine-types không token, một lần làm nóng (bỏ kết quả) rồi đo một lần ---
+$null = Invoke-Api -Method GET -Url "$rsGw/cuisine-types"
+$t2 = Measure-Ms { Invoke-Api -Method GET -Url "$rsGw/cuisine-types" -PauseMs 0 }
+$resp10 = $t2.Result
+$ms2 = [math]::Round($t2.Ms)
+$curlMs2 = [math]::Round($resp10.Seconds * 1000)
+$detail2 = "mã $($resp10.Status); $(@($resp10.Json).Count) phần tử; Measure-Command $ms2 ms; curl time_total $curlMs2 ms; ngưỡng dưới $sc010Limit ms"
+if ($resp10.Error) { $detail2 += "; $($resp10.Error)" }
+$measures.Add("SC-010 GET /cuisine-types không token (qua Gateway): Measure-Command $ms2 ms, curl time_total $curlMs2 ms; ngưỡng dưới $sc010Limit ms; điều kiện đo: $measureConditions (một lần làm nóng trước, bỏ kết quả)")
+Add-Result 'SC-010 GET /cuisine-types (12 phần tử) dưới 1 giây' "200, 12 phần tử, dưới $sc010Limit ms" $detail2 (($resp10.Status -eq 200) -and (@($resp10.Json).Count -eq 12) -and ($t2.Ms -lt $sc010Limit))
+
+# --- SC-002: một lượt Admin trên hồ sơ của chủ quán 3, đúng 7 lời gọi curl.exe ---
+# Thứ tự: hàng chờ (một trang), chi tiết, tải hai tệp, duyệt hai giấy, duyệt hồ sơ. Kiểm DB sau lượt, không bằng lời gọi thứ tám.
+if ($null -eq $rest3Id) {
+    Add-Result 'SC-002 lượt Admin 7 lời gọi trên hồ sơ chủ quán 3' '7 lời gọi, quán APPROVED' 'không chạy được vì hồ sơ chủ quán 3 chưa nộp được (SC-001)' $false
+} else {
+    Reset-CurlCount
+    $adminAuth = Get-AuthHeader $admin
+    $page = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending?page=0&size=100" -Headers $adminAuth
+    $inPage = $null
+    if ($page.Status -eq 200) { $inPage = @($page.Json.content | Where-Object { $_.id -eq $rest3Id })[0] }
+    if ($null -eq $inPage) {
+        $why = "hồ sơ $rest3Id không thấy ở trang đầu của hàng chờ (mã $($page.Status), $($page.Json.totalElements) phần tử); không gọi thêm"
+        Add-Result 'SC-002 lời gọi 1/7: hàng chờ (một trang) có hồ sơ chủ quán 3' 'thấy hồ sơ ở trang đầu' $why $false
+    } else {
+        Add-Result 'SC-002 lời gọi 1/7: hàng chờ (một trang) có hồ sơ chủ quán 3' 'thấy hồ sơ ở trang đầu' "thấy; pending=$($inPage.documentCounts.pending)" ($inPage.documentCounts.pending -eq 2)
+        $detail = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest3Id" -Headers $adminAuth
+        Check 'SC-002 lời gọi 2/7: chi tiết hồ sơ chủ quán 3' '200, PENDING, hai giấy' $detail 200 {
+            param($x) ($x.Json.id -eq $rest3Id) -and ($x.Json.approvalStatus -eq 'PENDING') -and (@($x.Json.documents).Count -eq 2) } 'id, PENDING, hai giấy'
+        $dl3 = @(
+            @{ Doc = $docBL3; Src = $testFiles['TimingPdfA']; N = 3 },
+            @{ Doc = $docFS3; Src = $testFiles['TimingPdfB']; N = 4 })
+        foreach ($d in $dl3) {
+            $g = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest3Id/documents/$($d.Doc.id)/file" -Headers $adminAuth
+            Check "SC-002 lời gọi $($d.N)/7: tải tệp giấy $($d.Doc.docType) (5 MiB)" '200, SHA-256 khớp tệp 5 MiB đã nộp' $g 200 {
+                param($x) (Get-FileHash -LiteralPath $x.BodyFile -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $d.Src -Algorithm SHA256).Hash } 'SHA-256 lệch'
+        }
+        $n = 5
+        foreach ($d in @($docBL3, $docFS3)) {
+            $a = Invoke-Api -Url "$rsGw/admin/restaurants/$rest3Id/documents/$($d.id)/approve" -Headers $adminAuth
+            Check "SC-002 lời gọi $n/7: duyệt giấy $($d.docType)" '200, APPROVED' $a 200 { param($x) $x.Json.status -eq 'APPROVED' } 'status=APPROVED'
+            $n++
+        }
+        $ap = Invoke-Api -Url "$rsGw/admin/restaurants/$rest3Id/approve" -Headers $adminAuth
+        Check 'SC-002 lời gọi 7/7: duyệt hồ sơ chủ quán 3' '200, APPROVED' $ap 200 { param($x) $x.Json.approvalStatus -eq 'APPROVED' } 'approvalStatus=APPROVED'
+    }
+    $calls = Get-CurlCount
+    $st3 = Get-RestaurantState $rest3Id
+    $ev3 = Get-EventCount $rest3Id 'RestaurantApproved'
+    $evAll3 = Get-EventCount $rest3Id
+    $measures.Add("SC-002 lượt Admin trên hồ sơ chủ quán 3: $calls lời gọi curl.exe (mong đợi 7: hàng chờ, chi tiết, hai lần tải, hai lần duyệt giấy, duyệt hồ sơ); trạng thái cuối trong DB: $st3")
+    Add-Result 'SC-002 số lời gọi curl.exe của lượt Admin' '7' "$calls" ($calls -eq 7)
+    Add-Result "SC-002 hồ sơ $rest3Id cuối lượt ở trạng thái APPROVED (kiểm DB, không bằng lời gọi thứ tám)" 'APPROVED|PAUSED|<version>' $st3 ($st3 -like 'APPROVED|PAUSED|*')
+    Add-Result "DB: hồ sơ $rest3Id có đúng một RestaurantApproved và không sự kiện nào khác" '1 và 1' "$ev3 và $evAll3" (($ev3 -eq '1') -and ($evAll3 -eq '1'))
+    $leak3 = Get-DbValue "select count(*) from outbox_events where aggregate_id = '$rest3Id' and (payload::text like '%0912345678%' or payload::text like '%5mib%' or payload::text like '%gpkd%' or payload::text like '%attp%')"
+    Add-Result 'DB: payload RestaurantApproved của chủ quán 3 không chứa số điện thoại hay tên tệp' '0' $leak3 ($leak3 -eq '0')
+    $sd3 = Test-StoredDocuments $rest3Id @(
+        @{ Type = 'BUSINESS_LICENSE'; Status = 'APPROVED'; FileName = 'gpkd-5mib.pdf'; ContentType = 'application/pdf'; Size = (Get-Item -LiteralPath $testFiles['TimingPdfA']).Length; Ext = 'pdf' },
+        @{ Type = 'FOOD_SAFETY_CERTIFICATE'; Status = 'APPROVED'; FileName = 'attp-5mib.pdf'; ContentType = 'application/pdf'; Size = (Get-Item -LiteralPath $testFiles['TimingPdfB']).Length; Ext = 'pdf' })
+    Add-Result "DB: restaurant_documents của hồ sơ $rest3Id (file_url dạng <uuid>.pdf, không chứa tên gốc)" 'hai hàng APPROVED đúng cỡ 5 MiB' $sd3.Detail $sd3.Ok
+}
+if ($null -ne $script:docsDir) {
+    $orphans = Get-OrphanFiles
+    if ($null -eq $orphans) {
+        Add-Result 'Kho tệp sau phần đo giờ: không có tệp mồ côi hay .part mới' '0 tệp' 'không đọc được DB' $false
+    } else {
+        Add-Result 'Kho tệp sau phần đo giờ: không có tệp mồ côi hay .part mới' '0 tệp' "$(@($orphans).Count) tệp: $(@($orphans) -join ', ')" (@($orphans).Count -eq 0)
+    }
+} else {
+    Add-Skipped 'Kho tệp sau phần đo giờ: không có tệp mồ côi hay .part mới' '0 tệp' $script:docsDirWhy
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# KỊCH BẢN còn lại: T091 (US3, US4, US5) và T092 (bảo mật, tệp mất) thêm vào đây. Dùng $owner1..3, $customer, $admin (Token),
+# $testFiles, Invoke-Api, Invoke-Multipart, Measure-Ms, Reset-CurlCount/Get-CurlCount, Check, Add-Result, Add-Skipped,
+# $measures, $myIds.
 # ---------------------------------------------------------------------------------------------------------------
 
 } catch {
-    Add-Result 'Script chạy hết không lỗi ngoài dự kiến' 'không có ngoại lệ' $_.Exception.Message $false
+    Add-Result 'Script chạy hết không lỗi ngoài dự kiến' 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message) (dòng $($_.InvocationInfo.ScriptLineNumber); $(($_.ScriptStackTrace -split "`n")[0]); .NET: $((("$($_.Exception.StackTrace)" -split "`n") | Select-Object -First 3) -join ' | '))" $false
 } finally {
+    # Hồ sơ của lượt này còn chờ (script dừng giữa chừng) thì Admin từ chối để không tích hồ sơ chờ
+    try { Close-MyPendingRestaurants } catch { Write-Host "  không dọn được hồ sơ chờ: $($_.Exception.Message)" -ForegroundColor DarkYellow }
     # Dọn thư mục tạm của lượt chạy (mọi tệp thử, thân và header). Tài khoản thử được giữ lại trong identity_db.
     Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue
 }
@@ -399,17 +1043,18 @@ $results | ForEach-Object {
         'Kịch bản'        = $_.Scenario
         'Mã HTTP mong đợi' = $_.Expected
         'Thực tế'         = $_.Actual
-        'Kết quả'         = $(if ($_.Ok) { 'đạt' } else { 'KHÔNG ĐẠT' })
+        'Kết quả'         = $(if ($_.Skipped) { 'không kiểm được' } elseif ($_.Ok) { 'đạt' } else { 'KHÔNG ĐẠT' })
     }
 } | Format-Table -AutoSize -Wrap
 
 Write-Host "Số đo:" -ForegroundColor Cyan
 $measures | ForEach-Object { Write-Host "  $_" }
 
-$pass = @($results | Where-Object { $_.Ok }).Count
+$skipped = @($results | Where-Object { $_.Skipped }).Count
+$pass = @($results | Where-Object { $_.Ok -and -not $_.Skipped }).Count
 $fail = @($results | Where-Object { -not $_.Ok }).Count
 Write-Host ""
-$summary = "TỔNG KẾT: $($results.Count) kịch bản, $pass đạt, $fail không đạt"
+$summary = "TỔNG KẾT: $($results.Count) kịch bản, $pass đạt, $fail không đạt, $skipped không kiểm được"
 Write-Host $summary -ForegroundColor $(if ($fail -eq 0) { 'Green' } else { 'Red' })
 
 if ($MarkdownOut) {
@@ -418,7 +1063,7 @@ if ($MarkdownOut) {
     $md.Add("|----------|------------------|---------|---------|")
     foreach ($x in $results) {
         $cells = @($x.Scenario, $x.Expected, $x.Actual) | ForEach-Object { ([string]$_).Replace('|', '\|').Replace("`r", ' ').Replace("`n", ' ') }
-        $verdict = if ($x.Ok) { 'đạt' } else { '**KHÔNG ĐẠT**' }
+        $verdict = if ($x.Skipped) { 'không kiểm được' } elseif ($x.Ok) { 'đạt' } else { '**KHÔNG ĐẠT**' }
         $md.Add(('| {0} | {1} | {2} | {3} |' -f $cells[0], $cells[1], $cells[2], $verdict))
     }
     $md.Add("")
