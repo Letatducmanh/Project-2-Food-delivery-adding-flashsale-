@@ -48,7 +48,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10) và 002 (mục 11) đã xong. Còn lại: `003-giao-dien-xac-thuc`.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11) và 004 (mục 12) đã xong. Còn lại: `003-giao-dien-xac-thuc`.
 
 ### 1.3 Thời gian biểu
 
@@ -294,7 +294,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 1. **Sinh viên:** mở `csdl-erd.drawio` và `use-case-phan-ra.drawio` bản đã sửa, xuất lại `csdl-hinh-ve.pdf`, `png/` và `use-case-hinh-ve.pdf`.
 2. ~~Tạo repo, đặt `CLAUDE.md`, cài Spec Kit~~ **Xong** (repo đã đẩy lên GitHub).
-3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10) và `002-tai-khoan` (mục 11) **đã xong**; còn `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
+3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10), `002-tai-khoan` (mục 11) và `004-nha-hang` (mục 12) **đã xong**; còn `003-giao-dien-xac-thuc` (nội dung ở hướng dẫn, mục 5). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
 4. Hoàn tất các phần còn lại của tuần 2 sát tuần cần dùng: API spec (OpenAPI), sequence diagram (đặt hàng, kiểm duyệt món, Flash Sale), danh sách Kafka topic chi tiết, wireframe.
 5. Sau tuần 3: đánh giá có giữ Spec Kit không (tiêu chí ở hướng dẫn, mục 9).
 6. Trước khi demo: đổi mật khẩu dev của 6 role và mật khẩu Admin seed, truyền qua biến môi trường.
@@ -331,7 +331,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 | --- | --- |
 | Hai chế độ chạy | Mặc định: Compose dựng 5 dịch vụ (PostgreSQL, Redis, Kafka, Kafka UI, `discovery-server`), gateway chạy từ máy host (`mvnw` hoặc IDE). Profile `gateway` (`docker compose --profile gateway up -d --build`): thêm `api-gateway` trong container, dùng cho demo và kiểm thử tích hợp |
 | Nền tảng gateway | WebFlux (`spring-cloud-starter-gateway-server-webflux`) |
-| Cổng ngoài (chỉ `127.0.0.1`) | 8080 gateway, 8761 Eureka, 5434 PostgreSQL, 6380 Redis, 9094 Kafka, 8089 Kafka UI. Cổng quản trị `8081` (health cho Docker) không bao giờ publish. Tránh 5432, 15432 (`pg-csdl`), 5433, 6379, 9092, 8088 (bộ `exp-*`) |
+| Cổng ngoài (chỉ `127.0.0.1`) | 8080 gateway, 8761 Eureka, 5434 PostgreSQL, 6380 Redis, 9094 Kafka, 8089 Kafka UI. Cổng quản trị `8081` (health cho Docker) không bao giờ publish. Cổng 8084 (API) và 8085 (quản trị) của `restaurant-service` cũng không publish (chỉ Gateway nối tới). Tránh 5432, 15432 (`pg-csdl`), 5433, 6379, 9092, 8088 (bộ `exp-*`) |
 | Đường dẫn | `/api/<tên-service>/<đường-dẫn>`; gateway cắt hai đoạn đầu (`StripPrefix=2`); tìm service qua Eureka theo `lb://<tên-service>` |
 | Token | Chỉ nhận `RS256`, chỉ có khóa công khai ở gateway; claim bắt buộc `sub`, `jti`, `iat`, `exp`; vai trò ở claim `roles` |
 | Header danh tính | `X-User-Id` = `sub`; `X-User-Roles` = vai trò viết hoa cách nhau dấu phẩy (`CUSTOMER,MERCHANT`), **rỗng nghĩa là không có vai trò**; gateway xóa mọi giá trị do người gọi gửi, kể cả ở route công khai |
@@ -414,3 +414,76 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 - `003-giao-dien-xac-thuc`: giao diện đăng ký, đăng nhập, đăng xuất; nơi lưu token ở frontend (ĐM-08); phân biệt 401 `INVALID_CREDENTIALS` và 401 hết hạn bằng trường `code`.
 - UC30 (khóa/mở khóa) sẽ ghi `auth:user-revoked:{userId}` (hợp đồng 001 đã có); khi có notification-service thì làm job phát outbox.
 - Trước khi demo: đổi mật khẩu Admin seed và mật khẩu dev.
+
+## 12. Tính năng 004-nha-hang: đã xong (2026-11-25)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/004-nha-hang/` (kết quả chạy thật ghi ở cuối `tasks.md`; bảng từng kịch bản smoke ở `specs/004-nha-hang/ket-qua-smoke.md`). Hợp đồng HTTP: `specs/004-nha-hang/contracts/restaurant-api.md`; sự kiện: `contracts/restaurant-events.md`; thay đổi Gateway: `contracts/gateway-delta.md`. Phiên bản thư viện đã dùng: `docs/phien-ban-cong-nghe.md` mục 6.
+
+### 12.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| `restaurant-service` (module Maven thứ tư) | Cổng 8084, quản trị 8085, gói `vn.giaodoan.restaurant`. Sáu user story: danh sách 12 loại hình (công khai), chủ quán nộp hồ sơ kèm hai giấy tờ, Admin xem hàng chờ và duyệt hoặc từ chối giấy tờ và hồ sơ, chủ quán sửa và gửi lại hồ sơ bị từ chối, quán đã duyệt sửa thông tin, đặt phí giao và bật hoặc tạm ngưng nhận đơn, quán đã duyệt nộp giấy mới và Admin xử lý. Flyway chạy `V1`, `V2` có sẵn (nguồn ở `database/restaurant-service`, Maven chép vào `db/migration` lúc build); **không có `V3`** |
+| Sự kiện (Transactional Outbox, chỉ ghi) | `RestaurantApproved` và `RestaurantRejected` ghi vào `outbox_events` (`PENDING`, topic `restaurant-events`) cùng giao dịch với đổi trạng thái. Không có job phát, không có `spring-kafka` |
+| Kho tệp giấy tờ | Thư mục `RESTAURANT_DOCUMENTS_DIR` (mặc định `./data/restaurant-documents`, bị `.gitignore`); trong Docker là `/data/restaurant-documents`, gắn volume `restaurant_documents`, thuộc user `app` |
+| `api-gateway` | Đường công khai `GET /api/restaurant-service/cuisine-types` (khớp chính xác); route riêng `restaurant-service-upload` cho hai đường tải tệp (`POST /restaurants/me` và `POST /restaurants/me/documents/*`) với `RequestSize` 21MB, đứng trước route chung 1MB; ba luật vai trò trong `role-rules`: `/restaurants/me` và `/restaurants/me/**` chỉ `MERCHANT`, `/admin/**` chỉ `ADMIN`. `restaurant-service` tự kiểm lại vai trò từ `X-User-Roles` |
+| Docker | `restaurant-service/Dockerfile`; service `restaurant-service` trong profile `gateway` của `docker-compose.yml` (không publish cổng 8084 và 8085, có volume `restaurant_documents`); biến `RESTAURANT_DB_URL`, `RESTAURANT_DB_PASSWORD`, `RESTAURANT_DOCUMENTS_DIR` trong `.env.example`; một dòng `COPY restaurant-service/pom.xml` thêm vào `Dockerfile` của `api-gateway`, `discovery-server` và `identity-service` |
+| Kiểm thử tự động | **1175 test, 0 lỗi, 0 bỏ qua** (`.\mvnw clean test`, 2026-11-25): `discovery-server` 2, `api-gateway` 199 (132 trước 004 cộng 67 mới), `identity-service` 174 (không đổi), `restaurant-service` 800. PostgreSQL 16 thật qua Testcontainers |
+| Kịch bản đầu-cuối từ máy host | `scripts/smoke-004.ps1` qua Gateway thật: **299 kịch bản, 299 đạt**, 0 không đạt, 0 không kiểm được (141 giây, thoát mã 0). Phủ cả sáu user story, quyền, tải tệp so SHA-256, bảo mật qua Gateway (header giả, payload JWT bị sửa, sai vai trò, không token), tệp mất khỏi kho, hai `curl.exe` song song duyệt cùng hồ sơ |
+| Đo hiệu năng | SC-001 (nộp hồ sơ với hai tệp PDF 5 MiB qua Gateway, ngưỡng dưới 5 giây): 519 ms. SC-010 (`GET /cuisine-types`, ngưỡng dưới 1 giây): 121 ms. SC-002 (một lượt Admin xử lý hồ sơ): đúng 7 lời gọi. Máy phát triển, đo một lần, service đã làm nóng |
+| Kiểm tra trong Docker | `docker compose --profile gateway up -d --build`: ba container ứng dụng `healthy`; Eureka có một instance `RESTAURANT-SERVICE` với IP của mạng Docker; nộp hồ sơ hai tệp thật qua Gateway 201; tệp nằm trong volume, thuộc user `app`; tải lại có SHA-256 khớp trước và sau `docker compose restart restaurant-service`; cổng 8084 và 8085 không kết nối được từ máy host (`curl.exe` thoát mã 7). Smoke chạy trong Docker: 296 kịch bản, 259 đạt, 0 không đạt, 37 không kiểm được (kiểm kho tệp và ca tệp mất, vì kho nằm trong volume chứ không phải thư mục của máy host) |
+| Tài liệu | `docs/phien-ban-cong-nghe.md` mục 6; `README.md` và chú thích đầu `docker-compose.yml` nhắc `restaurant-service` và cổng 8084, 8085 |
+
+### 12.2 Quyết định mới
+
+| Chủ đề | Quyết định |
+| --- | --- |
+| D1: kiểm loại tệp và đuôi tệp | Không thêm thư viện: tự kiểm dấu hiệu đầu tệp (`%PDF-`, `FF D8 FF`, 8 byte PNG). Khai báo `Content-Type` và đuôi tệp của người gửi bị bỏ qua, chỉ dùng để từ chối khi mâu thuẫn. Đuôi tên lưu suy ra chỉ từ loại nội dung (`pdf`, `jpg`, `png`); tên gốc chỉ còn ở cột `file_name` đã làm sạch |
+| D2: thứ tự ghi tệp và bù trừ | Kiểm hợp lệ trước khi ghi gì (trường chữ và loại hình 400, kích thước mọi tệp 413, loại mọi tệp 400, đã có hồ sơ 409); mỗi tệp ghi vào `<tên>.part` rồi đổi tên nguyên tử thành `<UUID>.<đuôi>`; sau đó mới mở giao dịch DB. Nếu giao dịch lỗi hoặc rollback thì xóa các tệp của lần ghi đó. Tệp của giấy `SUPERSEDED` được giữ lại làm lịch sử |
+| D3: route tải tệp ở Gateway | Một route riêng đứng trước route chung, chỉ cho hai đường `POST` tải tệp, `RequestSize` 21MB (hai tệp 10 MiB cộng khoảng 1 MiB biểu mẫu); mọi đường khác của `restaurant-service` giữ 1MB. Service tự giới hạn 10 MiB mỗi tệp |
+| D5: mã xử lý lỗi | Chép sang `vn.giaodoan.restaurant.web` và chỉnh (cùng định dạng `code`, `message`, `timestamp`, `traceId` và `errors[]`), không tách module chung vì không được sửa `identity-service` |
+| D6: Dockerfile cũ | Thêm đúng một dòng `COPY restaurant-service/pom.xml restaurant-service/` vào `Dockerfile` của **ba** module cũ: `api-gateway`, `discovery-server`, `identity-service` (sinh viên đã duyệt ngoại lệ cho `identity-service`), vì POM cha có thêm module mới. Không đổi gì khác |
+| D9: đồng thời, không `V3` | Mọi thao tác chạm giấy tờ hoặc trạng thái hồ sơ khóa dòng `restaurants` (`SELECT ... FOR UPDATE`), cộng `@Version` và `version` do client gửi ở các thao tác sửa. Không thêm chỉ mục duy nhất ở DB; chỉ mục duy nhất một phần là lớp bảo vệ có thể thêm sau |
+| D10: nộp hồ sơ | `multipart/form-data` với trường phẳng (`name`, `phone`, `street`, `ward`, `province`, `deliveryFee` tùy chọn, `cuisineIds` lặp lại theo thứ tự ưu tiên, `businessLicense`, `foodSafetyCertificate`) |
+| D11: trả tệp giấy tờ | `Content-Disposition: attachment` kèm `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-store`; `Content-Type` lấy từ loại đã xác định khi lưu |
+| D12: tệp mất khỏi kho | 500 `DOCUMENT_FILE_MISSING` với thông báo chung; log ERROR kèm mã giấy tờ, không kèm đường dẫn; không đổi trạng thái giấy. Chủ quán khôi phục bằng cách nộp giấy mới theo luồng bình thường |
+| D13: phân quyền hai lớp | Gateway kiểm vai trò sớm bằng `role-rules`; `restaurant-service` kiểm lại từ `X-User-Roles` và chỉ nhận danh tính từ header của Gateway. Chủ quán chỉ thấy quán của mình, giấy của người khác trả 404 giống giấy không tồn tại (không lộ sự tồn tại) |
+| D16: sự kiện chỉ ghi | `RestaurantApproved` và `RestaurantRejected` vào outbox (`PENDING`); không phát lên Kafka |
+| Giấy hiện hành (FR-014a) | Giấy hiện hành của một loại là giấy `APPROVED` nếu có; nếu không thì giấy duy nhất còn lại ở `PENDING` hoặc `REJECTED`. Mỗi loại tối đa một giấy chờ xem và một giấy hợp lệ (FR-014b); giấy bị thay chuyển `SUPERSEDED` |
+| Phí giao tùy chọn | `deliveryFee` tùy chọn khi nộp hồ sơ (bỏ qua là 0) và khi sửa (bỏ qua là giữ nguyên); khoảng hợp lệ 0 đến 1 000 000 đồng |
+| Sửa thông tin hồ sơ `REJECTED` | Hồ sơ bị từ chối được sửa thông tin và thay giấy rồi gửi lại; hồ sơ `PENDING` khóa hoàn toàn (FR-025); quán `APPROVED` sửa được thông tin mà vẫn `APPROVED`, không vào lại hàng chờ |
+| Sắp hàng chờ theo `created_at` | Hàng chờ hồ sơ của Admin sắp theo thời điểm gửi hồ sơ lần đầu (`created_at` của nhà hàng) rồi theo `id`; hồ sơ gửi lại giữ vị trí theo lần gửi đầu. Hàng chờ giấy mới của quán đã duyệt sắp theo `oldestPendingAt` |
+
+### 12.3 Hạn chế đã biết
+
+- **Chưa có ảnh quán, mô tả và giờ mở cửa:** ba trường này nằm ngoài 004 (cột `logo_url`, `cover_image_url`, `description`, `open_time`, `close_time` của `restaurants` giữ trống), nên trang khách ở 006 chưa hiển thị được quán đầy đủ.
+- **Job phát outbox chưa làm:** `RestaurantApproved` và `RestaurantRejected` chỉ được ghi (`PENDING`); không có `@Scheduled`, không có `spring-kafka`. Việc phát dời sang tính năng có notification-service.
+- **Hồ sơ `PENDING` khóa hoàn toàn:** nếu Admin từ chối một giấy khi hồ sơ còn `PENDING` thì chủ quán chưa sửa được; phải đợi Admin từ chối cả hồ sơ rồi chủ quán mới thay giấy và gửi lại.
+- **`SUPERSEDED` dùng rộng hơn comment của `V1`:** comment của `V1` chỉ nói giấy cũ chuyển `SUPERSEDED` khi Admin duyệt giấy mới; 004 chuyển giấy cũ (giấy chờ hoặc giấy `REJECTED` cùng loại) sang `SUPERSEDED` ngay khi giấy mới được nộp. Không đổi `V1`.
+- **Tệp mồ côi nếu tiến trình bị kill giữa lúc ghi:** bù trừ ở D2 chạy trong mã; nếu tiến trình bị dừng đột ngột giữa lúc ghi tệp và ghi DB thì có thể còn tệp (hoặc tệp `.part`) không có bản ghi. Không có job quét dọn.
+- **Thân chunked qua Gateway không bị đo:** `RequestSize` của Gateway chỉ đo `Content-Length`; thân chunked đi qua và `restaurant-service` tự chặn (21 MiB toàn yêu cầu, 10 MiB mỗi tệp).
+- **Thân quá 21 MiB làm client thấy lỗi kết nối:** khi thân vượt 21 MiB, Tomcat trả 413 rồi đóng kết nối nên một số client thấy lỗi kết nối thay vì 413 (đã đo: `HttpClient` của JDK với thân 22 MiB có `Content-Length` luôn báo lỗi ngắt kết nối). Gateway chặn trước các thân có `Content-Length` vượt giới hạn; không nâng `server.tomcat.max-swallow-size`.
+- **Lỗi gắn dữ liệu sai kiểu được báo riêng:** lỗi gắn dữ liệu (ví dụ `deliveryFee=abc`, `cuisineIds=abc`, số vượt 64 bit) được báo riêng theo trường, không gộp với các lỗi chữ khác trong cùng một yêu cầu; sửa lỗi gắn rồi gửi lại mới thấy các lỗi chữ còn lại.
+- **Bật hoặc tạm ngưng nhận đơn làm tăng `version`:** khi trạng thái nhận đơn đổi thật sự, `version` của hồ sơ tăng, nên trang sửa thông tin đang mở nhận `409 STALE_VERSION` ở lần lưu kế tiếp và phải mở lại hồ sơ. Gửi lại đúng trạng thái đang có thì `version` không đổi.
+- **Chờ khóa dòng không có thời hạn:** mã không đặt thời hạn chờ khóa (không có `lock_timeout` hay gợi ý thời hạn cho `SELECT ... FOR UPDATE`; mặc định của PostgreSQL là chờ vô hạn). Một giao dịch giữ khóa dòng quán quá lâu làm các thao tác khác trên cùng quán chờ theo.
+- **Bất biến giấy hiện hành (FR-014b) chỉ do mã bảo đảm:** `V1` không có chỉ mục duy nhất cho "mỗi loại một giấy chờ và một giấy hợp lệ" và PostgreSQL chạy ở mức READ COMMITTED, nên bất biến chỉ được giữ nhờ khóa dòng `restaurants` ở đầu mỗi thao tác ghi. Muốn bảo đảm ở DB thì cần `V3` (chỉ mục duy nhất một phần), chưa làm vì spec chốt không cần `V3`.
+- **`response-timeout` 10 giây của Gateway chưa tinh chỉnh:** smoke đo hai tệp 5 MiB chỉ mất 519 ms nên chưa cần đổi; hai tệp 10 MiB (mức tối đa) chưa được đo.
+- **Mức bằng chứng cho kiểm thử đồng thời không đều nhau:**
+  - `ConcurrentUploadTest`: chỉ kịch bản (1) (hai lần nộp cùng loại cho quán đã duyệt) được chứng minh bằng đột biến bỏ khóa: đổi `findByOwnerIdForUpdate` thành `findByOwnerId` làm kịch bản đỏ ngay ở vòng 1. Kịch bản (2) (nộp giấy đồng thời với Admin duyệt giấy chờ) chưa bị đột biến đó bắt trong 20 vòng vì cửa sổ cạnh tranh hẹp; kịch bản (3) (hai loại khác nhau) không phải phép thử khóa.
+  - `ConcurrentReviewTest`: đột biến đổi `findByIdForUpdate` thành `findById` làm 7 trong 8 kịch bản đỏ. Kịch bản "duyệt giấy khi hồ sơ đang được duyệt" không bị đột biến bắt, vì nó kiểm bất biến sau mọi thứ tự xen kẽ hợp lệ chứ không kiểm khóa.
+  - Phép thử hai `curl.exe` song song ở smoke chỉ là **kiểm nhanh một lần**: hai tiến trình khởi động cách nhau khoảng 36 ms nên có thể không chồng nhau thật; không phải bằng chứng đồng thời. Bằng chứng kỹ nằm ở `ConcurrentReviewTest`.
+- **Log lỗi cơ sở dữ liệu bị tắt có chủ đích ở `restaurant-service`:** thông báo lỗi gốc của PostgreSQL chứa nội dung dòng bị từ chối (`Failing row contains ...`: số điện thoại, địa chỉ, tên tệp gốc), nên logger `org.hibernate.orm.jdbc.error` đặt `OFF` và `ExceptionHandlerExceptionResolver` ghim `INFO`. Lỗi 500 chỉ ghi tên lớp ngoại lệ, tên lớp nguyên nhân gốc và vị trí khung đầu của stack, không có stack trace đầy đủ; đánh đổi là khó chẩn đoán hơn. **`identity-service` và các service khác chưa được kiểm** và có thể vẫn ghi chi tiết dòng bị từ chối của PostgreSQL ở mức WARN hoặc ERROR; việc này ngoài phạm vi 004, cần xử lý riêng.
+- **Một lần `409 STALE_VERSION` ngắt quãng chưa xác định nguyên nhân:** trong lúc làm smoke có một lần ở vòng 2 của kịch bản gửi lại bị `409 STALE_VERSION`; nguyên nhân chưa xác định, không tái hiện được qua hơn mười lần chạy sau đó (kể cả sáu lần liên tiếp sau khi làm cứng script). Script đã được làm cứng (kiểm mã HTTP khi đọc `version`, ghi `version` đã gửi và `version` trong DB ngay sau) để chẩn đoán nếu tái diễn.
+- **`503` từ Gateway sau khi khởi động lại `restaurant-service` trong Docker:** khoảng 40 đến 60 giây sau `docker compose restart restaurant-service`, Gateway trả `503` dù container đã `healthy` (Eureka báo `DOWN` rồi `UP`, Gateway làm mới danh sách instance chậm hơn). Có vẻ là độ trễ làm mới của Eureka và Gateway; chưa đo riêng. Tệp trong volume không bị ảnh hưởng.
+- **`docker compose stop` làm container thoát mã 137:** cả ba container ứng dụng (`api-gateway`, `identity-service`, `restaurant-service`) thoát mã 137 (SIGKILL) khi dừng; vì có cả `api-gateway` và `identity-service` (cùng mẫu từ tính năng 001) nên đây là hiện tượng chung chứ không riêng `restaurant-service`. Chưa tìm nguyên nhân.
+- **Dữ liệu thử của smoke để lại trong `identity_db` và `restaurant_db`:** tài khoản `smoke...` và hồ sơ đã duyệt hoặc từ chối, cùng các sự kiện outbox còn `PENDING` (chưa có job phát). Phải dọn dữ liệu dev trước khi demo hoặc trước khi bật job phát outbox, nếu không các sự kiện thử sẽ bị phát đi.
+- **Access token chỉ sống 15 phút:** kịch bản smoke dài nên đoạn cuối (T092) phải đăng nhập lại để lấy token mới.
+- **Ba `Dockerfile` cũ bị đổi, không chỉ một:** D6 ghi ba `Dockerfile` (`api-gateway`, `discovery-server`, `identity-service`), mỗi tệp đúng một dòng `COPY restaurant-service/pom.xml`; tài liệu nhắc riêng ngoại lệ ở `identity-service` vì mô tả đầu vào cấm sửa thư mục đó. Cần chép một dòng tương ứng mỗi khi POM cha thêm module mới.
+- **Eureka: `instanceId` chứa tên máy khi chạy trên máy host:** `ipAddr` và `hostName` là địa chỉ IP (`prefer-ip-address`, FR-045), nhưng `instanceId` có dạng `<tên máy>.<miền>:restaurant-service:8084`. Đó là định danh nội bộ của Eureka, không phải địa chỉ gọi.
+
+### 12.4 Việc kế tiếp
+
+- Ảnh quán (logo, ảnh bìa): **dự kiến làm cùng ảnh món ở 005, chưa chốt chính thức.** Mô tả quán và giờ mở cửa chưa có kế hoạch.
+- Job phát outbox lên Kafka khi có notification-service.
+- Kiểm `identity-service` và các service khác về log lỗi PostgreSQL chứa nội dung dòng bị từ chối (xem hạn chế ở 12.3).
+- Trước khi demo: dọn dữ liệu thử của smoke, đổi mật khẩu dev của 6 role và mật khẩu Admin seed.

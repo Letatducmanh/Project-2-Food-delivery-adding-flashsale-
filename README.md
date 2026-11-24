@@ -78,7 +78,7 @@ Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) ho�
 | 8084 | restaurant-service (API) | | Không publish ra máy host; chỉ Gateway nối tới. Chạy từ máy host thì nghe trên máy dev |
 | 8085 | restaurant-service (quản trị) | | Cổng actuator cho healthcheck, không publish ra máy host |
 
-Cổng quản trị `8081` của gateway và `8083` của identity-service (kiểm tra sức khỏe cho Docker), cùng cổng API `8082` của identity-service, không bao giờ được publish ra máy host trong Compose: identity-service chỉ nhận yêu cầu qua Gateway. Chạy từ máy host thì 8082 và 8083 nghe trên máy dev.
+Cổng quản trị `8081` của gateway, `8083` của identity-service và `8085` của restaurant-service (kiểm tra sức khỏe cho Docker), cùng cổng API `8082` của identity-service và `8084` của restaurant-service, không bao giờ được publish ra máy host trong Compose: identity-service và restaurant-service chỉ nhận yêu cầu qua Gateway. Chạy từ máy host thì 8082, 8083, 8084 và 8085 nghe trên máy dev.
 
 ## Xử lý xung đột cổng
 

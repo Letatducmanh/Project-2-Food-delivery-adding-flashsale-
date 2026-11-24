@@ -1,11 +1,11 @@
-# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service.
+# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service, restaurant-service.
 #
 # Hai chế độ:
 #   Mặc định (phát triển): docker compose up -d --build
-#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway và identity-service
-#       (hai service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
+#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service và restaurant-service
+#       (ba service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
 #   Demo / kiểm thử tích hợp: docker compose --profile gateway up -d --build
-#       dựng thêm api-gateway và identity-service trong container (cùng nhóm service ứng dụng).
+#       dựng thêm api-gateway, identity-service và restaurant-service trong container (cùng nhóm service ứng dụng).
 # Dừng:       docker compose down         (giữ dữ liệu; thêm --profile gateway nếu đã bật gateway)
 # Xóa sạch:   docker compose down -v      (xóa cả dữ liệu; bắt buộc sau khi sửa database/postgres-init
 #                                          vì script khởi tạo chỉ chạy lần đầu)
