@@ -636,6 +636,70 @@ function Test-OperatingStatus([string]$Label, $Account, [long]$Id, [string]$Stat
     Add-Result "DB: hồ sơ $Id sau ca nhận đơn '$Label'" $want $st ($st -eq $want)
 }
 
+# --- Hàm hỗ trợ T092 (bảo mật, JWT, curl song song) ------------------------------------------------------------------------
+
+# base64url đúng chuẩn (RFC 7515): giải mã thay - thành + và _ thành /, đệm = cho đủ bội số 4; mã hóa bỏ đệm =, đổi + thành - và / thành _.
+function ConvertFrom-Base64Url([string]$Text) {
+    $s = $Text.Replace('-', '+').Replace('_', '/')
+    switch ($s.Length % 4) {
+        0 { }
+        2 { $s += '==' }
+        3 { $s += '=' }
+        default { throw 'base64url không hợp lệ (độ dài chia 4 dư 1)' }
+    }
+    return [System.Convert]::FromBase64String($s)
+}
+
+function ConvertTo-Base64Url([byte[]]$Bytes) {
+    return [System.Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+# Đăng nhập lại để có access token còn hạn dài (15 phút) ngay trước khi dùng.
+function Get-FreshToken($Account) {
+    $l = Login $Account.Email $Account.Password
+    if ($l.Status -ne 200 -or -not $l.Json.accessToken) { throw "Đăng nhập lại $($Account.Email) trả mã $($l.Status): $($l.Text)" }
+    return [string]$l.Json.accessToken
+}
+
+# Tách JWT thành ba phần; trả @{ Header; Payload; Signature; PayloadText } (PayloadText là JSON của phần payload).
+function Split-Jwt([string]$Jwt) {
+    $parts = $Jwt.Split('.')
+    if ($parts.Count -ne 3) { throw "JWT không có đúng ba phần ($($parts.Count))" }
+    return @{ Header = $parts[0]; Payload = $parts[1]; Signature = $parts[2]
+        PayloadText = [System.Text.Encoding]::UTF8.GetString((ConvertFrom-Base64Url $parts[1])) }
+}
+
+# Khởi động MỘT curl.exe duyệt hồ sơ (POST /admin/restaurants/{id}/approve) và trả ngay, không chờ. Cấu hình (URL, header có
+# token, tệp thân, write-out mã HTTP) ghi ra tệp --config trong thư mục tạm nên không phải nhồi gì qua đối số dòng lệnh.
+# Lời gọi này không qua Invoke-Curl nên tự gọi Add-CurlCall.
+function Start-ApproveCurl([long]$RestId, [string]$Token, [string]$Tag) {
+    $body = (Join-Path $tmpDir "par-$Tag.body").Replace('\', '/')
+    $cfg = Join-Path $tmpDir "par-$Tag.cfg"
+    $code = Join-Path $tmpDir "par-$Tag.code"
+    $lines = @('silent', 'show-error', 'request = "POST"', "url = `"$rsGw/admin/restaurants/$RestId/approve`"",
+        "header = `"Authorization: Bearer $Token`"", "output = `"$body`"", 'write-out = "%{http_code}"')
+    [System.IO.File]::WriteAllLines($cfg, $lines, $utf8NoBom)
+    Add-CurlCall
+    $p = Start-Process -FilePath 'curl.exe' -ArgumentList @('--config', ('"' + $cfg + '"')) -RedirectStandardOutput $code -WindowStyle Hidden -PassThru
+    $null = $p.Handle   # nắm handle ngay để ExitCode còn đọc được dù tiến trình xong rất nhanh
+    return @{ Process = $p; Code = $code; Body = $body.Replace('/', '\') }
+}
+
+# Chờ curl.exe song song xong rồi đọc mã HTTP và thân: @{ Status; Text; Json; Exit }.
+function Wait-ApproveCurl($Job) {
+    $done = $Job.Process.WaitForExit(30000)
+    $status = 0
+    $codeText = ''
+    if (Test-Path -LiteralPath $Job.Code) { $codeText = ([System.IO.File]::ReadAllText($Job.Code)).Trim() }
+    [void][int]::TryParse($codeText, [ref]$status)
+    $text = ''
+    if (Test-Path -LiteralPath $Job.Body) { $text = [System.IO.File]::ReadAllText($Job.Body, [System.Text.Encoding]::UTF8) }
+    $json = $null
+    if ($text.Trim().StartsWith('{')) { try { $json = $text | ConvertFrom-Json } catch { $json = $null } }
+    $exit = if ($done) { $Job.Process.ExitCode } else { 'hết 30 giây' }
+    return @{ Status = $status; Text = $text; Json = $json; Exit = $exit }
+}
+
 # --- Kiểm DB (chỉ theo mã hồ sơ hoặc chủ quán của lượt chạy này, không đếm toàn bảng) -----------------------------------
 
 function Get-EventCount([long]$RestaurantId, [string]$Type = '') {
@@ -1596,9 +1660,135 @@ Add-Result 'US5: không còn giấy chờ của quán đã duyệt nào do lư�
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# KỊCH BẢN còn lại: T092 (bảo mật qua Gateway thật, tệp mất) thêm vào đây. Dùng $owner1..4, $customer, $admin (Token), $testFiles,
-# Invoke-Api, Invoke-Multipart, Get-MeChecked, Get-MeVersion, Confirm-Versioned, Check, Add-Result, Add-Skipped, $measures, $myIds.
+Section 'T092 – Bảo mật qua Gateway thật (D13): header giả, token sửa payload, sai vai trò, không token'
 # ---------------------------------------------------------------------------------------------------------------
+# Token được đăng nhập lại ngay trước khi dùng (access token sống 15 phút, script chạy vài phút). Tài khoản: chủ quán 1 (quán
+# APPROVED của lượt này) cho (a) và (b); khách hàng cho (c).
+try {
+$tokOwner = Get-FreshToken $owner1
+
+# (a) header giả: Gateway xóa X-User-* do client gửi rồi đặt lại từ JWT
+$fakeHdr = @{ Authorization = "Bearer $tokOwner"; 'X-User-Roles' = 'ADMIN'; 'X-User-Id' = '1' }
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending" -Headers $fakeHdr
+Check 'T092 (a): token chủ quán kèm header giả X-User-Roles: ADMIN và X-User-Id: 1 gọi /admin/restaurants/pending' '403 FORBIDDEN (vai trò lấy từ token, header giả bị bỏ)' $r 403 {
+    param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers $fakeHdr
+Check 'T092 (a): GET /restaurants/me với cùng token và header giả' '200, đúng quán của chủ quán 1 (ownerId bằng id thật trong token, không phải 1)' $r 200 {
+    param($x) ($x.Json.id -eq $rest1Id) -and ($x.Json.ownerId -eq $owner1.Id) -and ($x.Json.ownerId -ne 1) } 'id và ownerId của chủ quán 1, ownerId khác 1'
+
+# (b) token sửa payload, giữ nguyên header và chữ ký
+$jwt = Split-Jwt $tokOwner
+$claimNames = (@(($jwt.PayloadText | ConvertFrom-Json).PSObject.Properties.Name) | Sort-Object) -join ','
+$hasRoles = ($jwt.PayloadText -match '"roles"\s*:\s*\[\s*"MERCHANT"\s*\]')
+Add-Result 'T092 (b): payload thật của token chủ quán có claim roles = ["MERCHANT"]' 'có claim roles chứa MERCHANT' "các claim: $claimNames; payload: $($jwt.PayloadText)" $hasRoles
+# đối chứng dương: giải mã base64url rồi mã hóa lại KHÔNG đổi gì
+$tokRound = "$($jwt.Header).$(ConvertTo-Base64Url ([System.Text.Encoding]::UTF8.GetBytes($jwt.PayloadText))).$($jwt.Signature)"
+$sameToken = ($tokRound -ceq $tokOwner)
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers @{ Authorization = "Bearer $tokRound" }
+Add-Result 'T092 (b) đối chứng dương: token giải mã rồi mã hóa lại base64url KHÔNG đổi gì vẫn gọi được đường chủ quán' '200, đúng quán chủ quán 1, token mã hóa lại giống nguyên bản' `
+    "mã $($r.Status); ownerId $($r.Json.ownerId); token mã hóa lại giống nguyên bản: $sameToken" (($r.Status -eq 200) -and ($r.Json.ownerId -eq $owner1.Id) -and $sameToken)
+# ca sửa: roles thành ["ADMIN"]
+$forgedText = [regex]::Replace($jwt.PayloadText, '"roles"\s*:\s*\[[^\]]*\]', '"roles":["ADMIN"]')
+$forgedParts = @{ Header = $jwt.Header; Payload = (ConvertTo-Base64Url ([System.Text.Encoding]::UTF8.GetBytes($forgedText))); Signature = $jwt.Signature }
+$forgedTok = "$($forgedParts.Header).$($forgedParts.Payload).$($forgedParts.Signature)"
+$decodedForged = [System.Text.Encoding]::UTF8.GetString((ConvertFrom-Base64Url $forgedParts.Payload))
+Add-Result 'T092 (b): token sửa có roles ["ADMIN"], payload khác bản gốc, header và chữ ký giữ nguyên' 'roles ADMIN; chỉ payload đổi' "payload sau khi sửa: $decodedForged" `
+    (($decodedForged -match '"roles"\s*:\s*\[\s*"ADMIN"\s*\]') -and ($forgedText -cne $jwt.PayloadText) -and ($forgedParts.Header -ceq $jwt.Header) -and ($forgedParts.Signature -ceq $jwt.Signature))
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending" -Headers @{ Authorization = "Bearer $forgedTok" }
+Check 'T092 (b): token sửa payload (roles thành ADMIN, giữ chữ ký) gọi /admin/restaurants/pending' '401 UNAUTHENTICATED (chữ ký không khớp)' $r 401 { param($x) Test-Code $x 'UNAUTHENTICATED' } 'code=UNAUTHENTICATED'
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers @{ Authorization = "Bearer $forgedTok" }
+Check 'T092 (b): token sửa payload gọi cả đường chủ quán /restaurants/me' '401 UNAUTHENTICATED' $r 401 { param($x) Test-Code $x 'UNAUTHENTICATED' } 'code=UNAUTHENTICATED'
+
+# (c) sai vai trò và không token
+$tokCust = Get-FreshToken $customer
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers @{ Authorization = "Bearer $tokCust" }
+Check 'T092 (c): token khách hàng gọi đường Merchant GET /restaurants/me' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending" -Headers @{ Authorization = "Bearer $tokCust" }
+Check 'T092 (c): token khách hàng gọi đường Admin GET /admin/restaurants/pending' '403 FORBIDDEN' $r 403 { param($x) Test-Code $x 'FORBIDDEN' } 'code=FORBIDDEN'
+$r = Invoke-Api -Method GET -Url "$rsGw/restaurants/me"
+Check 'T092 (c): không token gọi đường Merchant GET /restaurants/me' '401 UNAUTHENTICATED' $r 401 { param($x) Test-Code $x 'UNAUTHENTICATED' } 'code=UNAUTHENTICATED'
+$r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending"
+Check 'T092 (c): không token gọi đường Admin GET /admin/restaurants/pending' '401 UNAUTHENTICATED' $r 401 { param($x) Test-Code $x 'UNAUTHENTICATED' } 'code=UNAUTHENTICATED'
+} catch {
+    Add-Result 'T092 (a)(b)(c): nhánh bảo mật chạy hết không lỗi ngoài dự kiến' 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message) (dòng $($_.InvocationInfo.ScriptLineNumber))" $false
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+Section 'T092 (e) – Hai curl.exe song song duyệt cùng một hồ sơ (kiểm nhanh một lần)'
+# ---------------------------------------------------------------------------------------------------------------
+# Tài khoản MỚI chỉ cho ca này (chủ quán 5): cần một hồ sơ PENDING có hai giấy đã duyệt mà chưa ai duyệt hồ sơ; kết thúc ở APPROVED.
+try {
+$owner5 = New-TestAccount 'merchant' 'MERCHANT' 'chu quan 5 (T092 song song)' "smoke4$sfx.o5@example.com"
+if (-not $owner5.Ok) { throw 'Chủ quán 5 không có token: bỏ ca song song.' }
+$r5 = Submit-Restaurant $owner5 (New-ValidFields "Quan Smoke4 $sfx E" '0944 555 666' ([string[]]@('8'))) (New-ValidFiles)
+Check 'T092 (e): chủ quán 5 nộp hồ sơ hợp lệ' '201, PENDING' $r5 201 { param($x) $x.Json.approvalStatus -eq 'PENDING' } 'PENDING'
+if ($r5.Status -ne 201) { throw 'Chủ quán 5 nộp hồ sơ không thành công: bỏ ca song song.' }
+$rest5Id = [long]$r5.Json.id
+$myIds.Add($rest5Id)
+$tokAdmin = Get-FreshToken @{ Email = $adminEmail; Password = $adminPassword }
+$admin.Token = $tokAdmin
+foreach ($d in @($r5.Json.documents)) { Invoke-AdminDoc 'T092 (e)' $rest5Id $d 'approve' }
+$evBefore5 = Get-EventCount $rest5Id
+# hai tiến trình curl.exe khởi động liên tiếp rồi cùng chờ
+$j1 = Start-ApproveCurl $rest5Id $tokAdmin 'a'
+$j2 = Start-ApproveCurl $rest5Id $tokAdmin 'b'
+$o1 = Wait-ApproveCurl $j1
+$o2 = Wait-ApproveCurl $j2
+$codes = (@($o1.Status, $o2.Status) | Sort-Object) -join ','
+$loser = @($o1, $o2) | Where-Object { $_.Status -eq 409 } | Select-Object -First 1
+$cut = { param($t) $s = "$t"; if ($s.Length -gt 400) { $s.Substring(0, 400) + '…' } else { $s } }
+$both = "curl 1: mã $($o1.Status), thoát $($o1.Exit), thân: $(& $cut $o1.Text) || curl 2: mã $($o2.Status), thoát $($o2.Exit), thân: $(& $cut $o2.Text)"
+Add-Result 'T092 (e): hai curl.exe song song duyệt cùng một hồ sơ (kiểm nhanh một lần; kiểm kỹ ở ConcurrentReviewTest)' 'đúng một 200 và một 409 ALREADY_PROCESSED, không 5xx' $both `
+    (($codes -eq '200,409') -and ($null -ne $loser) -and ($loser.Json.code -eq 'ALREADY_PROCESSED'))
+$evA = Get-EventCount $rest5Id 'RestaurantApproved'
+$evAll5 = Get-EventCount $rest5Id
+Add-Result "DB: hồ sơ $rest5Id có đúng một RestaurantApproved (và không sự kiện nào khác) sau hai lần duyệt song song" '1 và 1' "$evA và $evAll5 (trước đó $evBefore5)" (($evA -eq '1') -and ($evAll5 -eq '1'))
+$st5 = Get-RestaurantState $rest5Id
+Add-Result "DB: hồ sơ $rest5Id sau hai lần duyệt song song" 'APPROVED|PAUSED|<version>' $st5 ($st5 -like 'APPROVED|PAUSED|*')
+$q5 = Find-InQueue $rest5Id
+Add-Result "T092 (e): hồ sơ $rest5Id đã duyệt không còn trong hàng chờ" 'không thấy' (Format-QueueResult $q5) (($q5.Status -eq 200) -and ($null -eq $q5.Found))
+Test-NoOrphanFiles 'sau ca duyệt song song'
+} catch {
+    Add-Result 'T092 (e): ca duyệt song song chạy hết không lỗi ngoài dự kiến' 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message) (dòng $($_.InvocationInfo.ScriptLineNumber))" $false
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+Section 'T092 (d) – Tệp mất khỏi kho (CUỐI CÙNG: ca này làm kho thiếu đúng một tệp)'
+# ---------------------------------------------------------------------------------------------------------------
+# Đặt sau mọi kiểm "không có tệp mồ côi". Giấy dùng: giấy phép của hồ sơ chủ quán 2 (do script tạo, hồ sơ đã REJECTED).
+try {
+$docMiss = $docBL2
+$urlMiss = Get-DbValue "select file_url from restaurant_documents where id = $($docMiss.id) and restaurant_id = $rest2Id"
+$statusBefore = Get-DbValue "select status from restaurant_documents where id = $($docMiss.id)"
+if ($null -eq $script:docsDir) {
+    Add-Skipped 'T092 (d): xóa tay tệp của một giấy rồi tải qua đường chủ quán và đường Admin' '500 DOCUMENT_FILE_MISSING, thân không lộ đường dẫn' $script:docsDirWhy
+} else {
+    $fileMiss = Join-Path $script:docsDir $urlMiss
+    $existed = Test-Path -LiteralPath $fileMiss
+    if ($existed) { Remove-Item -LiteralPath $fileMiss -Force }
+    $gone = -not (Test-Path -LiteralPath $fileMiss)
+    Add-Result "T092 (d): tệp của giấy $($docMiss.id) (hồ sơ $rest2Id) có trong kho rồi đã bị xóa tay" 'tồn tại rồi biến mất' "tồn tại: $existed; sau khi xóa còn: $(-not $gone)" ($existed -and $gone)
+    $owner2.Token = Get-FreshToken $owner2
+    $admin.Token = Get-FreshToken @{ Email = $adminEmail; Password = $adminPassword }
+    $viaOwner = Invoke-Api -Method GET -Url "$rsGw/restaurants/me/documents/$($docMiss.id)/file" -Headers (Get-AuthHeader $owner2)
+    $viaAdmin = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest2Id/documents/$($docMiss.id)/file" -Headers (Get-AuthHeader $admin)
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($urlMiss)
+    $needles = @($script:docsDir, $script:docsDir.Replace('\', '\\'), $script:docsDir.Replace('\', '/'), 'restaurant-documents', $urlMiss, $stem, ':\', ':\\', 'Exception', 'java.', 'NoSuchFile', '.part')
+    foreach ($pair in @(@('chủ quán', $viaOwner), @('Admin', $viaAdmin))) {
+        $who = $pair[0]
+        $resp = $pair[1]
+        $bodyNoTrace = [regex]::Replace("$($resp.Text)", '"traceId"\s*:\s*"[^"]*"', '')
+        $hits = @($needles | Where-Object { $bodyNoTrace.IndexOf($_, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 })
+        Add-Result "T092 (d): tải giấy đã mất tệp qua đường $who" '500 DOCUMENT_FILE_MISSING; thân không chứa đường dẫn kho, tên tệp lưu, ổ đĩa hay tên lớp ngoại lệ' `
+            "mã $($resp.Status); code $($resp.Json.code); chuỗi lộ: $(if ($hits.Count -eq 0) { 'không' } else { $hits -join ' | ' }); thân: $($resp.Text)" `
+            (($resp.Status -eq 500) -and ($resp.Json.code -eq 'DOCUMENT_FILE_MISSING') -and ($hits.Count -eq 0))
+    }
+    $statusAfter = Get-DbValue "select status from restaurant_documents where id = $($docMiss.id)"
+    Add-Result "DB: trạng thái giấy $($docMiss.id) không đổi sau hai lần tải thất bại" $statusBefore $statusAfter ($statusAfter -eq $statusBefore)
+}
+} catch {
+    Add-Result 'T092 (d): ca tệp mất chạy hết không lỗi ngoài dự kiến' 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message) (dòng $($_.InvocationInfo.ScriptLineNumber))" $false
+}
 
 } catch {
     Add-Result 'Script chạy hết không lỗi ngoài dự kiến' 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message) (dòng $($_.InvocationInfo.ScriptLineNumber); $(($_.ScriptStackTrace -split "`n")[0]); .NET: $((("$($_.Exception.StackTrace)" -split "`n") | Select-Object -First 3) -join ' | '))" $false
