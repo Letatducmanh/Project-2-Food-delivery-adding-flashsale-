@@ -97,6 +97,15 @@
 **Luồng chính:** (1) Merchant mở "Thông tin nhà hàng"; restaurant-service trả hồ sơ quán của `X-User-Id` (mỗi Merchant một quán). (2) Sửa tên, địa chỉ, số điện thoại, ảnh, **phí giao hàng** (mức cố định, mặc định 0, `delivery_fee` ≥ 0) và chọn lại 1–2 loại hình. (3) restaurant-service kiểm tra và lưu (khóa lạc quan `version`), xóa cache `restaurant:detail::{id}`. (4) «extend» UC22.1: tải giấy tờ cơ sở mới (PDF/JPEG/PNG, ≤ 10 MB); hệ thống thêm dòng `restaurant_documents` `PENDING`; **quán vẫn hoạt động bình thường trong lúc chờ Admin xem lại**; khi Admin duyệt giấy mới thì giấy cũ cùng loại chuyển `SUPERSEDED`.
 **Ngoại lệ:** quá 2 hoặc 0 loại hình, sai định dạng/dung lượng tệp: báo lỗi. Hai người sửa cùng lúc (`version`): báo "dữ liệu đã thay đổi, tải lại". Quán chưa duyệt: Merchant không vào được màn này (chỉ xem trạng thái hồ sơ).
 
+**Quy tắc bổ sung từ 004** (tính năng `004-nha-hang`, 2026-11-25; các mục trên giữ nguyên, hợp đồng chi tiết ở `specs/004-nha-hang/contracts/restaurant-api.md`):
+
+- **Chưa làm ở 004:** ảnh quán (logo, ảnh bìa) chưa làm ở 004, dời sang một tính năng sau cùng đường tải và xem ảnh công khai, nên UC22 chưa trọn phần ảnh. Mô tả quán và giờ mở/đóng cửa cũng chưa làm. Bước xóa cache `restaurant:detail::{id}` ở luồng chính không có ở 004 vì chưa có cache.
+- **Quy tắc theo ĐM-09:** ngoài quán `APPROVED`, Merchant có hồ sơ `REJECTED` được sửa thông tin và loại hình (`PUT /restaurants/me`, hồ sơ vẫn `REJECTED` cho tới khi gửi lại), được tải lại giấy không đạt (giấy hiện hành đang `PENDING` hoặc `REJECTED` thì thay được; giấy hiện hành đã `APPROVED` bị khóa, trả `409 DOCUMENT_LOCKED`), rồi gửi lại (`POST /restaurants/me/resubmit`) để hồ sơ về `PENDING`: lý do từ chối cũ bị xóa, hồ sơ xuất hiện lại ở hàng chờ của Admin theo thời điểm gửi lần đầu, không giới hạn số lần gửi lại. Gửi lại bị chặn (`409 DOCUMENTS_REJECTED`) khi giấy hiện hành của một loại còn `REJECTED`. Hồ sơ `PENDING` khóa hoàn toàn: Merchant chỉ xem, sửa thông tin hay nộp giấy đều trả `409 RESTAURANT_LOCKED`. Quán `APPROVED` sửa thông tin có hiệu lực ngay, vẫn `APPROVED` và không vào lại hàng chờ.
+- **Giấy hiện hành:** giấy hiện hành của một loại là giấy `APPROVED` nếu có; nếu không thì là giấy duy nhất còn lại ở trạng thái `PENDING` hoặc `REJECTED`. Mỗi loại tối đa một giấy chờ xem. Khi quán `APPROVED` nộp giấy mới, giấy `PENDING` hoặc `REJECTED` cũ cùng loại chuyển `SUPERSEDED` (đã được thay) ngay, giấy `APPROVED` giữ nguyên và quán vẫn hoạt động. Admin có danh sách quán đã duyệt có giấy mới chờ xem (`GET /admin/restaurants/pending-documents`).
+- **Khóa lạc quan:** `version` do client gửi ở sửa thông tin và gửi lại; lấy từ `GET /restaurants/me`. `version` cũ trả `409 STALE_VERSION`, Merchant phải mở lại hồ sơ.
+- **Phí giao hàng:** `deliveryFee` tùy chọn khi nộp hồ sơ (bỏ qua là 0) và khi sửa (bỏ qua là giữ nguyên); số nguyên đồng từ 0 đến tối đa 1 000 000 đồng, ngoài khoảng hoặc không phải số nguyên trả `400 VALIDATION_ERROR`.
+- **Giới hạn kích thước tệp giấy tờ:** mỗi tệp tối đa 10 MiB (10 485 760 byte) theo hợp đồng và V1; ghi "≤ 10 MB" ở các mục trên được hiểu theo giới hạn này.
+
 ## UC23 – Cập nhật trạng thái hoạt động
 
 | Mục | Nội dung |
@@ -107,6 +116,13 @@
 
 **Luồng chính:** (1) Merchant mở bảng điều khiển quán. (2) UC23.1: bật `OPEN` hoặc `PAUSED`; restaurant-service chỉ cho `OPEN` khi quán `APPROVED` (CHECK ở DB). (3) UC23.2: bật/tắt `is_available` của từng món; **không cần duyệt lại**. (4) restaurant-service lưu và xóa cache thực đơn/chi tiết.
 **Quy tắc:** quán `PAUSED` không nhận đơn mới; đơn đã có vẫn xử lý bình thường. order-service kiểm tra trạng thái này (và món còn bán) khi đặt hàng (UC14 bước 5). Đơn Flash Sale không phụ thuộc `is_available` lúc giữ suất nhưng phụ thuộc trạng thái `APPROVED` của món lúc đăng ký (UC27).
+
+**Quy tắc bổ sung từ 004** (tính năng `004-nha-hang`, 2026-11-25; các mục trên giữ nguyên, hợp đồng chi tiết ở `specs/004-nha-hang/contracts/restaurant-api.md`):
+
+- **Bật hoặc tạm ngưng nhận đơn (UC23.1):** `PUT /restaurants/me/operating-status` với thân `{ "status": "OPEN" }` hoặc `{ "status": "PAUSED" }`; `status` thiếu hoặc khác hai giá trị này trả `400 VALIDATION_ERROR`.
+- **Thao tác lặp lại:** gửi đúng trạng thái đang có (đang `OPEN` mà gửi `OPEN`, đang `PAUSED` mà gửi `PAUSED`) vẫn thành công `200` và giữ nguyên.
+- **`OPEN` chỉ khi quán `APPROVED`:** hồ sơ `PENDING` hoặc `REJECTED` gửi `OPEN` trả `409 RESTAURANT_STATE_INVALID` ("chỉ quán đã duyệt mới được nhận đơn"); `PAUSED` luôn hợp lệ.
+- **Ảnh hưởng đến `version`:** bật hoặc tạm ngưng làm tăng `version` của hồ sơ khi trạng thái thật sự đổi; đặt đúng trạng thái đang có thì `version` không đổi. Vì vậy trang sửa thông tin (UC22) đang mở với `version` cũ nhận `409 STALE_VERSION` ở lần lưu kế tiếp và phải mở lại hồ sơ.
 
 ## UC24 – Quản lý thực đơn
 
