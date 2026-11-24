@@ -411,13 +411,13 @@ function Test-QueueOrder($Items) {
 
 # Tìm hồ sơ theo id trong hàng chờ của Admin, duyệt từng trang (không giả định nằm ở trang đầu) cho tới khi thấy hoặc hết
 # trang. Trả về @{ Found; Pages; Items; Status; Text }; Status khác 200 nghĩa là một trang trả lỗi.
-function Find-InQueue([long]$RestaurantId, [int]$Size = 100) {
+function Find-InQueue([long]$RestaurantId, [int]$Size = 100, [string]$Kind = 'pending') {
     $all = New-Object System.Collections.Generic.List[object]
     $found = $null
     $page = 0
     $pages = 0
     while ($true) {
-        $r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/pending?page=$page&size=$Size" -Headers (Get-AuthHeader $admin)
+        $r = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/${Kind}?page=$page&size=$Size" -Headers (Get-AuthHeader $admin)
         if ($r.Status -ne 200) { return @{ Found = $null; Pages = $pages; Items = $all; Status = $r.Status; Text = "$($r.Text) $($r.Error)" } }
         foreach ($it in @($r.Json.content)) {
             $all.Add($it)
@@ -436,6 +436,7 @@ function Format-QueueResult($Q) {
     $summary = "$($Q.Items.Count) hồ sơ qua $($Q.Pages) trang"
     if ($Q.Status -ne 200) { return "trang hàng chờ trả mã $($Q.Status): $($Q.Text)" }
     if ($null -eq $Q.Found) { return "không thấy ($summary)" }
+    if ($null -ne $Q.Found.pendingDocuments) { return "thấy ($summary); $(@($Q.Found.pendingDocuments).Count) giấy chờ" }
     $c = $Q.Found.documentCounts
     return "thấy ($summary); pending=$($c.pending) approved=$($c.approved) rejected=$($c.rejected)"
 }
@@ -481,10 +482,18 @@ function Confirm-Versioned([string]$Scenario, [string]$Expected, $Response, [int
 function Get-DocOf($View, [string]$Type) { return @($View.documents | Where-Object { $_.docType -eq $Type })[0] }
 
 # PUT /restaurants/me: thay toàn bộ thông tin và loại hình (JSON; cuisineIds là mảng số).
-function Update-Restaurant($Account, [int]$Version, [string]$Name, [int[]]$Cuisines) {
-    return Invoke-Api -Method PUT -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $Account) -Body ([ordered]@{
-            version = $Version; name = $Name; phone = '0933 111 222'; street = '12 Nguyen Trai'; ward = 'Phuong Ben Thanh'
-            province = 'TP. Ho Chi Minh'; cuisineIds = $Cuisines })
+# $DeliveryFee không truyền (hoặc $null) thì không đưa trường deliveryFee vào thân (FR-022: vắng = giữ nguyên); truyền giá trị
+# bất kỳ (số, số thập phân, chuỗi) thì gửi nguyên giá trị đó.
+function Update-Restaurant($Account, [int]$Version, [string]$Name, [int[]]$Cuisines, [string]$Street = '12 Nguyen Trai', $DeliveryFee = $null) {
+    $body = [ordered]@{
+        version = $Version; name = $Name; phone = '0933 111 222'; street = $Street; ward = 'Phuong Ben Thanh'
+        province = 'TP. Ho Chi Minh'; cuisineIds = $Cuisines }
+    if ($null -ne $DeliveryFee) { $body['deliveryFee'] = $DeliveryFee }
+    return Invoke-Api -Method PUT -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $Account) -Body $body
+}
+
+function Send-OperatingStatus($Account, $Body) {
+    return Invoke-Api -Method PUT -Url "$rsGw/restaurants/me/operating-status" -Headers (Get-AuthHeader $Account) -Body $Body
 }
 
 function Send-Resubmit($Account, [int]$Version) {
@@ -513,21 +522,21 @@ function Get-CuisineOrder([long]$Id) {
 
 function Test-NoOrphanFiles([string]$Case) {
     if ($null -eq $script:docsDir) {
-        Add-Skipped "US3 sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' $script:docsDirWhy
+        Add-Skipped "Sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' $script:docsDirWhy
         return
     }
     $orphans = Get-OrphanFiles
     if ($null -eq $orphans) {
-        Add-Result "US3 sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' 'không đọc được DB' $false
+        Add-Result "Sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' 'không đọc được DB' $false
     } else {
-        Add-Result "US3 sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' "$(@($orphans).Count) tệp: $(@($orphans) -join ', ')" (@($orphans).Count -eq 0)
+        Add-Result "Sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' "$(@($orphans).Count) tệp: $(@($orphans) -join ', ')" (@($orphans).Count -eq 0)
     }
 }
 
 # Sau một ca lỗi: hồ sơ không đổi gì so với ảnh chụp trước ca đó và kho tệp không có tệp mồ côi.
 function Test-Unchanged([string]$Case, [long]$Id, [string]$Before) {
     $after = Get-RestSnapshot $Id
-    Add-Result "US3 sau ca lỗi '$Case': hồ sơ $Id không đổi (trạng thái|version|tên|số giấy|số sự kiện)" $Before $after ($after -eq $Before)
+    Add-Result "Sau ca lỗi '$Case': hồ sơ $Id không đổi (trạng thái|version|tên|số giấy|số sự kiện)" $Before $after ($after -eq $Before)
     Test-NoOrphanFiles $Case
 }
 
@@ -538,7 +547,7 @@ function Invoke-AdminDoc([string]$Label, [long]$RestId, $Doc, [string]$Action, [
     $want = 'APPROVED'
     if ($Action -eq 'reject') { $want = 'REJECTED' }
     $r = Invoke-Api -Url "$rsGw/admin/restaurants/$RestId/documents/$($Doc.id)/$Action" -Body $body -Headers (Get-AuthHeader $admin)
-    Check "US3 ${Label}: Admin $Action giấy $($Doc.docType)" "200, giấy $want" $r 200 {
+    Check "${Label}: Admin $Action giấy $($Doc.docType)" "200, giấy $want" $r 200 {
         param($x) ($x.Json.status -eq $want) } "status=$want"
 }
 
@@ -576,6 +585,55 @@ function Invoke-OwnerResubmit([string]$Label, $Account, [long]$Id) {
     Add-Result "DB ${Label}: hồ sơ $Id sau khi gửi lại" $want $got ($got -eq $want)
     $q = Find-InQueue $Id
     Add-Result "US3 ${Label}: hồ sơ $Id xuất hiện lại trong hàng chờ của Admin" 'thấy' (Format-QueueResult $q) ($null -ne $q.Found)
+}
+
+# --- Hàm hỗ trợ US4 và US5 (quán đã duyệt) ---------------------------------------------------------------------------------
+
+# Danh sách pending-documents sắp theo oldestPendingAt tăng dần rồi id tăng dần.
+function Test-PendingDocsOrder($Items) {
+    $prev = $null
+    foreach ($it in $Items) {
+        $t = ConvertTo-Utc $it.oldestPendingAt
+        if ($null -ne $prev) {
+            if ($t -lt $prev.T -or ($t -eq $prev.T -and $it.id -lt $prev.Id)) { return $false }
+        }
+        $prev = @{ T = $t; Id = $it.id }
+    }
+    return $true
+}
+
+# PUT /restaurants/me với phí giao $Fee (quán đã duyệt). Hợp lệ: 200, deliveryFee đúng, version +1, DB đúng. Không hợp lệ:
+# 400 lỗi tại deliveryFee, phí giao trong DB và cả hồ sơ không đổi.
+function Test-FeeCase([string]$Label, $Account, [long]$Id, [string]$Name, $Fee, [bool]$Valid) {
+    $me = Get-MeChecked $Account "US4 phí giao $Label"
+    $v = Get-MeVersion $me "US4 phí giao $Label"
+    $feeBefore = Get-DbValue "select delivery_fee from restaurants where id = $Id"
+    $snap = Get-RestSnapshot $Id
+    $r = Update-Restaurant $Account $v $Name @(1, 3) -Street '99 Le Loi' -DeliveryFee $Fee
+    if ($Valid) {
+        Confirm-Versioned "US4 phí giao ${Label}" "200, deliveryFee $Fee, version +1" $r 200 $v $Id {
+            param($x) ($x.Json.deliveryFee -eq $Fee) -and ($x.Json.version -eq ($v + 1)) -and ($x.Json.approvalStatus -eq 'APPROVED') } 'deliveryFee, version +1, APPROVED'
+        $db = Get-DbValue "select delivery_fee from restaurants where id = $Id"
+        Add-Result "DB: phí giao của hồ sơ $Id sau ca '$Label'" "$Fee" $db ($db -eq "$Fee")
+    } else {
+        Confirm-Versioned "US4 phí giao ${Label}" '400 VALIDATION_ERROR, lỗi tại deliveryFee' $r 400 $v $Id {
+            param($x) (Test-Code $x 'VALIDATION_ERROR') -and (Test-FieldError $x 'deliveryFee') } 'code=VALIDATION_ERROR, field=deliveryFee'
+        $db = Get-DbValue "select delivery_fee from restaurants where id = $Id"
+        Add-Result "DB: phí giao của hồ sơ $Id không đổi sau ca '$Label'" $feeBefore $db ($db -eq $feeBefore)
+        Test-Unchanged "phí giao $Label" $Id $snap
+    }
+}
+
+# PUT operating-status: 200, operatingStatus đúng, version tăng $Delta (1 khi trạng thái thật sự đổi, 0 khi lặp lại), DB khớp.
+function Test-OperatingStatus([string]$Label, $Account, [long]$Id, [string]$Status, [int]$Delta) {
+    $me = Get-MeChecked $Account "US4 nhận đơn $Label"
+    $v = Get-MeVersion $me "US4 nhận đơn $Label"
+    $r = Send-OperatingStatus $Account ([ordered]@{ status = $Status })
+    Confirm-Versioned "US4 nhận đơn ${Label}" "200, operatingStatus $Status, version +$Delta, vẫn APPROVED" $r 200 $v $Id {
+        param($x) ($x.Json.operatingStatus -eq $Status) -and ($x.Json.version -eq ($v + $Delta)) -and ($x.Json.approvalStatus -eq 'APPROVED') } "operatingStatus=$Status, version +$Delta"
+    $want = "APPROVED|$Status|$($v + $Delta)"
+    $st = Get-RestaurantState $Id
+    Add-Result "DB: hồ sơ $Id sau ca nhận đơn '$Label'" $want $st ($st -eq $want)
 }
 
 # --- Kiểm DB (chỉ theo mã hồ sơ hoặc chủ quán của lượt chạy này, không đếm toàn bảng) -----------------------------------
@@ -685,6 +743,13 @@ function Close-MyPendingRestaurants {
     foreach ($leftId in @($left -split "`r?`n" | Where-Object { $_ -match '^\d+$' })) {
         $c = Invoke-Api -Url "$rsGw/admin/restaurants/$leftId/reject" -Body ([ordered]@{ reason = 'smoke-004 don dep ho so' }) -Headers (Get-AuthHeader $script:admin)
         Write-Host "  dọn hồ sơ chờ $leftId của lượt chạy: từ chối -> $($c.Status)" -ForegroundColor DarkYellow
+    }
+    # Giấy mới còn chờ của quán đã duyệt (US5 dừng giữa chừng): Admin từ chối để không còn trong pending-documents
+    $docs = Get-DbValue "select d.restaurant_id || ':' || d.id from restaurant_documents d join restaurants r on r.id = d.restaurant_id where d.restaurant_id in ($($myIds -join ',')) and d.status = 'PENDING' and r.approval_status = 'APPROVED'"
+    foreach ($pair in @($docs -split "`r?`n" | Where-Object { $_ -match '^\d+:\d+$' })) {
+        $rid, $did = $pair.Split(':')
+        $c = Invoke-Api -Url "$rsGw/admin/restaurants/$rid/documents/$did/reject" -Body ([ordered]@{ reason = 'smoke-004 don dep giay cho' }) -Headers (Get-AuthHeader $script:admin)
+        Write-Host "  dọn giấy chờ $did của hồ sơ ${rid}: từ chối -> $($c.Status)" -ForegroundColor DarkYellow
     }
 }
 
@@ -1191,8 +1256,8 @@ Test-Unchanged 'gửi lại khi PENDING' $rest4Id $snap
 $me = Get-MeChecked $owner4 'US3'
 $bl = Get-DocOf $me.Json 'BUSINESS_LICENSE'
 $fs = Get-DocOf $me.Json 'FOOD_SAFETY_CERTIFICATE'
-Invoke-AdminDoc 'vòng 1' $rest4Id $fs 'approve'
-Invoke-AdminDoc 'vòng 1' $rest4Id $bl 'reject' 'Giay phep mo khong doc duoc (vong 1)'
+Invoke-AdminDoc 'US3 vòng 1' $rest4Id $fs 'approve'
+Invoke-AdminDoc 'US3 vòng 1' $rest4Id $bl 'reject' 'Giay phep mo khong doc duoc (vong 1)'
 Invoke-AdminReject 'vòng 1' $owner4 $rest4Id 'Dia chi khong khop (vong 1)' 1
 $me = Get-MeChecked $owner4 'US3'
 Check 'US3 vòng 1: mỗi giấy hiện đúng trạng thái và ghi chú' '200, giấy phép REJECTED kèm ghi chú, giấy ATTP APPROVED' $me 200 {
@@ -1287,7 +1352,7 @@ Invoke-OwnerResubmit 'vòng 2' $owner4 $rest4Id
 # --- Vòng 3: Admin từ chối giấy phép rồi từ chối hồ sơ; chủ quán thay giấy, sửa, gửi lại ---
 $me = Get-MeChecked $owner4 'US3'
 $bl = Get-DocOf $me.Json 'BUSINESS_LICENSE'
-Invoke-AdminDoc 'vòng 3' $rest4Id $bl 'reject' 'Anh giay phep bi mo (vong 3)'
+Invoke-AdminDoc 'US3 vòng 3' $rest4Id $bl 'reject' 'Anh giay phep bi mo (vong 3)'
 Invoke-AdminReject 'vòng 3' $owner4 $rest4Id 'Dia chi khong khop (vong 3)' 3
 $me = Get-MeChecked $owner4 'US3'
 $snap = Get-RestSnapshot $rest4Id
@@ -1309,7 +1374,7 @@ Invoke-OwnerResubmit 'vòng 3' $owner4 $rest4Id
 # --- Kết thúc: Admin duyệt giấy phép rồi duyệt hồ sơ (hồ sơ thử ở trạng thái đã xử lý) ---
 $me = Get-MeChecked $owner4 'US3'
 $bl = Get-DocOf $me.Json 'BUSINESS_LICENSE'
-Invoke-AdminDoc 'kết thúc' $rest4Id $bl 'approve'
+Invoke-AdminDoc 'US3 kết thúc' $rest4Id $bl 'approve'
 $r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest4Id/approve" -Headers (Get-AuthHeader $admin)
 Check 'US3 kết thúc: Admin duyệt hồ sơ chủ quán 4 sau ba vòng' '200, APPROVED' $r 200 { param($x) $x.Json.approvalStatus -eq 'APPROVED' } 'approvalStatus=APPROVED'
 $evR = Get-EventCount $rest4Id 'RestaurantRejected'
@@ -1327,9 +1392,212 @@ Test-NoOrphanFiles 'sau toàn bộ US3'
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# KỊCH BẢN còn lại: T091 phần b (US4, US5) và T092 (bảo mật, tệp mất) thêm vào đây. Dùng $owner1..4, $customer, $admin (Token),
-# $testFiles, Invoke-Api, Invoke-Multipart, Update-Restaurant, Send-Document, Get-Me, Check, Add-Result, Add-Skipped, $measures,
-# $myIds.
+Section 'US4 – Quán đã duyệt: sửa thông tin, phí giao, bật hoặc tạm ngưng nhận đơn'
+# ---------------------------------------------------------------------------------------------------------------
+# Tài khoản dùng: chủ quán 1 (APPROVED, PAUSED sau US2) cho sửa thông tin, phí giao, nhận đơn, STALE_VERSION; kết thúc ở OPEN để làm
+# quán OPEN của US5. Chủ quán 2 (REJECTED) cho ca quán chưa duyệt. Không tạo tài khoản mới.
+try {
+$me = Get-MeChecked $owner1 'US4'
+$ver = Get-MeVersion $me 'US4'
+$name1b = "$name1 sua"
+$ev1Start = Get-EventCount $rest1Id
+$r = Update-Restaurant $owner1 $ver $name1b @(1, 3) -Street '99 Le Loi' -DeliveryFee 15000
+Confirm-Versioned 'US4: quán đã duyệt sửa tên, địa chỉ, phí giao 15000 và loại hình (1 rồi 3)' '200, vẫn APPROVED, operatingStatus không đổi, version +1, phí giao 15000, loại hình [1, 3]' $r 200 $ver $rest1Id {
+    param($x) ($x.Json.approvalStatus -eq 'APPROVED') -and ($x.Json.operatingStatus -eq 'PAUSED') -and ($x.Json.version -eq ($ver + 1)) `
+        -and ($x.Json.name -eq $name1b) -and ($x.Json.street -eq '99 Le Loi') -and ($x.Json.deliveryFee -eq 15000) `
+        -and ($x.Json.cuisines[0].id -eq 1) -and ($x.Json.cuisines[0].position -eq 1) -and ($x.Json.cuisines[1].id -eq 3) -and ($x.Json.cuisines[1].position -eq 2) } 'APPROVED, PAUSED, version +1, tên, địa chỉ, phí giao, loại hình'
+$row = Get-DbValue "select approval_status || '|' || operating_status || '|' || delivery_fee || '|' || street || '|' || name from restaurants where id = $rest1Id"
+$wantRow = "APPROVED|PAUSED|15000|99 Le Loi|$name1b"
+Add-Result "DB: hồ sơ $rest1Id sau khi quán đã duyệt sửa thông tin (hiệu lực ngay)" $wantRow $row ($row -eq $wantRow)
+$co = Get-CuisineOrder $rest1Id
+Add-Result "DB: restaurant_cuisines của hồ sơ $rest1Id theo position" '1,3' $co ($co -eq '1,3')
+$evNow = Get-EventCount $rest1Id
+Add-Result "DB: sửa thông tin quán đã duyệt không ghi sự kiện mới (hồ sơ $rest1Id)" "$ev1Start sự kiện" "$evNow sự kiện" ($evNow -eq $ev1Start)
+$q = Find-InQueue $rest1Id
+Add-Result "US4: hồ sơ $rest1Id sau khi sửa không vào hàng chờ" 'không thấy' (Format-QueueResult $q) (($q.Status -eq 200) -and ($null -eq $q.Found))
+
+# phí giao: biên hợp lệ và không hợp lệ
+Test-FeeCase 'biên 0' $owner1 $rest1Id $name1b 0 $true
+Test-FeeCase 'biên 1000000' $owner1 $rest1Id $name1b 1000000 $true
+Test-FeeCase '1000001' $owner1 $rest1Id $name1b 1000001 $false
+Test-FeeCase '-1' $owner1 $rest1Id $name1b (-1) $false
+Test-FeeCase '1.5' $owner1 $rest1Id $name1b 1.5 $false
+Test-FeeCase 'chuỗi abc' $owner1 $rest1Id $name1b 'abc' $false
+# vắng deliveryFee thì giữ nguyên giá trị đang có (FR-022)
+$me = Get-MeChecked $owner1 'US4'
+$ver = Get-MeVersion $me 'US4 vắng phí giao'
+$r = Update-Restaurant $owner1 $ver $name1b @(1, 3) -Street '99 Le Loi'
+Confirm-Versioned 'US4 phí giao: PUT không gửi deliveryFee giữ nguyên phí đang có' '200, deliveryFee vẫn 1000000, version +1' $r 200 $ver $rest1Id {
+    param($x) ($x.Json.deliveryFee -eq 1000000) -and ($x.Json.version -eq ($ver + 1)) } 'deliveryFee=1000000, version +1'
+
+# nhận đơn: STALE_VERSION do đổi trạng thái nhận đơn làm tăng version; tab cũ gửi PUT sau đó phải bị từ chối
+$me = Get-MeChecked $owner1 'US4'
+$verTab = Get-MeVersion $me 'US4 tab cũ'
+Test-OperatingStatus 'PAUSED sang OPEN' $owner1 $rest1Id 'OPEN' 1
+$snap = Get-RestSnapshot $rest1Id
+$r = Update-Restaurant $owner1 $verTab $name1b @(1, 3) -Street '99 Le Loi'
+Confirm-Versioned 'US4 STALE_VERSION: tab cũ gửi PUT thông tin sau khi bật nhận đơn (hệ quả đã biết, version đã tăng)' '409 STALE_VERSION' $r 409 $verTab $rest1Id {
+    param($x) Test-Code $x 'STALE_VERSION' } 'code=STALE_VERSION'
+Test-Unchanged 'tab cũ sau khi bật nhận đơn' $rest1Id $snap
+Test-OperatingStatus 'lặp lại OPEN (giữ nguyên, version không đổi)' $owner1 $rest1Id 'OPEN' 0
+Test-OperatingStatus 'OPEN sang PAUSED' $owner1 $rest1Id 'PAUSED' 1
+Test-OperatingStatus 'lặp lại PAUSED (giữ nguyên, version không đổi)' $owner1 $rest1Id 'PAUSED' 0
+
+# status sai hoặc thiếu: 400, không đổi gì
+$snap = Get-RestSnapshot $rest1Id
+$r = Send-OperatingStatus $owner1 ([ordered]@{ status = 'CLOSED' })
+Check 'US4 nhận đơn: status ngoài OPEN và PAUSED (CLOSED)' '400 VALIDATION_ERROR' $r 400 { param($x) Test-Code $x 'VALIDATION_ERROR' } 'code=VALIDATION_ERROR'
+$r = Send-OperatingStatus $owner1 ([ordered]@{})
+Check 'US4 nhận đơn: thiếu status' '400 VALIDATION_ERROR' $r 400 { param($x) Test-Code $x 'VALIDATION_ERROR' } 'code=VALIDATION_ERROR'
+Test-Unchanged 'status sai hoặc thiếu' $rest1Id $snap
+
+# quán chưa duyệt (chủ quán 2, REJECTED): OPEN bị từ chối, PAUSED vẫn 200 và giữ nguyên
+$me2 = Get-MeChecked $owner2 'US4 chủ quán 2'
+$ver2 = Get-MeVersion $me2 'US4 chủ quán 2'
+$snap2 = Get-RestSnapshot $rest2Id
+$r = Send-OperatingStatus $owner2 ([ordered]@{ status = 'OPEN' })
+Confirm-Versioned 'US4 nhận đơn: quán REJECTED (chủ quán 2) gửi OPEN' '409 RESTAURANT_STATE_INVALID' $r 409 $ver2 $rest2Id {
+    param($x) Test-Code $x 'RESTAURANT_STATE_INVALID' } 'code=RESTAURANT_STATE_INVALID'
+Test-Unchanged 'quán REJECTED gửi OPEN' $rest2Id $snap2
+$r = Send-OperatingStatus $owner2 ([ordered]@{ status = 'PAUSED' })
+Confirm-Versioned 'US4 nhận đơn: quán REJECTED (chủ quán 2) gửi PAUSED' '200, vẫn PAUSED và REJECTED, version không đổi' $r 200 $ver2 $rest2Id {
+    param($x) ($x.Json.operatingStatus -eq 'PAUSED') -and ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.version -eq $ver2) } 'PAUSED, REJECTED, version không đổi'
+Test-Unchanged 'quán REJECTED gửi PAUSED' $rest2Id $snap2
+
+# --- Kết thúc US4: chủ quán 1 về OPEN để làm quán đang nhận đơn của US5 ---
+Test-OperatingStatus 'chủ quán 1 về OPEN cho US5' $owner1 $rest1Id 'OPEN' 1
+} catch {
+    if ($_.Exception.Message -ne $script:AbortBranch) { throw }
+    Write-Host '  nhánh US4 dừng vì lần đọc hồ sơ không hợp lệ (đã ghi kịch bản không đạt ở trên)' -ForegroundColor Red
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+Section 'US5 – Quán đã duyệt nộp giấy mới, Admin xử lý (pending-documents), IDOR'
+# ---------------------------------------------------------------------------------------------------------------
+# Tài khoản dùng: chủ quán 1 (APPROVED, OPEN) nộp hai giấy giấy phép liên tiếp rồi Admin DUYỆT; chủ quán 3 (APPROVED, đưa lên OPEN
+# ở đây) nộp một giấy ATTP rồi Admin TỪ CHỐI; chủ quán 4 (APPROVED) là chủ giấy để chủ quán 1 "đoán documentId". Không tạo tài khoản mới.
+try {
+Test-OperatingStatus 'chủ quán 3 PAUSED sang OPEN cho US5' $owner3 $rest3Id 'OPEN' 1
+$pre1 = Get-DbValue "select approval_status || '|' || operating_status || '|' || version || '|' || updated_at::text from restaurants where id = $rest1Id"
+$pre3 = Get-DbValue "select approval_status || '|' || operating_status || '|' || version || '|' || updated_at::text from restaurants where id = $rest3Id"
+$ev1Pre = Get-EventCount $rest1Id
+$ev3Pre = Get-EventCount $rest3Id
+
+# chủ quán 3 nộp giấy ATTP mới (PDF) trước, chủ quán 1 sau: giấy chờ của quán 3 cũ hơn
+$r = Send-Document $owner3 'FOOD_SAFETY_CERTIFICATE' $testFiles['SmallPdf'] 'application/pdf'
+Check 'US5: quán APPROVED và OPEN (chủ quán 3) nộp giấy ATTP mới' '201, DocumentView PENDING loại FOOD_SAFETY_CERTIFICATE' $r 201 {
+    param($x) ($x.Json.status -eq 'PENDING') -and ($x.Json.docType -eq 'FOOD_SAFETY_CERTIFICATE') } 'PENDING, FOOD_SAFETY_CERTIFICATE'
+if ($r.Status -ne 201) { throw 'Chủ quán 3 nộp giấy mới không thành công: dừng US5.' }
+$docNew3 = $r.Json
+Start-Sleep -Milliseconds 1100   # để oldestPendingAt của hai quán khác nhau rõ ràng khi kiểm thứ tự
+
+$r = Send-Document $owner1 'BUSINESS_LICENSE' $testFiles['SmallPng'] 'image/png'
+Check 'US5: quán APPROVED và OPEN (chủ quán 1) nộp giấy phép mới lần 1 (PNG)' '201, PENDING' $r 201 { param($x) $x.Json.status -eq 'PENDING' } 'PENDING'
+$docNew1A = $r.Json
+$r = Send-Document $owner1 'BUSINESS_LICENSE' $testFiles['SmallPdf'] 'application/pdf'
+Check 'US5: chủ quán 1 nộp tiếp giấy phép mới lần 2 (PDF)' '201, PENDING' $r 201 { param($x) $x.Json.status -eq 'PENDING' } 'PENDING'
+if ($r.Status -ne 201) { throw 'Chủ quán 1 nộp giấy mới không thành công: dừng US5.' }
+$docNew1B = $r.Json
+
+$sum1 = Get-DocSummary $rest1Id 'BUSINESS_LICENSE'
+Add-Result "DB: giấy phép của hồ sơ $rest1Id sau hai lần nộp mới (giấy cũ vẫn APPROVED, giấy chờ trước SUPERSEDED, chỉ một PENDING)" 'APPROVED:1,PENDING:1,SUPERSEDED:1' $sum1 ($sum1 -eq 'APPROVED:1,PENDING:1,SUPERSEDED:1')
+$sum3 = Get-DocSummary $rest3Id 'FOOD_SAFETY_CERTIFICATE'
+Add-Result "DB: giấy ATTP của hồ sơ $rest3Id sau khi nộp mới (giấy cũ vẫn APPROVED, giấy mới PENDING)" 'APPROVED:1,PENDING:1' $sum3 ($sum3 -eq 'APPROVED:1,PENDING:1')
+$post1 = Get-DbValue "select approval_status || '|' || operating_status || '|' || version || '|' || updated_at::text from restaurants where id = $rest1Id"
+$post3 = Get-DbValue "select approval_status || '|' || operating_status || '|' || version || '|' || updated_at::text from restaurants where id = $rest3Id"
+Add-Result "SC-009 hồ sơ ${rest1Id}: sau khi nộp giấy mới vẫn APPROVED và OPEN, version và updated_at của hàng restaurants không đổi" $pre1 $post1 ($post1 -eq $pre1)
+Add-Result "SC-009 hồ sơ ${rest3Id}: sau khi nộp giấy mới vẫn APPROVED và OPEN, version và updated_at của hàng restaurants không đổi" $pre3 $post3 ($post3 -eq $pre3)
+$me = Get-MeChecked $owner1 'US5'
+Check 'US5: chủ quán 1 xem hồ sơ: APPROVED, OPEN, giấy phép cũ APPROVED và giấy mới PENDING cùng hiển thị' '200, hai giấy phép hiển thị (APPROVED, PENDING), không SUPERSEDED' $me 200 {
+    param($x) ($x.Json.approvalStatus -eq 'APPROVED') -and ($x.Json.operatingStatus -eq 'OPEN') `
+        -and ((@($x.Json.documents | Where-Object { $_.docType -eq 'BUSINESS_LICENSE' } | ForEach-Object { $_.status } | Sort-Object) -join ',') -eq 'APPROVED,PENDING') `
+        -and (@($x.Json.documents | Where-Object { $_.status -eq 'SUPERSEDED' }).Count -eq 0) } 'APPROVED, OPEN, BL [APPROVED, PENDING]'
+
+# Admin: danh sách quán đã duyệt có giấy mới chờ xem (tìm theo id qua các trang)
+$pd1 = Find-InQueue $rest1Id 100 'pending-documents'
+Add-Result "US5: pending-documents có hồ sơ $rest1Id với đúng một giấy chờ (giấy phép lần 2)" 'thấy, 1 giấy PENDING, đúng giấy lần 2' (Format-QueueResult $pd1) `
+    (($null -ne $pd1.Found) -and ($pd1.Found.name -eq $name1b) -and ($pd1.Found.ownerId -eq $owner1.Id) -and (@($pd1.Found.pendingDocuments).Count -eq 1) `
+        -and ($pd1.Found.pendingDocuments[0].id -eq $docNew1B.id) -and ($pd1.Found.pendingDocuments[0].status -eq 'PENDING'))
+$pd3 = Find-InQueue $rest3Id 100 'pending-documents'
+Add-Result "US5: pending-documents có hồ sơ $rest3Id với đúng một giấy chờ (ATTP)" 'thấy, 1 giấy PENDING' (Format-QueueResult $pd3) `
+    (($null -ne $pd3.Found) -and ($pd3.Found.name -eq $name3) -and (@($pd3.Found.pendingDocuments).Count -eq 1) -and ($pd3.Found.pendingDocuments[0].id -eq $docNew3.id))
+$idxs = @{}
+$k = 0
+foreach ($it in $pd1.Items) { $idxs[[string]$it.id] = $k; $k++ }
+$order13 = $idxs.ContainsKey([string]$rest3Id) -and $idxs.ContainsKey([string]$rest1Id) -and ($idxs[[string]$rest3Id] -lt $idxs[[string]$rest1Id])
+Add-Result "US5: pending-documents sắp theo oldestPendingAt tăng dần rồi id; quán $rest3Id (giấy chờ cũ hơn) đứng trước quán $rest1Id" 'đúng thứ tự' "$($pd1.Items.Count) quán trên $($pd1.Pages) trang; quán $rest3Id trước quán ${rest1Id}: $order13" ((Test-PendingDocsOrder $pd1.Items) -and $order13)
+$q = Find-InQueue $rest1Id
+Add-Result "US5: hồ sơ $rest1Id (đã duyệt) không xuất hiện ở hàng chờ hồ sơ (pending)" 'không thấy' (Format-QueueResult $q) (($q.Status -eq 200) -and ($null -eq $q.Found))
+
+# Admin DUYỆT giấy mới của quán 1
+Invoke-AdminDoc 'US5 quán 1' $rest1Id $docNew1B 'approve'
+$sum1 = Get-DocSummary $rest1Id 'BUSINESS_LICENSE'
+Add-Result "DB: giấy phép của hồ sơ $rest1Id sau khi Admin duyệt giấy mới (giấy mới APPROVED, giấy cũ SUPERSEDED)" 'APPROVED:1,SUPERSEDED:2' $sum1 ($sum1 -eq 'APPROVED:1,SUPERSEDED:2')
+$cur1 = Get-DbValue "select id from restaurant_documents where restaurant_id = $rest1Id and doc_type = 'BUSINESS_LICENSE' and status = 'APPROVED'"
+Add-Result "DB: giấy phép APPROVED của hồ sơ $rest1Id là giấy mới" "$($docNew1B.id)" $cur1 ($cur1 -eq "$($docNew1B.id)")
+$pd1 = Find-InQueue $rest1Id 100 'pending-documents'
+Add-Result "US5: hồ sơ $rest1Id không còn trong pending-documents sau khi duyệt giấy mới" 'không thấy' (Format-QueueResult $pd1) (($pd1.Status -eq 200) -and ($null -eq $pd1.Found))
+
+# Admin TỪ CHỐI giấy mới của quán 3
+$reason5 = 'Giay ATTP het han'
+Invoke-AdminDoc 'US5 quán 3' $rest3Id $docNew3 'reject' $reason5
+$sum3 = Get-DocSummary $rest3Id 'FOOD_SAFETY_CERTIFICATE'
+Add-Result "DB: giấy ATTP của hồ sơ $rest3Id sau khi Admin từ chối giấy mới (giấy mới REJECTED, giấy cũ vẫn APPROVED)" 'APPROVED:1,REJECTED:1' $sum3 ($sum3 -eq 'APPROVED:1,REJECTED:1')
+$pd3 = Find-InQueue $rest3Id 100 'pending-documents'
+Add-Result "US5: hồ sơ $rest3Id không còn trong pending-documents sau khi từ chối giấy mới" 'không thấy' (Format-QueueResult $pd3) (($pd3.Status -eq 200) -and ($null -eq $pd3.Found))
+$me3 = Get-MeChecked $owner3 'US5 chủ quán 3'
+Check 'US5: chủ quán 3 thấy lý do từ chối ở documents; quán vẫn APPROVED và OPEN; giấy ATTP cũ vẫn APPROVED' '200, ATTP [APPROVED, REJECTED kèm lý do], APPROVED, OPEN' $me3 200 {
+    param($x) ($x.Json.approvalStatus -eq 'APPROVED') -and ($x.Json.operatingStatus -eq 'OPEN') `
+        -and ((@($x.Json.documents | Where-Object { $_.docType -eq 'FOOD_SAFETY_CERTIFICATE' } | ForEach-Object { $_.status } | Sort-Object) -join ',') -eq 'APPROVED,REJECTED') `
+        -and (@($x.Json.documents | Where-Object { $_.status -eq 'REJECTED' -and $_.reviewNote -eq $reason5 }).Count -eq 1) } 'ATTP [APPROVED, REJECTED + reviewNote], APPROVED, OPEN'
+
+# sự kiện outbox không tăng; quán không đổi
+$ev1Post = Get-EventCount $rest1Id
+$ev3Post = Get-EventCount $rest3Id
+Add-Result "DB: nộp, duyệt và từ chối giấy mới không ghi sự kiện (hồ sơ $rest1Id và $rest3Id)" "$ev1Pre và $ev3Pre sự kiện" "$ev1Post và $ev3Post sự kiện" (($ev1Post -eq $ev1Pre) -and ($ev3Post -eq $ev3Pre))
+$post1 = Get-DbValue "select approval_status || '|' || operating_status || '|' || version || '|' || updated_at::text from restaurants where id = $rest1Id"
+$post3 = Get-DbValue "select approval_status || '|' || operating_status || '|' || version || '|' || updated_at::text from restaurants where id = $rest3Id"
+Add-Result "SC-009 hồ sơ $rest1Id và $rest3Id sau khi Admin xử lý giấy: vẫn APPROVED và OPEN, hàng restaurants không đổi" "$pre1 và $pre3" "$post1 và $post3" (($post1 -eq $pre1) -and ($post3 -eq $pre3))
+Test-NoOrphanFiles 'sau US5'
+if ($null -ne $script:docsDir) {
+    $urlsOld = @((Get-DbValue "select file_url from restaurant_documents where restaurant_id = $rest1Id and status = 'SUPERSEDED'") -split "`r?`n" | Where-Object { $_ })
+    $gone = @($urlsOld | Where-Object { -not (Test-Path -LiteralPath (Join-Path $script:docsDir $_)) })
+    Add-Result "US5: tệp của các giấy SUPERSEDED của hồ sơ $rest1Id vẫn còn trong kho (theo thiết kế)" "$($urlsOld.Count) tệp còn" "$($urlsOld.Count - $gone.Count) tệp còn" (($urlsOld.Count -ge 1) -and ($gone.Count -eq 0))
+} else {
+    Add-Skipped "US5: tệp của các giấy SUPERSEDED của hồ sơ $rest1Id vẫn còn trong kho" 'còn tệp' $script:docsDirWhy
+}
+
+# --- IDOR: chủ quán 1 đoán documentId của chủ quán 4; thân lỗi phải giống hệt thân của documentId không tồn tại ---
+$me4 = Get-MeChecked $owner4 'US5 chủ quán 4'
+$doc4 = Get-DocOf $me4.Json 'BUSINESS_LICENSE'
+$own = Invoke-Api -Method GET -Url "$rsGw/restaurants/me/documents/$($doc4.id)/file" -Headers (Get-AuthHeader $owner4)
+Check 'US5 IDOR (đối chứng): chủ quán 4 tải giấy của chính mình' '200' $own 200
+$guess = Invoke-Api -Method GET -Url "$rsGw/restaurants/me/documents/$($doc4.id)/file" -Headers (Get-AuthHeader $owner1)
+Check 'US5 IDOR: chủ quán 1 tải giấy của chủ quán 4 theo documentId đoán được' '404 DOCUMENT_NOT_FOUND' $guess 404 { param($x) Test-Code $x 'DOCUMENT_NOT_FOUND' } 'code=DOCUMENT_NOT_FOUND'
+$none = Invoke-Api -Method GET -Url "$rsGw/restaurants/me/documents/999999999/file" -Headers (Get-AuthHeader $owner1)
+Check 'US5 IDOR (đối chứng): chủ quán 1 tải documentId không tồn tại' '404 DOCUMENT_NOT_FOUND' $none 404 { param($x) Test-Code $x 'DOCUMENT_NOT_FOUND' } 'code=DOCUMENT_NOT_FOUND'
+Add-Result 'US5 IDOR: thân lỗi của documentId của người khác giống hệt thân của documentId không tồn tại (cùng code và message; chỉ timestamp và traceId được khác)' 'code và message trùng' `
+    "đoán: $($guess.Json.code) / $($guess.Json.message); không tồn tại: $($none.Json.code) / $($none.Json.message)" `
+    (($null -ne $guess.Json.code) -and ($guess.Json.code -eq $none.Json.code) -and ($guess.Json.message -eq $none.Json.message) -and (-not $guess.Json.errors) -and (-not $none.Json.errors))
+$adminGuess = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest1Id/documents/$($doc4.id)/file" -Headers (Get-AuthHeader $admin)
+$adminNone = Invoke-Api -Method GET -Url "$rsGw/admin/restaurants/$rest1Id/documents/999999999/file" -Headers (Get-AuthHeader $admin)
+Add-Result "US5 IDOR (đường Admin): documentId của quán $rest4Id gọi qua quán $rest1Id cho cùng thân lỗi với documentId không tồn tại" '404 DOCUMENT_NOT_FOUND, code và message trùng' `
+    "$($adminGuess.Status) $($adminGuess.Json.code) / $($adminNone.Status) $($adminNone.Json.code)" `
+    (($adminGuess.Status -eq 404) -and ($adminNone.Status -eq 404) -and ($adminGuess.Json.code -eq 'DOCUMENT_NOT_FOUND') -and ($adminGuess.Json.code -eq $adminNone.Json.code) -and ($adminGuess.Json.message -eq $adminNone.Json.message))
+# Hợp đồng không có đường nộp hoặc thay giấy theo documentId (nộp theo docType, mục 6): không có ca "thay giấy bằng documentId lạ".
+Test-NoOrphanFiles 'sau các ca IDOR'
+
+# cuối US5: không còn giấy chờ nào của lượt này; không còn hồ sơ chờ
+$pendingLeft = Get-DbValue "select count(*) from restaurant_documents where restaurant_id in ($($myIds -join ',')) and status = 'PENDING' and restaurant_id in (select id from restaurants where approval_status = 'APPROVED')"
+Add-Result 'US5: không còn giấy chờ của quán đã duyệt nào do lượt này tạo (mọi giấy chờ đã được Admin duyệt hoặc từ chối)' '0' $pendingLeft ($pendingLeft -eq '0')
+} catch {
+    if ($_.Exception.Message -ne $script:AbortBranch) { throw }
+    Write-Host '  nhánh US5 dừng vì lần đọc hồ sơ không hợp lệ (đã ghi kịch bản không đạt ở trên)' -ForegroundColor Red
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# KỊCH BẢN còn lại: T092 (bảo mật qua Gateway thật, tệp mất) thêm vào đây. Dùng $owner1..4, $customer, $admin (Token), $testFiles,
+# Invoke-Api, Invoke-Multipart, Get-MeChecked, Get-MeVersion, Confirm-Versioned, Check, Add-Result, Add-Skipped, $measures, $myIds.
 # ---------------------------------------------------------------------------------------------------------------
 
 } catch {
