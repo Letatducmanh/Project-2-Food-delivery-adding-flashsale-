@@ -227,7 +227,7 @@ function Add-Skipped([string]$Scenario, [string]$Expected, [string]$Reason) {
 }
 
 # Kiểm tra mã HTTP và (tùy chọn) điều kiện thêm; điều kiện thêm sai thì ghi vào cột thực tế.
-function Check([string]$Scenario, [string]$Expected, $Response, [int]$ExpectedStatus, [scriptblock]$Extra = $null, [string]$ExtraDesc = '') {
+function Check([string]$Scenario, [string]$Expected, $Response, [int]$ExpectedStatus, [scriptblock]$Extra = $null, [string]$ExtraDesc = '', [string]$Suffix = '') {
     $ok = ($Response.Status -eq $ExpectedStatus)
     $actual = "$($Response.Status)"
     if ($ok -and $null -ne $Extra) {
@@ -238,7 +238,7 @@ function Check([string]$Scenario, [string]$Expected, $Response, [int]$ExpectedSt
         $actual = "$($Response.Status); thân: $($Response.Text)"
     }
     if (-not $ok -and $Response.Error) { $actual = "$($Response.Status); $($Response.Error)" }
-    Add-Result $Scenario $Expected $actual $ok
+    Add-Result $Scenario $Expected ($actual + $Suffix) $ok
 }
 
 # Truy vấn restaurant_db qua docker compose (chạy ở thư mục gốc repo). Trả về chuỗi đã cắt khoảng trắng hai đầu.
@@ -438,6 +438,144 @@ function Format-QueueResult($Q) {
     if ($null -eq $Q.Found) { return "không thấy ($summary)" }
     $c = $Q.Found.documentCounts
     return "thấy ($summary); pending=$($c.pending) approved=$($c.approved) rejected=$($c.rejected)"
+}
+
+# --- Hàm hỗ trợ US3 (sửa và gửi lại hồ sơ bị từ chối) ---------------------------------------------------------------------
+
+function Get-Me($Account) { return (Invoke-Api -Method GET -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $Account)) }
+
+# Dấu hiệu dừng nhánh đang chạy (đã ghi MỘT kịch bản không đạt); khối try bao nhánh bắt đúng chuỗi này và bỏ qua.
+$script:AbortBranch = 'SMOKE4-BRANCH-ABORT'
+
+# Lấy version từ một phản hồi RestaurantView, CHỈ khi mã HTTP đúng ($OkStatus, mặc định 200) và version là số nguyên.
+# Nếu không (429, 503, Status 0, thân lạ, ...): ghi MỘT kịch bản không đạt nêu mã, Error, thân và dòng gọi, rồi ném dấu hiệu
+# dừng nhánh. KHÔNG bao giờ trả 0 hay giá trị mặc định: version 0 hợp lệ chỉ khi DB thật sự trả 0.
+function Get-MeVersion($Resp, [string]$What, [int]$OkStatus = 200) {
+    $raw = $null
+    if ($null -ne $Resp.Json) { $raw = $Resp.Json.version }
+    $n = 0
+    if (($Resp.Status -eq $OkStatus) -and ($null -ne $raw) -and [int]::TryParse("$raw", [ref]$n)) { return $n }
+    $line = (Get-PSCallStack)[1].ScriptLineNumber
+    $desc = "mã $($Resp.Status), version '$raw'"
+    if ($Resp.Error) { $desc += "; Error: $($Resp.Error)" }
+    $desc += "; thân: $($Resp.Text); dòng gọi $line"
+    Add-Result "Đọc version hồ sơ ($What) thất bại: bỏ nhánh đang chạy" "mã $OkStatus và version là số" $desc $false
+    throw $script:AbortBranch
+}
+
+# GET /restaurants/me đã kiểm: trả phản hồi chỉ khi 200 và có version là số (xem Get-MeVersion), nếu không thì dừng nhánh.
+function Get-MeChecked($Account, [string]$What) {
+    $me = Get-Me $Account
+    $null = Get-MeVersion $me $What
+    return $me
+}
+
+# Như Check nhưng ghi thêm vào cột thực tế version ĐÃ GỬI và version trong DB ngay sau lời gọi (một lần truy vấn), để nhìn là
+# biết lỗi do client gửi sai hay do service. Dùng cho mọi lời gọi gửi version (PUT, gửi lại).
+function Confirm-Versioned([string]$Scenario, [string]$Expected, $Response, [int]$ExpectedStatus, $SentVersion, [long]$RestId, [scriptblock]$Extra = $null, [string]$ExtraDesc = '') {
+    $dbNow = Get-DbValue "select version from restaurants where id = $RestId"
+    Check $Scenario $Expected $Response $ExpectedStatus $Extra $ExtraDesc -Suffix " [version đã gửi $SentVersion; version DB ngay sau: $dbNow]"
+}
+
+# Giấy đang hiển thị (không SUPERSEDED) của một loại trong RestaurantView.
+function Get-DocOf($View, [string]$Type) { return @($View.documents | Where-Object { $_.docType -eq $Type })[0] }
+
+# PUT /restaurants/me: thay toàn bộ thông tin và loại hình (JSON; cuisineIds là mảng số).
+function Update-Restaurant($Account, [int]$Version, [string]$Name, [int[]]$Cuisines) {
+    return Invoke-Api -Method PUT -Url "$rsGw/restaurants/me" -Headers (Get-AuthHeader $Account) -Body ([ordered]@{
+            version = $Version; name = $Name; phone = '0933 111 222'; street = '12 Nguyen Trai'; ward = 'Phuong Ben Thanh'
+            province = 'TP. Ho Chi Minh'; cuisineIds = $Cuisines })
+}
+
+function Send-Resubmit($Account, [int]$Version) {
+    return Invoke-Api -Url "$rsGw/restaurants/me/resubmit" -Headers (Get-AuthHeader $Account) -Body ([ordered]@{ version = $Version })
+}
+
+function Send-Document($Account, [string]$Type, [string]$Path, [string]$MediaType) {
+    return Invoke-Multipart -Url "$rsGw/restaurants/me/documents/$Type" -Headers (Get-AuthHeader $Account) `
+        -Files ([ordered]@{ file = @{ Path = $Path; Type = $MediaType } })
+}
+
+# Ảnh chụp trạng thái một hồ sơ trong DB: trạng thái|version|tên|số giấy (mọi trạng thái)|số sự kiện outbox.
+function Get-RestSnapshot([long]$Id) {
+    return (Get-DbValue "select r.approval_status || '|' || r.version || '|' || r.name || '|' || (select count(*) from restaurant_documents d where d.restaurant_id = r.id) || '|' || (select count(*) from outbox_events e where e.aggregate_id = r.id::text) from restaurants r where r.id = $Id")
+}
+
+# Số giấy theo trạng thái của một loại, ví dụ PENDING:1,SUPERSEDED:2 (xếp theo tên trạng thái).
+function Get-DocSummary([long]$Id, [string]$Type) {
+    return (Get-DbValue "select string_agg(status || ':' || c, ',' order by status) from (select status, count(*) c from restaurant_documents where restaurant_id = $Id and doc_type = '$Type' group by status) s")
+}
+
+# Thứ tự loại hình trong DB theo position, ví dụ 6,5.
+function Get-CuisineOrder([long]$Id) {
+    return (Get-DbValue "select string_agg(cuisine_type_id::text, ',' order by position) from restaurant_cuisines where restaurant_id = $Id")
+}
+
+function Test-NoOrphanFiles([string]$Case) {
+    if ($null -eq $script:docsDir) {
+        Add-Skipped "US3 sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' $script:docsDirWhy
+        return
+    }
+    $orphans = Get-OrphanFiles
+    if ($null -eq $orphans) {
+        Add-Result "US3 sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' 'không đọc được DB' $false
+    } else {
+        Add-Result "US3 sau ca '$Case': kho tệp không có tệp mồ côi hay .part mới" '0 tệp' "$(@($orphans).Count) tệp: $(@($orphans) -join ', ')" (@($orphans).Count -eq 0)
+    }
+}
+
+# Sau một ca lỗi: hồ sơ không đổi gì so với ảnh chụp trước ca đó và kho tệp không có tệp mồ côi.
+function Test-Unchanged([string]$Case, [long]$Id, [string]$Before) {
+    $after = Get-RestSnapshot $Id
+    Add-Result "US3 sau ca lỗi '$Case': hồ sơ $Id không đổi (trạng thái|version|tên|số giấy|số sự kiện)" $Before $after ($after -eq $Before)
+    Test-NoOrphanFiles $Case
+}
+
+# Admin duyệt hoặc từ chối một giấy ($Action = approve hoặc reject).
+function Invoke-AdminDoc([string]$Label, [long]$RestId, $Doc, [string]$Action, [string]$Reason = '') {
+    $body = $null
+    if ($Action -eq 'reject') { $body = [ordered]@{ reason = $Reason } }
+    $want = 'APPROVED'
+    if ($Action -eq 'reject') { $want = 'REJECTED' }
+    $r = Invoke-Api -Url "$rsGw/admin/restaurants/$RestId/documents/$($Doc.id)/$Action" -Body $body -Headers (Get-AuthHeader $admin)
+    Check "US3 ${Label}: Admin $Action giấy $($Doc.docType)" "200, giấy $want" $r 200 {
+        param($x) ($x.Json.status -eq $want) } "status=$want"
+}
+
+# Admin từ chối hồ sơ; kiểm hồ sơ REJECTED kèm lý do, đúng $Round sự kiện RestaurantRejected (và không sự kiện nào khác),
+# version tăng, và chủ quán thấy đúng lý do này (lý do cũ đã bị xóa khi gửi lại).
+function Invoke-AdminReject([string]$Label, $Account, [long]$Id, [string]$Reason, [int]$Round) {
+    $vBefore = [int](Get-DbValue "select version from restaurants where id = $Id")
+    $r = Invoke-Api -Url "$rsGw/admin/restaurants/$Id/reject" -Body ([ordered]@{ reason = $Reason }) -Headers (Get-AuthHeader $admin)
+    Check "US3 ${Label}: Admin từ chối hồ sơ" '200, REJECTED, reviewNote là lý do, reviewedBy có giá trị' $r 200 {
+        param($x) ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.reviewNote -eq $Reason) -and ($null -ne $x.Json.reviewedBy) -and ($x.Json.version -gt $vBefore) } 'REJECTED, reviewNote, reviewedBy, version tăng'
+    $ev = Get-EventCount $Id 'RestaurantRejected'
+    $evAll = Get-EventCount $Id
+    Add-Result "DB ${Label}: hồ sơ $Id có đúng $Round RestaurantRejected (mỗi lần Admin từ chối một lần) và không sự kiện nào khác" "$Round và $Round" "$ev và $evAll" (($ev -eq "$Round") -and ($evAll -eq "$Round"))
+    $me = Get-Me $Account
+    Check "US3 ${Label}: chủ quán xem hồ sơ bị từ chối" '200, REJECTED, reviewNote là lý do mới nhất' $me 200 {
+        param($x) ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.reviewNote -eq $Reason) } 'REJECTED, reviewNote'
+}
+
+# Chủ quán gửi lại với version hiện tại: về PENDING, reviewNote, reviewedBy, reviewedAt đều null, version tăng đúng 1, hồ sơ
+# xuất hiện lại trong hàng chờ của Admin (tìm theo id qua các trang).
+function Invoke-OwnerResubmit([string]$Label, $Account, [long]$Id) {
+    $me = Get-MeChecked $Account "US3 ${Label}"
+    $verOld = Get-MeVersion $me "US3 ${Label}"
+    # Chẩn đoán lỗi ngắt quãng: version đọc từ GET /restaurants/me phải bằng version trong DB ngay trước khi gửi lại
+    $dbVerBefore = Get-DbValue "select version from restaurants where id = $Id"
+    $readDesc = "GET /restaurants/me trả mã $($me.Status), version $($me.Json.version); DB $dbVerBefore"
+    if ($me.Error) { $readDesc += "; $($me.Error)" }
+    Add-Result "US3 ${Label}: version đọc từ GET /restaurants/me khớp DB trước khi gửi lại" "mã 200, version $dbVerBefore" $readDesc (($me.Status -eq 200) -and ("$($me.Json.version)" -eq "$dbVerBefore"))
+    $r = Send-Resubmit $Account $verOld
+    Confirm-Versioned "US3 ${Label}: chủ quán gửi lại hồ sơ" '200, PENDING, reviewNote, reviewedBy, reviewedAt đều null, version tăng 1' $r 200 $verOld $Id {
+        param($x) ($x.Json.approvalStatus -eq 'PENDING') -and ($null -eq $x.Json.reviewNote) -and ($null -eq $x.Json.reviewedBy) `
+            -and ($null -eq $x.Json.reviewedAt) -and ($x.Json.version -eq ($verOld + 1)) } 'PENDING, ba trường null, version +1'
+    $want = "PENDING|null|null|$($verOld + 1)"
+    $got = Get-DbValue "select approval_status || '|' || coalesce(review_note, 'null') || '|' || coalesce(reviewed_by::text, 'null') || '|' || version from restaurants where id = $Id"
+    Add-Result "DB ${Label}: hồ sơ $Id sau khi gửi lại" $want $got ($got -eq $want)
+    $q = Find-InQueue $Id
+    Add-Result "US3 ${Label}: hồ sơ $Id xuất hiện lại trong hàng chờ của Admin" 'thấy' (Format-QueueResult $q) ($null -ne $q.Found)
 }
 
 # --- Kiểm DB (chỉ theo mã hồ sơ hoặc chủ quán của lượt chạy này, không đếm toàn bảng) -----------------------------------
@@ -1019,9 +1157,179 @@ if ($null -ne $script:docsDir) {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# KỊCH BẢN còn lại: T091 (US3, US4, US5) và T092 (bảo mật, tệp mất) thêm vào đây. Dùng $owner1..3, $customer, $admin (Token),
-# $testFiles, Invoke-Api, Invoke-Multipart, Measure-Ms, Reset-CurlCount/Get-CurlCount, Check, Add-Result, Add-Skipped,
-# $measures, $myIds.
+Section 'US3 – Sửa và gửi lại hồ sơ bị từ chối (ba vòng), STALE_VERSION, RESTAURANT_LOCKED, DOCUMENT_LOCKED'
+# ---------------------------------------------------------------------------------------------------------------
+# Chủ quán 4 là tài khoản MỚI chỉ dành cho US3: chủ quán 1 (APPROVED), 2 (REJECTED) và 3 (APPROVED) đã dùng cho các kịch bản
+# và số đo trước, không đổi trạng thái của họ. Hồ sơ của chủ quán 4 kết thúc ở APPROVED (đã xử lý) nên không để hồ sơ chờ.
+$owner4 = New-TestAccount 'merchant' 'MERCHANT' 'chu quan 4 (US3)' "smoke4$sfx.o4@example.com"
+if (-not $owner4.Ok) { throw 'Chủ quán 4 không có token: dừng US3.' }
+# Khối try riêng cho nhánh US3: lần đọc hồ sơ hỏng (Get-MeVersion, Get-MeChecked) đã ghi MỘT kịch bản không đạt rồi ném dấu hiệu
+# dừng nhánh; bắt ở cuối nhánh để phần còn lại của script vẫn chạy.
+try {
+$name4 = "Quan Smoke4 $sfx D"
+$r4 = Submit-Restaurant $owner4 (New-ValidFields $name4 '0933 111 222' ([string[]]@('5', '6'))) (New-ValidFiles)
+Check 'US3: chủ quán 4 nộp hồ sơ hợp lệ (loại hình 5 rồi 6)' '201, PENDING, ownerId đúng' $r4 201 {
+    param($x) ($x.Json.approvalStatus -eq 'PENDING') -and ($x.Json.ownerId -eq $owner4.Id) } 'PENDING, ownerId'
+if ($r4.Status -ne 201) { throw 'Chủ quán 4 nộp hồ sơ không thành công: dừng US3.' }
+$rest4Id = [long]$r4.Json.id
+$myIds.Add($rest4Id)
+
+# --- Hồ sơ PENDING bị khóa hoàn toàn (FR-025): sửa, tải giấy → RESTAURANT_LOCKED; gửi lại → RESTAURANT_STATE_INVALID ---
+$snap = Get-RestSnapshot $rest4Id
+$verSub = Get-MeVersion $r4 'US3 nộp hồ sơ' 201
+$r = Update-Restaurant $owner4 $verSub "$name4 sua khi cho" @(6, 5)
+Confirm-Versioned 'US3 khóa: PUT /restaurants/me khi hồ sơ PENDING' '409 RESTAURANT_LOCKED' $r 409 $verSub $rest4Id { param($x) Test-Code $x 'RESTAURANT_LOCKED' } 'code=RESTAURANT_LOCKED'
+Test-Unchanged 'PUT khi PENDING' $rest4Id $snap
+$r = Send-Document $owner4 'BUSINESS_LICENSE' $testFiles['SmallPdf'] 'application/pdf'
+Check 'US3 khóa: tải giấy khi hồ sơ PENDING' '409 RESTAURANT_LOCKED' $r 409 { param($x) Test-Code $x 'RESTAURANT_LOCKED' } 'code=RESTAURANT_LOCKED'
+Test-Unchanged 'tải giấy khi PENDING' $rest4Id $snap
+$r = Send-Resubmit $owner4 $verSub
+Confirm-Versioned 'US3 khóa: gửi lại khi hồ sơ PENDING (hợp đồng mục 5 và quickstart US3)' '409 RESTAURANT_STATE_INVALID' $r 409 $verSub $rest4Id { param($x) Test-Code $x 'RESTAURANT_STATE_INVALID' } 'code=RESTAURANT_STATE_INVALID'
+Test-Unchanged 'gửi lại khi PENDING' $rest4Id $snap
+
+# --- Vòng 1: Admin duyệt giấy ATTP, từ chối giấy phép, từ chối hồ sơ ---
+$me = Get-MeChecked $owner4 'US3'
+$bl = Get-DocOf $me.Json 'BUSINESS_LICENSE'
+$fs = Get-DocOf $me.Json 'FOOD_SAFETY_CERTIFICATE'
+Invoke-AdminDoc 'vòng 1' $rest4Id $fs 'approve'
+Invoke-AdminDoc 'vòng 1' $rest4Id $bl 'reject' 'Giay phep mo khong doc duoc (vong 1)'
+Invoke-AdminReject 'vòng 1' $owner4 $rest4Id 'Dia chi khong khop (vong 1)' 1
+$me = Get-MeChecked $owner4 'US3'
+Check 'US3 vòng 1: mỗi giấy hiện đúng trạng thái và ghi chú' '200, giấy phép REJECTED kèm ghi chú, giấy ATTP APPROVED' $me 200 {
+    param($x) $b = Get-DocOf $x.Json 'BUSINESS_LICENSE'; $f = Get-DocOf $x.Json 'FOOD_SAFETY_CERTIFICATE'
+    ($b.status -eq 'REJECTED') -and ($b.reviewNote -eq 'Giay phep mo khong doc duoc (vong 1)') -and ($f.status -eq 'APPROVED') -and (@($x.Json.documents).Count -eq 2) } 'BL REJECTED + ghi chú, FSC APPROVED'
+
+# gửi lại bị chặn vì giấy phép còn REJECTED (FR-019)
+$snap = Get-RestSnapshot $rest4Id
+$verCur = Get-MeVersion $me 'US3'
+$r = Send-Resubmit $owner4 $verCur
+Confirm-Versioned 'US3 vòng 1: gửi lại khi giấy phép còn REJECTED' '409 DOCUMENTS_REJECTED, errors[] nêu BUSINESS_LICENSE' $r 409 $verCur $rest4Id {
+    param($x) (Test-Code $x 'DOCUMENTS_REJECTED') -and (Test-FieldError $x 'BUSINESS_LICENSE') } 'code=DOCUMENTS_REJECTED, field=BUSINESS_LICENSE'
+Test-Unchanged 'gửi lại khi giấy REJECTED' $rest4Id $snap
+# service kiểm version TRƯỚC giấy tờ: version lệch trong lúc giấy phép còn REJECTED phải ra STALE_VERSION, không phải DOCUMENTS_REJECTED
+$verSkew = $verCur - 1
+$r = Send-Resubmit $owner4 $verSkew
+Confirm-Versioned 'US3 vòng 1: gửi lại với version lệch khi giấy phép còn REJECTED' '409 STALE_VERSION (không phải DOCUMENTS_REJECTED)' $r 409 $verSkew $rest4Id {
+    param($x) Test-Code $x 'STALE_VERSION' } 'code=STALE_VERSION (kiểm version trước giấy tờ)'
+Test-Unchanged 'gửi lại với version lệch khi giấy REJECTED' $rest4Id $snap
+# giấy ATTP đã APPROVED bị khóa khi hồ sơ REJECTED
+$r = Send-Document $owner4 'FOOD_SAFETY_CERTIFICATE' $testFiles['SmallPng'] 'image/png'
+Check 'US3 vòng 1: thay giấy ATTP đã APPROVED khi hồ sơ REJECTED' '409 DOCUMENT_LOCKED' $r 409 { param($x) Test-Code $x 'DOCUMENT_LOCKED' } 'code=DOCUMENT_LOCKED'
+Test-Unchanged 'thay giấy đã APPROVED' $rest4Id $snap
+
+# sửa thông tin và đổi thứ tự loại hình (6 rồi 5); version tăng đúng 1
+$verStale = Get-MeVersion $me 'US3'
+$r = Update-Restaurant $owner4 $verStale "$name4 sua 1" @(6, 5)
+Confirm-Versioned 'US3 vòng 1: sửa thông tin và đổi thứ tự loại hình (6 rồi 5)' '200, vẫn REJECTED, version tăng 1, loại hình [6 position 1, 5 position 2]' $r 200 $verStale $rest4Id {
+    param($x) ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.name -eq "$name4 sua 1") -and ($x.Json.version -eq ($verStale + 1)) `
+        -and ($x.Json.cuisines[0].id -eq 6) -and ($x.Json.cuisines[0].position -eq 1) -and ($x.Json.cuisines[1].id -eq 5) -and ($x.Json.cuisines[1].position -eq 2) } 'REJECTED, tên mới, version +1, thứ tự loại hình'
+$co = Get-CuisineOrder $rest4Id
+Add-Result "DB: restaurant_cuisines của hồ sơ $rest4Id theo position" '6,5' $co ($co -eq '6,5')
+
+# STALE_VERSION: PUT với version cũ (hai tab); không đổi gì
+$snap = Get-RestSnapshot $rest4Id
+$r = Update-Restaurant $owner4 $verStale "$name4 tab cu" @(5, 6)
+Confirm-Versioned 'US3 STALE_VERSION: PUT với version cũ' '409 STALE_VERSION' $r 409 $verStale $rest4Id { param($x) Test-Code $x 'STALE_VERSION' } 'code=STALE_VERSION'
+Test-Unchanged 'PUT với version cũ' $rest4Id $snap
+
+# thay giấy phép REJECTED: giấy mới PENDING, giấy cũ SUPERSEDED nhưng tệp cũ vẫn nằm trong kho
+$oldUrl = Get-DbValue "select file_url from restaurant_documents where restaurant_id = $rest4Id and doc_type = 'BUSINESS_LICENSE' and status = 'REJECTED'"
+$r = Send-Document $owner4 'BUSINESS_LICENSE' $testFiles['SmallPdf'] 'application/pdf'
+Check 'US3 vòng 1: thay giấy phép REJECTED bằng tệp mới' '201, DocumentView PENDING loại BUSINESS_LICENSE' $r 201 {
+    param($x) ($x.Json.status -eq 'PENDING') -and ($x.Json.docType -eq 'BUSINESS_LICENSE') } 'PENDING, BUSINESS_LICENSE'
+$sum = Get-DocSummary $rest4Id 'BUSINESS_LICENSE'
+Add-Result "DB: giấy phép của hồ sơ $rest4Id sau khi thay (giấy cũ SUPERSEDED, giấy mới PENDING)" 'PENDING:1,SUPERSEDED:1' $sum ($sum -eq 'PENDING:1,SUPERSEDED:1')
+if ($null -ne $script:docsDir) {
+    $oldKept = Test-Path -LiteralPath (Join-Path $script:docsDir $oldUrl)
+    Add-Result 'US3 vòng 1: tệp của giấy cũ vẫn nằm trong kho sau khi bị thay' 'còn tệp' "còn tệp: $oldKept" $oldKept
+} else {
+    Add-Skipped 'US3 vòng 1: tệp của giấy cũ vẫn nằm trong kho sau khi bị thay' 'còn tệp' $script:docsDirWhy
+}
+$me = Get-MeChecked $owner4 'US3'
+Check 'US3 vòng 1: chủ quán không còn thấy giấy SUPERSEDED' '200, đúng hai giấy hiển thị, giấy phép PENDING' $me 200 {
+    param($x) (@($x.Json.documents).Count -eq 2) -and ((Get-DocOf $x.Json 'BUSINESS_LICENSE').status -eq 'PENDING') } 'hai giấy, BL PENDING'
+
+# STALE_VERSION ở gửi lại: version cũ sau khi PUT đã tăng; không đổi gì
+$snap = Get-RestSnapshot $rest4Id
+$r = Send-Resubmit $owner4 $verStale
+Confirm-Versioned 'US3 STALE_VERSION: gửi lại với version cũ' '409 STALE_VERSION' $r 409 $verStale $rest4Id { param($x) Test-Code $x 'STALE_VERSION' } 'code=STALE_VERSION'
+Test-Unchanged 'gửi lại với version cũ' $rest4Id $snap
+
+Invoke-OwnerResubmit 'vòng 1' $owner4 $rest4Id
+
+# hồ sơ lại PENDING: khóa lại hoàn toàn
+$me = Get-MeChecked $owner4 'US3'
+$snap = Get-RestSnapshot $rest4Id
+$verLk = Get-MeVersion $me 'US3'
+$r = Update-Restaurant $owner4 $verLk "$name4 sua khi cho lan 2" @(5, 6)
+Confirm-Versioned 'US3 khóa: PUT sau khi gửi lại (hồ sơ PENDING)' '409 RESTAURANT_LOCKED' $r 409 $verLk $rest4Id { param($x) Test-Code $x 'RESTAURANT_LOCKED' } 'code=RESTAURANT_LOCKED'
+$r = Send-Document $owner4 'BUSINESS_LICENSE' $testFiles['SmallPng'] 'image/png'
+Check 'US3 khóa: tải giấy sau khi gửi lại (hồ sơ PENDING)' '409 RESTAURANT_LOCKED' $r 409 { param($x) Test-Code $x 'RESTAURANT_LOCKED' } 'code=RESTAURANT_LOCKED'
+Test-Unchanged 'khóa sau khi gửi lại' $rest4Id $snap
+
+# --- Vòng 2: Admin từ chối hồ sơ (giấy phép PENDING, giấy ATTP APPROVED); chủ quán sửa, thay giấy PENDING, gửi lại ---
+Invoke-AdminReject 'vòng 2' $owner4 $rest4Id 'Dia chi khong khop (vong 2)' 2
+$me = Get-MeChecked $owner4 'US3'
+$verOld = Get-MeVersion $me 'US3'
+$r = Update-Restaurant $owner4 $verOld "$name4 sua 2" @(7, 5)
+Confirm-Versioned 'US3 vòng 2: sửa thông tin và loại hình (7 rồi 5)' '200, vẫn REJECTED, version tăng 1, loại hình [7, 5]' $r 200 $verOld $rest4Id {
+    param($x) ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.name -eq "$name4 sua 2") -and ($x.Json.version -eq ($verOld + 1)) `
+        -and ($x.Json.cuisines[0].id -eq 7) -and ($x.Json.cuisines[1].id -eq 5) } 'REJECTED, tên mới, version +1, loại hình [7, 5]'
+$co = Get-CuisineOrder $rest4Id
+Add-Result "DB: restaurant_cuisines của hồ sơ $rest4Id theo position (vòng 2)" '7,5' $co ($co -eq '7,5')
+$r = Send-Document $owner4 'BUSINESS_LICENSE' $testFiles['SmallPng'] 'image/png'
+Check 'US3 vòng 2: thay giấy phép đang PENDING bằng tệp PNG mới (hồ sơ REJECTED)' '201, PENDING' $r 201 {
+    param($x) ($x.Json.status -eq 'PENDING') -and ($x.Json.contentType -eq 'image/png') } 'PENDING, image/png'
+$sum = Get-DocSummary $rest4Id 'BUSINESS_LICENSE'
+Add-Result "DB: giấy phép của hồ sơ $rest4Id sau vòng 2 (hai giấy cũ SUPERSEDED, giấy mới PENDING)" 'PENDING:1,SUPERSEDED:2' $sum ($sum -eq 'PENDING:1,SUPERSEDED:2')
+Invoke-OwnerResubmit 'vòng 2' $owner4 $rest4Id
+
+# --- Vòng 3: Admin từ chối giấy phép rồi từ chối hồ sơ; chủ quán thay giấy, sửa, gửi lại ---
+$me = Get-MeChecked $owner4 'US3'
+$bl = Get-DocOf $me.Json 'BUSINESS_LICENSE'
+Invoke-AdminDoc 'vòng 3' $rest4Id $bl 'reject' 'Anh giay phep bi mo (vong 3)'
+Invoke-AdminReject 'vòng 3' $owner4 $rest4Id 'Dia chi khong khop (vong 3)' 3
+$me = Get-MeChecked $owner4 'US3'
+$snap = Get-RestSnapshot $rest4Id
+$verCur = Get-MeVersion $me 'US3'
+$r = Send-Resubmit $owner4 $verCur
+Confirm-Versioned 'US3 vòng 3: gửi lại khi giấy phép còn REJECTED' '409 DOCUMENTS_REJECTED, errors[] nêu BUSINESS_LICENSE' $r 409 $verCur $rest4Id {
+    param($x) (Test-Code $x 'DOCUMENTS_REJECTED') -and (Test-FieldError $x 'BUSINESS_LICENSE') } 'code=DOCUMENTS_REJECTED, field=BUSINESS_LICENSE'
+Test-Unchanged 'vòng 3: gửi lại khi giấy REJECTED' $rest4Id $snap
+$verOld = Get-MeVersion $me 'US3'
+$r = Update-Restaurant $owner4 $verOld "$name4 sua 3" @(5, 6)
+Confirm-Versioned 'US3 vòng 3: sửa thông tin và loại hình (5 rồi 6)' '200, vẫn REJECTED, version tăng 1' $r 200 $verOld $rest4Id {
+    param($x) ($x.Json.approvalStatus -eq 'REJECTED') -and ($x.Json.name -eq "$name4 sua 3") -and ($x.Json.version -eq ($verOld + 1)) } 'REJECTED, tên mới, version +1'
+$r = Send-Document $owner4 'BUSINESS_LICENSE' $testFiles['SmallPdf'] 'application/pdf'
+Check 'US3 vòng 3: thay giấy phép REJECTED bằng tệp mới' '201, PENDING' $r 201 { param($x) $x.Json.status -eq 'PENDING' } 'PENDING'
+$sum = Get-DocSummary $rest4Id 'BUSINESS_LICENSE'
+Add-Result "DB: giấy phép của hồ sơ $rest4Id sau vòng 3 (ba giấy cũ SUPERSEDED, giấy mới PENDING)" 'PENDING:1,SUPERSEDED:3' $sum ($sum -eq 'PENDING:1,SUPERSEDED:3')
+Invoke-OwnerResubmit 'vòng 3' $owner4 $rest4Id
+
+# --- Kết thúc: Admin duyệt giấy phép rồi duyệt hồ sơ (hồ sơ thử ở trạng thái đã xử lý) ---
+$me = Get-MeChecked $owner4 'US3'
+$bl = Get-DocOf $me.Json 'BUSINESS_LICENSE'
+Invoke-AdminDoc 'kết thúc' $rest4Id $bl 'approve'
+$r = Invoke-Api -Url "$rsGw/admin/restaurants/$rest4Id/approve" -Headers (Get-AuthHeader $admin)
+Check 'US3 kết thúc: Admin duyệt hồ sơ chủ quán 4 sau ba vòng' '200, APPROVED' $r 200 { param($x) $x.Json.approvalStatus -eq 'APPROVED' } 'approvalStatus=APPROVED'
+$evR = Get-EventCount $rest4Id 'RestaurantRejected'
+$evA = Get-EventCount $rest4Id 'RestaurantApproved'
+$evAll = Get-EventCount $rest4Id
+Add-Result "DB: hồ sơ $rest4Id có 3 RestaurantRejected, 1 RestaurantApproved, tổng 4 sự kiện" '3, 1, 4' "$evR, $evA, $evAll" (($evR -eq '3') -and ($evA -eq '1') -and ($evAll -eq '4'))
+$q = Find-InQueue $rest4Id
+Add-Result "US3: hồ sơ $rest4Id đã duyệt không còn trong hàng chờ" 'không thấy' (Format-QueueResult $q) (($q.Status -eq 200) -and ($null -eq $q.Found))
+$leak4 = Get-DbValue "select count(*) from restaurant_documents where restaurant_id = $rest4Id and (file_url like '%gpkd%' or file_url like '%attp%' or position('/' in file_url) > 0 or position(chr(92) in file_url) > 0)"
+Add-Result "DB: file_url của mọi giấy hồ sơ $rest4Id (kể cả SUPERSEDED) không chứa tên gốc hay dấu phân cách" '0' $leak4 ($leak4 -eq '0')
+Test-NoOrphanFiles 'sau toàn bộ US3'
+} catch {
+    if ($_.Exception.Message -ne $script:AbortBranch) { throw }
+    Write-Host '  nhánh US3 dừng vì lần đọc hồ sơ không hợp lệ (đã ghi kịch bản không đạt ở trên)' -ForegroundColor Red
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# KỊCH BẢN còn lại: T091 phần b (US4, US5) và T092 (bảo mật, tệp mất) thêm vào đây. Dùng $owner1..4, $customer, $admin (Token),
+# $testFiles, Invoke-Api, Invoke-Multipart, Update-Restaurant, Send-Document, Get-Me, Check, Add-Result, Add-Skipped, $measures,
+# $myIds.
 # ---------------------------------------------------------------------------------------------------------------
 
 } catch {
