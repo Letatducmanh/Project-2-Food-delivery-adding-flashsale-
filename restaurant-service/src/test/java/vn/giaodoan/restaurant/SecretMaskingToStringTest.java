@@ -170,6 +170,59 @@ class SecretMaskingToStringTest extends RestaurantIntegrationTest {
                 .contains("Tinh Hien Thi").contains("15000").contains("[2,1]");
     }
 
+    /**
+     * T088: {@code RestaurantView} là thân phản hồi; Spring ghi {@code toString()} của nó ở dòng {@code Writing [...]} khi
+     * {@code org.springframework.web} ở DEBUG. {@code toString()} không được ghi số điện thoại, địa chỉ, lý do từ chối hay
+     * các giấy tờ đi kèm (tên tệp gốc); chỉ ghi mã, phiên bản, chủ quán và hai trạng thái. JSON trả ra không đổi (thành phần
+     * của record vẫn mang đủ dữ liệu).
+     */
+    @Test
+    void toStringOfRestaurantViewNeverHoldsThePhoneTheStreetTheReviewNoteOrTheDocuments() {
+        vn.giaodoan.restaurant.document.DocumentView document = new vn.giaodoan.restaurant.document.DocumentView(11L,
+                vn.giaodoan.restaurant.document.DocumentType.BUSINESS_LICENSE, "Giay-phep-BI-MAT-ZZQ.pdf",
+                "application/pdf", 1234, vn.giaodoan.restaurant.document.DocumentStatus.REJECTED,
+                "LY-DO-GIAY-BI-MAT-ZZQ", 1L, "2026-11-21T09:00:00Z", "2026-11-20T09:00:00Z");
+        vn.giaodoan.restaurant.restaurant.RestaurantView view = new vn.giaodoan.restaurant.restaurant.RestaurantView(7L,
+                3, 42L, "Quan Hien Thi", "0987654321", "SO-NHA-BI-MAT-ZZQ 12 Duong Kin", "Phuong Hien Thi",
+                "Tinh Hien Thi", 15000L, vn.giaodoan.restaurant.restaurant.ApprovalStatus.REJECTED,
+                "LY-DO-HO-SO-BI-MAT-ZZQ", 1L, "2026-11-21T09:00:00Z",
+                vn.giaodoan.restaurant.restaurant.OperatingStatus.PAUSED, "2026-11-20T09:00:00Z", List.of(),
+                List.of(document));
+
+        String text = view.toString();
+
+        assertThat(view.phone()).as("đối tượng thật có mang số điện thoại").isEqualTo("0987654321");
+        assertThat(JSON.writeValueAsString(view)).as("JSON trả ra vẫn đủ dữ liệu").contains("0987654321")
+                .contains("SO-NHA-BI-MAT-ZZQ 12 Duong Kin").contains("LY-DO-HO-SO-BI-MAT-ZZQ")
+                .contains("Giay-phep-BI-MAT-ZZQ.pdf");
+        assertThat(text).doesNotContain("0987654321").doesNotContain("SO-NHA-BI-MAT-ZZQ").doesNotContain("Duong Kin")
+                .doesNotContain("LY-DO-HO-SO-BI-MAT-ZZQ").doesNotContain("LY-DO-GIAY-BI-MAT-ZZQ")
+                .doesNotContain("Giay-phep-BI-MAT-ZZQ");
+        assertThat(text).contains("RestaurantView").contains("id=7").contains("version=3").contains("ownerId=42")
+                .contains("approvalStatus=REJECTED").contains("operatingStatus=PAUSED");
+    }
+
+    /**
+     * T088: {@code DocumentView} mang tên tệp gốc và lý do từ chối; {@code toString()} không được ghi hai giá trị đó (hay
+     * loại nội dung và dung lượng); chỉ ghi mã, loại giấy và trạng thái. JSON trả ra không đổi.
+     */
+    @Test
+    void toStringOfDocumentViewNeverHoldsTheOriginalFileNameOrTheReviewNote() {
+        vn.giaodoan.restaurant.document.DocumentView document = new vn.giaodoan.restaurant.document.DocumentView(11L,
+                vn.giaodoan.restaurant.document.DocumentType.FOOD_SAFETY_CERTIFICATE, "Chung-nhan-BI-MAT-ZZQ.png",
+                "image/png", 4321, vn.giaodoan.restaurant.document.DocumentStatus.REJECTED, "LY-DO-GIAY-BI-MAT-ZZQ",
+                1L, "2026-11-21T09:00:00Z", "2026-11-20T09:00:00Z");
+
+        String text = document.toString();
+
+        assertThat(document.fileName()).as("đối tượng thật có mang tên tệp gốc").isEqualTo("Chung-nhan-BI-MAT-ZZQ.png");
+        assertThat(JSON.writeValueAsString(document)).as("JSON trả ra vẫn đủ dữ liệu")
+                .contains("Chung-nhan-BI-MAT-ZZQ.png").contains("LY-DO-GIAY-BI-MAT-ZZQ");
+        assertThat(text).doesNotContain("Chung-nhan-BI-MAT-ZZQ").doesNotContain("LY-DO-GIAY-BI-MAT-ZZQ");
+        assertThat(text).contains("DocumentView").contains("id=11").contains("docType=FOOD_SAFETY_CERTIFICATE")
+                .contains("status=REJECTED");
+    }
+
     // ----- log của org.springframework.web ở DEBUG -----
 
     private ListAppender<ILoggingEvent> logs;

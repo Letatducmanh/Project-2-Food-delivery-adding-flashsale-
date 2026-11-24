@@ -16,6 +16,15 @@ public record DocumentView(
         String reviewedAt,
         String uploadedAt) {
 
+    /**
+     * Chỉ ghi mã, loại giấy và trạng thái. Không ghi tên tệp gốc, lý do từ chối hay các trường còn lại: Spring ghi
+     * {@code toString()} của thân phản hồi ở DEBUG ({@code Writing [...]}). JSON trả ra không đổi.
+     */
+    @Override
+    public String toString() {
+        return "DocumentView[id=" + id + ", docType=" + docType + ", status=" + status + "]";
+    }
+
     public static DocumentView from(RestaurantDocument document) {
         return new DocumentView(document.getId(), document.getDocType(), document.getOriginalName(),
                 document.getContentType(), document.getFileSizeBytes(), document.getStatus(),

@@ -27,4 +27,14 @@ public record RestaurantView(
         String submittedAt,
         List<CuisineView> cuisines,
         List<DocumentView> documents) {
+
+    /**
+     * Chỉ ghi mã, phiên bản, chủ quán và hai trạng thái. Không ghi số điện thoại, địa chỉ, lý do từ chối hay các giấy tờ:
+     * Spring ghi {@code toString()} của thân phản hồi ở DEBUG ({@code Writing [...]}). JSON trả ra không đổi.
+     */
+    @Override
+    public String toString() {
+        return "RestaurantView[id=" + id + ", version=" + version + ", ownerId=" + ownerId + ", approvalStatus="
+                + approvalStatus + ", operatingStatus=" + operatingStatus + "]";
+    }
 }

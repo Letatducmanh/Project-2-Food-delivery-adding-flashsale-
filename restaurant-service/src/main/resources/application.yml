@@ -27,6 +27,15 @@ spring:
       max-file-size: 21MB
       max-request-size: 21MB
 
+# Log: hai logger bị khóa vì thông báo lỗi gốc của PostgreSQL chứa nội dung dòng bị từ chối ("Failing row contains (...)"),
+# kể cả số điện thoại, địa chỉ và tên tệp gốc của giấy tờ. Dòng lỗi của chính service (GlobalExceptionHandler) chỉ ghi tên lớp.
+logging:
+  level:
+    # Hibernate ghi WARN/ERROR kèm thông báo gốc của PostgreSQL khi một câu lệnh bị từ chối
+    org.hibernate.orm.jdbc.error: "OFF"
+    # Dòng DEBUG "Resolved [...]" in ngoại lệ gốc; ghim INFO để dù ai bật DEBUG cho org.springframework.web cũng không in
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+
 server:
   port: 8084
 

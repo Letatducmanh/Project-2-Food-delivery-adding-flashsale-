@@ -116,10 +116,39 @@ public class GlobalExceptionHandler {
             log.error("Lỗi hệ thống tệp ({}) khi xử lý {} {}, traceId={}", fileSystemCause(ex).getClass().getSimpleName(),
                     request.getMethod(), request.getRequestURI(), traceId(request));
         } else {
-            log.error("Lỗi không dự kiến khi xử lý {} {}", request.getMethod(), request.getRequestURI(), ex);
+            // KHÔNG truyền ngoại lệ làm đối số throwable và không in thông báo của nó: thông báo của PostgreSQL chứa nội
+            // dung dòng bị từ chối ("Failing row contains (...)": tên tệp gốc, số điện thoại, địa chỉ). Chỉ ghi tên lớp
+            // ngoại lệ, tên lớp nguyên nhân gốc và vị trí khung đầu của nó (lớp, phương thức, số dòng) để vẫn chẩn đoán được.
+            Throwable root = rootCause(ex);
+            log.error("Lỗi không dự kiến ({}, nguyên nhân gốc {} tại {}) khi xử lý {} {}, traceId={}",
+                    ex.getClass().getSimpleName(), root.getClass().getSimpleName(), firstFrame(root),
+                    request.getMethod(), request.getRequestURI(), traceId(request));
         }
         return respond(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR,
                 "Đã xảy ra lỗi, vui lòng thử lại sau", List.of(), request);
+    }
+
+    /** Nguyên nhân gốc (ngoại lệ cuối chuỗi nguyên nhân), giới hạn độ sâu để chuỗi vòng không treo. */
+    private static Throwable rootCause(Throwable ex) {
+        Throwable current = ex;
+        for (int depth = 0; depth < 20 && current.getCause() != null && current.getCause() != current; depth++) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    /**
+     * Vị trí khung đầu của stack trace dạng {@code TênLớpĐơnGiản.phươngThức:sốDòng}, hoặc {@code "không rõ"} nếu stack trace
+     * rỗng. Chỉ lấy ba thông tin này, không bao giờ dùng {@code getMessage()} hay {@code toString()} của ngoại lệ.
+     */
+    private static String firstFrame(Throwable ex) {
+        StackTraceElement[] stack = ex.getStackTrace();
+        if (stack.length == 0) {
+            return "không rõ";
+        }
+        String className = stack[0].getClassName();
+        return className.substring(className.lastIndexOf('.') + 1) + "." + stack[0].getMethodName() + ":"
+                + stack[0].getLineNumber();
     }
 
     private static boolean hasFileSystemCause(Throwable ex) {

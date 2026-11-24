@@ -291,10 +291,22 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void errorsThatAreNotFileSystemErrorsStillLogTheFullException() throws Exception {
-        mvc.perform(get("/probe/boom")).andExpect(status().isInternalServerError());
+    void errorsThatAreNotFileSystemErrorsLogOnlyTheExceptionClassNamesAndTheTraceId() throws Exception {
+        String correlationId = "corr-" + UUID.randomUUID();
 
+        mvc.perform(get("/probe/boom").header("X-Correlation-Id", correlationId))
+                .andExpect(status().isInternalServerError());
+
+        // Thông báo của ngoại lệ có thể chứa nội dung dòng bị từ chối của PostgreSQL ("Failing row contains (...)"), chuỗi kết
+        // nối, đường dẫn kho: log không mang ngoại lệ (không throwable, không thông báo), chỉ tên lớp, vị trí khung đầu của
+        // nguyên nhân gốc, phương thức, đường dẫn và traceId
         assertThat(logs.list).hasSize(1);
-        assertThat(logs.list.get(0).getThrowableProxy()).isNotNull();
+        ILoggingEvent event = logs.list.get(0);
+        assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+        assertThat(event.getThrowableProxy()).isNull();
+        assertThat(event.getFormattedMessage()).contains("IllegalStateException", "GET", "/probe/boom", correlationId,
+                "tại ");
+        assertThat(event.getFormattedMessage()).doesNotContain("jdbc", "mật khẩu=abc", "restaurant_db",
+                "restaurant-documents", "C:\\");
     }
 }
