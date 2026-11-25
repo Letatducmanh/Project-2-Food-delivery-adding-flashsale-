@@ -147,3 +147,32 @@ Quan sát khi cài thử:
 **`npm audit` cuối cùng (2026-11-19, sau khi `shadcn` ở `devDependencies`, P5):** `cn` 0.5.2 ở `dependencies` (đã chấp nhận). `npm audit` toàn bộ: **4 lỗ hổng mức vừa, 0 mức cao**, chuỗi duy nhất `minimatch` (DoS khuếch đại `globparts`, GHSA-g3hv-75wg-m249) → `@ts-morph/common` → `ts-morph` → `shadcn`; toàn bộ là công cụ dev, không vào `dist/`. `npm audit --omit=dev` (phần đi vào bản chạy): **0 lỗ hổng**. Cách sửa duy nhất `npm audit` đề nghị là `npm audit fix --force` (cài `shadcn@1.0.0`, thay đổi phá vỡ): **không áp dụng**; theo dõi bản `shadcn` hoặc `ts-morph` mới. Lịch sử: ở T005 (2026-11-18) `npm audit` báo 14 lỗ hổng (12 cao, 2 vừa) gốc từ `picomatch`; nay `picomatch` và các gói kéo theo (`fdir`, `tinyglobby`, `vite`, `vitest`, `@vitejs/plugin-react`) không còn bị báo, chỉ còn chuỗi `minimatch` ở trên. `npm run build` vẫn đạt (JS 599,20 kB).
 
 Nguồn: https://vite.dev/guide/, https://tailwindcss.com/docs/installation/using-vite, https://ui.shadcn.com/docs/installation/vite, npm registry.
+
+## 7. Tính năng 004 (restaurant-service)
+
+Ngày tra cứu: **2026-11-22**. Lấy từ cây phụ thuộc Maven đã giải: `.\mvnw -pl restaurant-service dependency:tree` (197 dòng, gồm cả phạm vi `test`). Nền tảng không đổi so với mục 1: Java 21, Spring Boot 4.1.2, Spring Framework 7.0.10, Spring Cloud 2025.1.4.
+
+| Thành phần | Phiên bản | Phạm vi / ghi chú |
+|------------|-----------|-------------------|
+| Hibernate ORM (`hibernate-core`) | 7.4.13.Final | `compile`; qua `spring-boot-starter-data-jpa`, `ddl-auto=validate`. Jakarta Persistence API 3.2.0 |
+| Spring Data JPA | 4.1.2 | `compile` |
+| Hibernate Validator | 9.1.5.Final | `compile`; Jakarta Validation API 3.1.1; qua `spring-boot-starter-validation` |
+| Flyway (`flyway-core`, `flyway-database-postgresql`) | 12.4.0 | `compile`; qua `spring-boot-starter-flyway` 4.1.2 |
+| PostgreSQL JDBC driver (`org.postgresql:postgresql`) | 42.7.14 | `runtime` |
+| Spring Cloud Netflix Eureka client | 5.0.3 | `compile`; Eureka client 2.0.6, Spring Cloud Commons và Context 5.0.4 |
+| Micrometer | 1.17.2 | `compile`; qua actuator (cổng quản trị 8085) |
+| Tomcat nhúng (`tomcat-embed-core`) | 11.0.27 | `compile`; qua `spring-boot-starter-webmvc` |
+| Jackson 3 (`tools.jackson.core:jackson-databind`) | 3.1.7 | `compile`; phần chú thích vẫn ở `com.fasterxml.jackson.annotation` (jackson-annotations 2.21) |
+| Jackson 2 (`com.fasterxml.jackson.core:jackson-databind`) | 2.21.7 | `compile`; còn trong cây vì Eureka client dùng Jackson 2 |
+| Logback | 1.5.38 | `compile`; test bắt log bằng `ListAppender` của Logback |
+| Testcontainers (`testcontainers`, `-junit-jupiter`, `-postgresql`) | 2.0.5 | `test`; PostgreSQL 16 thật (`org.testcontainers.postgresql.PostgreSQLContainer`) |
+| JUnit Jupiter (gồm `junit-jupiter-params`) / Mockito / AssertJ | 6.0.3 / 5.23.0 / 3.27.7 | `test` |
+| Spring Test | 7.0.10 | `test`; có `@MockitoSpyBean` trong `org.springframework.test.context.bean.override.mockito` |
+
+**Xác nhận: cây phụ thuộc của `restaurant-service` không có** `spring-boot-starter-security`, `spring-security-web`, `spring-security-config`, `spring-security-core`, `spring-boot-starter-data-redis` (và Lettuce), Apache Tika, `spring-kafka` (và `kafka-clients`), OpenFeign (`spring-cloud-starter-openfeign`, `feign-*`). Kiểm bằng cách tìm các chuỗi `security`, `tika`, `kafka`, `redis`, `feign` trong cây. **Một ngoại lệ cần ghi rõ:** có `org.springframework.security:spring-security-crypto:7.1.2` (`compile`), kéo theo từ `spring-cloud-context` của `spring-cloud-starter` (`spring-cloud-starter-netflix-eureka-client` → `spring-cloud-starter` → `spring-cloud-context` → `spring-security-crypto`), không do `pom.xml` của module khai báo. Đây chỉ là thư viện mã hóa (bộ mã hóa mật khẩu và văn bản), không có bộ lọc bảo mật, không có cấu hình xác thực tự động; phân quyền vẫn do `RoleInterceptor` đọc `X-User-Id` và `X-User-Roles` do Gateway gắn. Giữ nguyên, không loại trừ khỏi cây vì `spring-cloud-context` khai báo bắt buộc.
+
+**Quyết định D1 (kiểm loại tệp):** tự kiểm dấu hiệu đầu tệp (PDF `%PDF-`, JPEG `FF D8 FF`, PNG 8 byte `89 50 4E 47 0D 0A 1A 0A`), không thêm thư viện (không Tika). Đuôi tên lưu suy ra chỉ từ loại nội dung đã nhận diện.
+
+**Thuộc tính multipart (đã kiểm chứng ở Spring Boot 4.1.2):** đọc từ `META-INF/spring-configuration-metadata.json` trong `spring-boot-servlet-4.1.2.jar`, lớp `org.springframework.boot.servlet.autoconfigure.MultipartProperties`: `spring.servlet.multipart.max-file-size` (kiểu `DataSize`, mặc định `1MB`), `spring.servlet.multipart.max-request-size` (`DataSize`, mặc định `10MB`), cũng có `enabled`, `file-size-threshold`, `location`, `resolve-lazily`, `strict-servlet-compliance`. Đơn vị `MB` của `DataSize` là 1024 × 1024 byte, nên `21MB` là 21 MiB (22 020 096 byte). Service đặt cả hai ở `21MB`; giới hạn 10 MiB mỗi tệp do mã kiểm (`app.documents.max-file-bytes`).
+
+**Nguồn tra cứu:** MultipartProperties của Spring Boot 4.0.5 và trang Common Application Properties (tài liệu chính thức, đối chiếu tên thuộc tính); siêu dữ liệu cấu hình trong `spring-boot-servlet-4.1.2.jar` (xác nhận ở 4.1.2); cây phụ thuộc Maven của `restaurant-service` ngày 2026-11-22.

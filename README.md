@@ -59,11 +59,11 @@ $env:EUREKA_URL = 'http://localhost:8761/eureka'
 
 Gateway trong container (profile `gateway`) không tới được identity-service chạy ở máy host (IP đăng ký Eureka không đi được từ container): chạy cả hai từ máy host, hoặc cả hai trong Compose. Biến mẫu cho identity-service nằm ở `.env.example`.
 
-Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md).
+Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md). Với `restaurant-service` (cần chạy thêm restaurant-service): `.\scripts\smoke-004.ps1` (299/299 kịch bản trên máy host, 2026-11-25). Hướng dẫn từng bước: [specs/004-nha-hang/quickstart.md](specs/004-nha-hang/quickstart.md).
 
 **Chạy từ IDE trên Windows:** luôn thêm VM option `-Duser.timezone=UTC` (tránh lỗi múi giờ `Asia/Saigon` với PostgreSQL 16).
 
-Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả ba module, cần Docker cho Testcontainers; 308 test ngày 2026-11-18) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
+Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả bốn module, cần Docker cho Testcontainers; 1180 test ngày 2026-11-25: 2 + 199 + 174 + 805) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
 
 ## Cổng ngoài (chỉ bind 127.0.0.1)
 
@@ -75,8 +75,10 @@ Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) ho�
 | 6380 | Redis | `REDIS_HOST_PORT` | |
 | 9094 | Kafka | `KAFKA_PORT` | |
 | 8089 | Kafka UI | `KAFKA_UI_PORT` | |
+| 8084 | restaurant-service (API) | | Không publish ra máy host; chỉ Gateway nối tới. Chạy từ máy host thì nghe trên máy dev |
+| 8085 | restaurant-service (quản trị) | | Cổng actuator cho healthcheck, không publish ra máy host |
 
-Cổng quản trị `8081` của gateway và `8083` của identity-service (kiểm tra sức khỏe cho Docker), cùng cổng API `8082` của identity-service, không bao giờ được publish ra máy host trong Compose: identity-service chỉ nhận yêu cầu qua Gateway. Chạy từ máy host thì 8082 và 8083 nghe trên máy dev.
+Cổng quản trị `8081` của gateway, `8083` của identity-service và `8085` của restaurant-service (kiểm tra sức khỏe cho Docker), cùng cổng API `8082` của identity-service và `8084` của restaurant-service, không bao giờ được publish ra máy host trong Compose: identity-service và restaurant-service chỉ nhận yêu cầu qua Gateway. Chạy từ máy host thì 8082, 8083, 8084 và 8085 nghe trên máy dev.
 
 ## Xử lý xung đột cổng
 

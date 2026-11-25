@@ -1,18 +1,18 @@
-# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service.
+# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service, restaurant-service.
 #
 # Hai chế độ:
 #   Mặc định (phát triển): docker compose up -d --build
-#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway và identity-service
-#       (hai service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
+#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service và restaurant-service
+#       (ba service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
 #   Demo / kiểm thử tích hợp: docker compose --profile gateway up -d --build
-#       dựng thêm api-gateway và identity-service trong container (cùng nhóm service ứng dụng).
+#       dựng thêm api-gateway, identity-service và restaurant-service trong container (cùng nhóm service ứng dụng).
 # Dừng:       docker compose down         (giữ dữ liệu; thêm --profile gateway nếu đã bật gateway)
 # Xóa sạch:   docker compose down -v      (xóa cả dữ liệu; bắt buộc sau khi sửa database/postgres-init
 #                                          vì script khởi tạo chỉ chạy lần đầu)
 #
 # Biến môi trường lấy từ tệp .env (mẫu: .env.example). Chỉ bind 127.0.0.1; các service nghiệp vụ
 # về sau KHÔNG mở cổng ra máy host (identity-service chỉ nối được qua Gateway trong mạng Docker). Cổng quản trị
-# 8081 của discovery-server và api-gateway, 8083 của identity-service không publish.
+# 8081 của discovery-server và api-gateway, 8083 của identity-service, 8085 của restaurant-service không publish.
 # Chạy trước lần đầu: .\scripts\gen-dev-keys.ps1 (tạo secrets/jwt-public.pem cho api-gateway và
 # secrets/jwt-private.pem cho identity-service).
 
@@ -174,6 +174,34 @@ services:
       retries: 12
       start_period: 40s
 
+  restaurant-service:
+    # Cùng nhóm service ứng dụng với api-gateway: chỉ dựng khi dùng --profile gateway. KHÔNG publish cổng:
+    # chỉ Gateway trong mạng Docker nối tới (8084 là API, 8085 là cổng quản trị cho healthcheck).
+    profiles: ["gateway"]
+    build:
+      context: .
+      dockerfile: restaurant-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    environment:
+      RESTAURANT_DB_URL: jdbc:postgresql://postgres:5432/restaurant_db
+      # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
+      RESTAURANT_DB_PASSWORD: ${RESTAURANT_DB_PASSWORD:-restaurant_dev_pwd}
+      RESTAURANT_DOCUMENTS_DIR: /data/restaurant-documents
+      EUREKA_URL: http://discovery-server:8761/eureka
+    volumes:
+      # Kho tệp giấy tờ cơ sở: giữ dữ liệu khi container khởi động lại hoặc dựng lại
+      - restaurant_documents:/data/restaurant-documents
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
 secrets:
   jwt_public_key:
     # Chỉ khóa công khai; khóa bí mật không vào container này. Tạo bằng scripts/gen-dev-keys.ps1
@@ -186,3 +214,4 @@ volumes:
   pgdata:
   redisdata:
   kafkadata:
+  restaurant_documents:

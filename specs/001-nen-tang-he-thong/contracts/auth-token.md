@@ -29,6 +29,8 @@ Token thiếu `sub`, `jti` hoặc `iat` bị coi là không hợp lệ (401).
 4. Khóa `user-revoked` có giá trị `T` và `iat` ≤ `T` ⇒ 401. Token cấp sau `T` được qua.
 5. Redis không trả lời ⇒ 503 (route cần đăng nhập).
 
+**Bổ sung ở tính năng 004:** token có payload bị sửa (ví dụ đổi claim `roles` thành `["ADMIN"]`) mà giữ nguyên header và chữ ký thì bị từ chối `401` ở bước 1, vì chữ ký không còn khớp với payload. Vai trò chỉ được tin khi chữ ký hợp lệ; Gateway luôn xóa `X-User-Id`, `X-User-Roles` do người gọi gửi rồi đặt lại từ token đã xác thực (xem `specs/004-nha-hang/contracts/gateway-delta.md` mục 0 và mục 4, test `JwtAuthenticationTest`).
+
 ## 4. Khóa Redis do identity-service ghi
 
 | Khóa | Giá trị | TTL |

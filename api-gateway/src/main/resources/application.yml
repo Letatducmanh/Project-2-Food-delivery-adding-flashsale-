@@ -40,6 +40,21 @@ spring:
                     redis-rate-limiter.requestedTokens: 1
                     key-resolver: "#{@principalOrIpKeyResolver}"
                     status-code: TOO_MANY_REQUESTS
+            # Hai đường tải tệp của restaurant-service (nộp hồ sơ, nộp giấy tờ; chỉ POST) đứng TRƯỚC route chung để khớp
+            # trước (specs/004-nha-hang/contracts/gateway-delta.md mục 2, research.md D3). 21MB là kiểu DataSize
+            # (MB = 1024 * 1024 byte): 21 MiB = 22 020 096 byte = hai tệp 10 MiB cộng khoảng 1 MiB phần biểu mẫu. Các
+            # đường khác của restaurant-service vẫn qua route chung 1MB. Vẫn chịu RequestRateLimiter.
+            - id: restaurant-service-upload
+              uri: lb://restaurant-service
+              predicates:
+                - Path=/api/restaurant-service/restaurants/me,/api/restaurant-service/restaurants/me/documents/*
+                - Method=POST
+              filters:
+                - StripPrefix=2
+                - name: RequestSize
+                  args:
+                    maxSize: 21MB
+                - *limit
             - id: restaurant-service
               uri: lb://restaurant-service
               predicates:
@@ -124,6 +139,9 @@ app:
       - /api/identity-service/auth/register/merchant
       - /api/identity-service/auth/login
       - /api/identity-service/auth/refresh
+    # Danh sách loại hình món ăn của restaurant-service: đường CHÍNH XÁC (không dùng ký tự đại diện), công khai cho mọi
+    # phương thức; restaurant-service tự trả 405 cho phương thức khác GET
+      - /api/restaurant-service/cuisine-types
     # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
     denied-paths:
       - /api/*/actuator
@@ -131,8 +149,16 @@ app:
     # Đường WebSocket được đọc token từ tham số access_token trên URL
     ws-token-paths:
       - /api/*/ws/**
-    # Vai trò bắt buộc theo nhóm route (pattern, methods rỗng = mọi phương thức, roles). Để trống ở tính năng này.
-    role-rules: []
+    # Vai trò bắt buộc theo nhóm route (pattern, methods rỗng = mọi phương thức, roles). Tính năng 004 (restaurant-service):
+    # đường của chủ quán chỉ MERCHANT, đường của Admin chỉ ADMIN. Liệt kê cả /restaurants/me lẫn /restaurants/me/** để
+    # không phụ thuộc việc mẫu /** có khớp phần không còn đoạn nào hay không. restaurant-service tự kiểm lại vai trò.
+    role-rules:
+      - pattern: /api/restaurant-service/restaurants/me
+        roles: [MERCHANT]
+      - pattern: /api/restaurant-service/restaurants/me/**
+        roles: [MERCHANT]
+      - pattern: /api/restaurant-service/admin/**
+        roles: [ADMIN]
     cors:
       # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
