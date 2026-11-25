@@ -151,7 +151,7 @@ Bản ghi còn nhưng tệp không đọc được (xóa tay, mất volume): tr�
 
 ### D15. Dependency của `restaurant-service`
 
-Giống identity-service **trừ** `spring-boot-starter-data-redis`, `spring-security-crypto`, `spring-security-oauth2-jose` và test Redis: `spring-boot-starter-webmvc`, `-data-jpa`, `-validation`, `-flyway` + `flyway-database-postgresql`, `postgresql` (runtime), `-actuator`, `spring-cloud-starter-netflix-eureka-client`; test: `-webmvc-test`, `-data-jpa-test`, `-flyway-test`, `-validation-test`, `-actuator-test`, `spring-boot-testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-postgresql`. Tên artifact lấy từ POM của identity-service đã chạy được ở 002 (Boot 4.1.2). Không có thư viện mới: phiên bản do BOM quản lý; sau khi dựng module phải chạy `.\mvnw -pl restaurant-service dependency:tree` và ghi mục 6 của `docs/phien-ban-cong-nghe.md`.
+Giống identity-service **trừ** `spring-boot-starter-data-redis`, `spring-security-crypto`, `spring-security-oauth2-jose` và test Redis: `spring-boot-starter-webmvc`, `-data-jpa`, `-validation`, `-flyway` + `flyway-database-postgresql`, `postgresql` (runtime), `-actuator`, `spring-cloud-starter-netflix-eureka-client`; test: `-webmvc-test`, `-data-jpa-test`, `-flyway-test`, `-validation-test`, `-actuator-test`, `spring-boot-testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-postgresql`. Tên artifact lấy từ POM của identity-service đã chạy được ở 002 (Boot 4.1.2). Không có thư viện mới: phiên bản do BOM quản lý; sau khi dựng module phải chạy `.\mvnw -pl restaurant-service dependency:tree` và ghi mục 7 của `docs/phien-ban-cong-nghe.md`.
 
 ### D16. Sự kiện (Transactional Outbox, chỉ ghi)
 

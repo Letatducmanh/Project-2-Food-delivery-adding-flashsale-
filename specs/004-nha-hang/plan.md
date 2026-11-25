@@ -18,7 +18,7 @@ Tạo module `restaurant-service` (service nghiệp vụ thứ hai, module Maven
 
 ## Technical Context
 
-**Language/Version**: Java 21; Spring Boot 4.1.2; Spring Cloud 2025.1.4 (đã có ở POM cha, ghi ở `docs/phien-ban-cong-nghe.md`). Phiên bản thư viện còn lại do BOM quản lý, ghi lại sau khi chạy `dependency:tree` (task bắt buộc, mục 6 của `docs/phien-ban-cong-nghe.md`).
+**Language/Version**: Java 21; Spring Boot 4.1.2; Spring Cloud 2025.1.4 (đã có ở POM cha, ghi ở `docs/phien-ban-cong-nghe.md`). Phiên bản thư viện còn lại do BOM quản lý, ghi lại sau khi chạy `dependency:tree` (task bắt buộc, mục 7 của `docs/phien-ban-cong-nghe.md`).
 
 **Primary Dependencies** (cùng tên artifact với identity-service đã chạy ở 002, bỏ các phần Redis và bảo mật; xem research.md D15): `spring-boot-starter-webmvc`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `postgresql` (runtime), `spring-boot-starter-actuator`, `spring-cloud-starter-netflix-eureka-client`. **Không thư viện mới**: kiểm loại tệp tự viết (D1, đã duyệt: tự kiểm dấu hiệu đầu tệp; Apache Tika 4.2.0 là phương án đã loại); không Redis, Kafka, OpenFeign, `spring-boot-starter-security`.
 
@@ -156,7 +156,7 @@ docker-compose.yml        # service restaurant-service (profile gateway, không 
 .env.example              # RESTAURANT_DB_URL, RESTAURANT_DB_PASSWORD, RESTAURANT_DOCUMENTS_DIR
 .gitignore                # data/ (kho tệp khi chạy từ IDE)
 README.md                 # cổng 8084, 8085 (nội bộ)
-docs/phien-ban-cong-nghe.md   # mục 6 cho 004 sau khi chạy dependency:tree
+docs/phien-ban-cong-nghe.md   # mục 7 cho 004 sau khi chạy dependency:tree
 scripts/smoke-004.ps1     # kịch bản đầu-cuối qua Gateway thật, mẫu smoke-002.ps1
 docs/tien-do-thiet-ke-csdl.md # cập nhật khi xong (đã xong gì, quyết định mới, hệ quả ảnh quán/mô tả/giờ mở cửa)
 ```

@@ -1,0 +1,56 @@
+export type Role = "CUSTOMER" | "MERCHANT" | "ADMIN"
+
+/** Khu mặc định theo thứ tự ưu tiên ADMIN → MERCHANT → CUSTOMER (contracts/ui-routes.md mục 2). */
+const HOME_BY_ROLE: ReadonlyArray<readonly [Role, string]> = [
+  ["ADMIN", "/quan-tri/tong-quan"],
+  ["MERCHANT", "/nha-hang/ho-so"],
+  ["CUSTOMER", "/"],
+]
+
+/** Cắt query và hash, bỏ dấu `/` thừa ở cuối, về chữ thường (React Router khớp đường không phân biệt hoa thường). */
+export function pathOnly(path: string): string {
+  const end = path.search(/[?#]/)
+  const bare = (end === -1 ? path : path.slice(0, end)).toLowerCase()
+  return bare.length > 1 ? bare.replace(/\/+$/, "") : bare
+}
+
+function underSection(path: string, section: string): boolean {
+  const bare = pathOnly(path)
+  return bare === section || bare.startsWith(`${section}/`)
+}
+
+/** Khu mặc định của người dùng. Không vai trò nào biết (hoặc `roles` thiếu) → `/`. */
+export function homeFor(roles: readonly string[] | null | undefined): string {
+  const have = roles ?? []
+  for (const [role, home] of HOME_BY_ROLE) {
+    if (have.includes(role)) return home
+  }
+  return "/"
+}
+
+/** Đường dẫn dưới `/nha-hang` hoặc `/quan-tri` (khu cần đăng nhập). */
+export function isGuardedPath(path: string): boolean {
+  return underSection(path, "/nha-hang") || underSection(path, "/quan-tri")
+}
+
+/** Chỉ để trải nghiệm; bảo mật thật do Gateway và service. */
+export function canAccess(path: string, roles: readonly string[] | null | undefined): boolean {
+  const have = roles ?? []
+  if (underSection(path, "/nha-hang")) return have.includes("MERCHANT")
+  if (underSection(path, "/quan-tri")) return have.includes("ADMIN")
+  return true
+}
+
+const ROLE_LABELS: Record<Role, string> = {
+  CUSTOMER: "Khách hàng",
+  MERCHANT: "Chủ nhà hàng",
+  ADMIN: "Quản trị viên",
+}
+
+/** Nhãn tiếng Việt của các vai trò đã biết, ngăn cách bằng dấu phẩy; vai trò lạ bị bỏ qua. */
+export function rolesLabel(roles: readonly string[] | null | undefined): string {
+  return (Object.keys(ROLE_LABELS) as Role[])
+    .filter((role) => (roles ?? []).includes(role))
+    .map((role) => ROLE_LABELS[role])
+    .join(", ")
+}

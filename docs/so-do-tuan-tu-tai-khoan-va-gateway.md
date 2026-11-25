@@ -68,7 +68,7 @@ sequenceDiagram
         ID->>ID: Sinh refresh token (hạn 7 ngày)
         ID->>DB: INSERT refresh_tokens (SHA-256 của token,<br/>user_agent, ip_address, expires_at)
         ID-->>FE: access token + refresh token
-        FE->>FE: Lưu token (nơi lưu: ĐM-08)
+        FE->>FE: Lưu token: access token trong bộ nhớ, refresh token và bản chụp người dùng<br/>ở localStorage (khóa giaodoan.session.v1, ĐM-08 đã chốt)
         alt Vai trò Khách hàng
             FE-->>U: Trang chủ
         else Vai trò Chủ nhà hàng
@@ -225,4 +225,4 @@ sequenceDiagram
 - **Sơ đồ 5:** các nhánh lỗi lấy từ nhật ký 001 (mục 3, 4). **Thứ tự tương đối giữa kiểm tra kích thước (`RequestSize`), rate limit và gắn header trong mã chưa được kiểm tra lại**; bản vẽ chỉ dựa vào mô tả. Hai điều chắc chắn theo nhật ký: yêu cầu bị 401 ở bước xác thực không đi qua bộ đếm rate limit, và CORS cùng mã truy vết chạy trước xác thực.
 - **Sơ đồ 1 (đã chốt, 2026-11-18):** notification-service chưa tồn tại nên nhánh `UserRegistered` chưa có người nhận. 002 chỉ ghi `outbox_events` (`PENDING`) cùng giao dịch với `users` và `user_roles`; job phát lên Kafka dời sang tính năng sau (research.md D9).
 - **Sơ đồ 2:** ở 002 chưa có UC30 nên chưa có tài khoản bị khóa thật; nhánh `LOCKED` kiểm thử bằng dữ liệu đặt tay. Chi tiết điều hướng theo vai trò là việc của frontend (tính năng 003).
-- **ĐM liên quan:** ĐM-08 (còn lại: nơi lưu token ở frontend, chốt ở 003). ĐM-07 và ĐM-11 chưa cần chốt ở 002 (UC30, UC09, UC10 không nằm trong 002).
+- **ĐM liên quan:** ĐM-08 (**đã chốt hoàn toàn** ở 003, 2026-11-18: access token trong bộ nhớ; refresh token và bản chụp người dùng `id`, `email`, `fullName`, `roles` ở `localStorage`, khóa `giaodoan.session.v1`). ĐM-07 và ĐM-11 chưa cần chốt ở 002 (UC30, UC09, UC10 không nằm trong 002).

@@ -52,7 +52,7 @@
 2. **Bước 1 – tài khoản.** Khách nhập họ tên chủ quán, email, số điện thoại, mật khẩu và bấm "Tiếp tục".
 3. identity-service kiểm tra dữ liệu và email chưa dùng, tạo tài khoản vai trò Chủ nhà hàng `ACTIVE` (giai đoạn 1), phát `UserRegistered`.
 4. (Giai đoạn 2) «include» C01 Xác thực email; identity-service kích hoạt tài khoản.
-5. identity-service **không trả token** khi đăng ký (chốt 2026-11-17, phần 1 của ĐM-08). Frontend gọi đăng nhập (UC08) ngay sau bước 1 để lấy token, rồi gửi bước 2 qua Gateway kèm token để restaurant-service có `X-User-Id`. Nơi lưu token ở trình duyệt là phần còn lại của ĐM-08, chốt ở tính năng 003.
+5. identity-service **không trả token** khi đăng ký (chốt 2026-11-17, phần 1 của ĐM-08). Frontend gọi đăng nhập (UC08) ngay sau bước 1 để lấy token, rồi gửi bước 2 qua Gateway kèm token để restaurant-service có `X-User-Id`. Nơi lưu token ở trình duyệt đã chốt (ĐM-08 phần 2, 2026-11-18, tính năng 003): access token trong bộ nhớ, refresh token và bản chụp người dùng ở `localStorage` (khóa `giaodoan.session.v1`).
 6. **Bước 2 – hồ sơ.** «include» UC07.1 Khai báo thông tin nhà hàng: khách nhập tên quán, địa chỉ, số điện thoại quán, chọn **1–2 loại hình** trong 12 loại do restaurant-service cung cấp (`cuisine-types::all`).
 7. «include» UC07.2 Tải lên giấy tờ cơ sở: giấy phép kinh doanh và giấy chứng nhận cơ sở đủ điều kiện an toàn thực phẩm. Frontend kiểm tra định dạng (PDF, JPEG, PNG) và dung lượng (≤ 10 MB mỗi tệp).
 8. Khách bấm "Gửi hồ sơ". restaurant-service kiểm tra đủ thông tin bắt buộc, đủ 1–2 loại hình, đủ hai loại giấy tờ, định dạng và dung lượng tệp; lưu tệp vào kho file (Docker volume); tạo `restaurants` (`approval_status = PENDING`, `operating_status = PAUSED`, `owner_id` = `X-User-Id`), `restaurant_cuisines` (`position` 1 là loại chính, 2 là phụ), `restaurant_documents`.
@@ -119,7 +119,7 @@ Là bước «include» của UC07 (bước 6 và 7). Dữ liệu: tên quán, �
 3. identity-service tìm tài khoản theo email (chữ thường) và so khớp mật khẩu với bản băm BCrypt.
 4. identity-service kiểm tra tài khoản không bị khóa (`status <> LOCKED`); giai đoạn 2 kiểm thêm đã xác thực email (`status = ACTIVE`) [ĐC-04].
 5. identity-service sinh access token JWT (RS256; claim `sub`, `roles`, `jti`, `iat`, `exp`; hạn 15 phút) và refresh token (hạn 7 ngày; lưu SHA-256 vào `refresh_tokens` kèm `user_agent`, `ip_address`), trả về frontend.
-6. Frontend lưu token (nơi lưu: ĐM-08) và gửi access token trong mọi yêu cầu tiếp theo.
+6. Frontend lưu token (đã chốt, ĐM-08 phần 2: access token trong bộ nhớ, refresh token và bản chụp người dùng ở `localStorage`, khóa `giaodoan.session.v1`) và gửi access token trong mọi yêu cầu tiếp theo.
 7. Frontend điều hướng theo vai trò: Khách hàng → trang chủ; Chủ nhà hàng → trang quản lý quán, nhưng nếu hồ sơ quán chưa `APPROVED` (restaurant-service trả trạng thái hồ sơ) chỉ hiển thị trang trạng thái hồ sơ; Quản trị viên → trang quản trị.
 8. Mỗi yêu cầu sau đó: API Gateway kiểm tra chữ ký và hạn JWT, kiểm tra `jti` không nằm trong `auth:blacklist:{jti}` và token không bị thu hồi theo người dùng (`auth:user-revoked:{userId}`), rồi gắn `X-User-Id`, `X-User-Roles` và chuyển tới service đích.
 

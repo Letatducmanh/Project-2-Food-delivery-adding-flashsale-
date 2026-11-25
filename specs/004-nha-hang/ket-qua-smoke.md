@@ -3,7 +3,7 @@
 - Ngày chạy: 2026-11-25.
 - Lệnh: `.\scripts\smoke-004.ps1 -MarkdownOut specs\004-nha-hang\ket-qua-smoke.md`, chạy một lần.
 - Kết quả: 299 kịch bản, 299 đạt, 0 không đạt, 0 không kiểm được; 141 giây; thoát mã 0.
-- Điều kiện chạy: hạ tầng Docker và ba service (api-gateway, identity-service, restaurant-service) chạy từ máy host, gọi qua Gateway thật ở cổng 8080; Eureka có đúng một instance `RESTAURANT-SERVICE` trạng thái `UP`, `ipAddr` `172.31.112.1` (theo dòng kết quả T094 trong `tasks.md` và mục 12.1 của `docs/tien-do-thiet-ke-csdl.md`).
+- Điều kiện chạy: hạ tầng Docker và ba service (api-gateway, identity-service, restaurant-service) chạy từ máy host, gọi qua Gateway thật ở cổng 8080; Eureka có đúng một instance `RESTAURANT-SERVICE` trạng thái `UP`, `ipAddr` `172.31.112.1` (theo dòng kết quả T094 trong `tasks.md` và mục 13.1 của `docs/tien-do-thiet-ke-csdl.md`).
 - Ghi chú: tiêu đề và bốn dòng trên thêm tay; bảng kịch bản và các dòng sau đó do `scripts/smoke-004.ps1 -MarkdownOut` sinh. Chạy lại `-MarkdownOut` sẽ ghi đè cả tệp này và mất phần thêm tay.
 
 | Kịch bản | Mã HTTP mong đợi | Thực tế | Kết quả |

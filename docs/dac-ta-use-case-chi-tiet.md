@@ -1,6 +1,6 @@
 # Đặc tả use case chi tiết – Đồ án 2: Hệ thống giao đồ ăn trực tuyến tích hợp Flash Sale
 
-> **Tài liệu ngữ cảnh cho phiên viết code / Spec Kit.** Cập nhật: 2026-11-17 (nội dung gốc 2026-11-09; mục 5 sắp lại mức ưu tiên A/B/C ngày 2026-11-10; ĐM-08 và mục "Đã chốt sau khi viết" cập nhật ngày 2026-11-17). Nguồn: bản đặc tả PDF của sinh viên (`Dac-ta-use-case-Do-an-2-final.pdf`, 22/10/2026) **đã đối chiếu và chỉnh theo** các quyết định 2026-10-28 và tính năng 001 (2026-11-07).
+> **Tài liệu ngữ cảnh cho phiên viết code / Spec Kit.** Cập nhật: 2026-11-19 (nội dung gốc 2026-11-09; mục 5 sắp lại mức ưu tiên A/B/C ngày 2026-11-10; ĐM-08 phần 1 và mục "Đã chốt sau khi viết" cập nhật ngày 2026-11-17; **ĐM-08 chốt hoàn toàn ngày 2026-11-18, ghi vào tài liệu ngày 2026-11-19**). Nguồn: bản đặc tả PDF của sinh viên (`Dac-ta-use-case-Do-an-2-final.pdf`, 22/10/2026) **đã đối chiếu và chỉnh theo** các quyết định 2026-10-28 và tính năng 001 (2026-11-07).
 > **Tài liệu gồm 5 phần** (tách vì giới hạn kích thước ghi file): phần 1 (file này) = quy ước, đối chiếu với PDF, điểm còn mở, danh mục sự kiện, chỉ mục; `-p2` = tài khoản và đối tác; `-p3` = nhà hàng, thực đơn, kiểm duyệt, đánh giá; `-p4` = đặt hàng, thanh toán, theo dõi đơn, báo cáo; `-p5` = Flash Sale và tác vụ tự động.
 > **Claude / Claude Code:** đọc kèm `claude/use-case-tong-hop.md` (danh sách 42 UC, phân rã «include»/«extend», quy tắc), `claude/tien-do-thiet-ke-csdl.md` (quyết định, quy ước code) và `claude/ma-sql-tao-database*.md` (cấu trúc bảng). **Khi lệch nhau: file SQL > `tien-do-thiet-ke-csdl.md` > `thiet-ke-csdl*.md` > file này > `ke-hoach-do-an-2.md`** (file này chỉ mô tả hành vi, không thiết kế lại data model). Điểm ở mục 3 là **điểm còn mở: không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
 
@@ -67,7 +67,6 @@ PDF viết **trước** các quyết định ngày 28/10, nên một số chỗ 
 | ĐM-05 | **Lý do hoàn tiền cho IPN thành công đến muộn** sau khi đơn bị hủy `PAYMENT_TIMEOUT`: `ck_refunds_reason` chỉ có 3 giá trị, không có giá trị phù hợp | UC41, UC40.2 | Thêm giá trị vào CHECK (sửa `V1` được vì chưa có database thật) |
 | ĐM-06 | **Mốc tính hạn Y:** từ lúc đơn vào `PENDING_CONFIRMATION` (COD: lúc tạo; VNPay: lúc thanh toán xong). Mốc X tính từ lúc tạo đơn. Bản này viết theo cách đó | UC14, UC41, UC40 | Xác nhận để khớp `confirm_deadline` |
 | ĐM-07 | **Mở khóa tài khoản và `auth:user-revoked`:** nếu xóa key ngay khi mở khóa, token cấp trước thời điểm khóa (còn dưới 15 phút) hợp lệ trở lại | UC30.2 | Không xóa; để TTL tự hết (token mới có `iat` sau thời điểm khóa nên hợp lệ) |
-| ĐM-08 | **Đăng ký đối tác và nơi lưu token.** *Phần 1 đã chốt 2026-11-17:* đăng ký (khách hàng và đối tác) **không trả token**; frontend gọi đăng nhập (UC08) sau đó. *Phần 2 còn mở:* nơi lưu token ở trình duyệt (bộ nhớ, cookie `HttpOnly`, localStorage) | UC07, UC08 | Phần 2: chốt khi làm tính năng 003 |
 | ĐM-09 | **Nộp lại sau khi bị từ chối:** hồ sơ nhà hàng `REJECTED` (Merchant chỉ xem trạng thái) và đăng ký Flash Sale `REJECTED`/`REMOVED` (chỉ mục duy nhất món–phiên) chưa có luồng sửa/đăng ký lại *(Cập nhật 2026-11-25, tính năng 004: **đã xử lý cho hồ sơ nhà hàng** — hồ sơ `REJECTED` được sửa, tải lại giấy không đạt và gửi lại; xem "Quy tắc bổ sung từ 004" của UC22 trong `docs/dac-ta-use-case-chi-tiet-p3.md`. **Phần đăng ký Flash Sale `REJECTED`/`REMOVED` vẫn còn mở.**)* | UC07, UC22, UC27, UC31 | Hồ sơ: cho sửa và gửi lại; Flash Sale: không đăng ký lại cùng món trong cùng phiên |
 | ĐM-10 | **Địa chỉ mặc định:** địa chỉ đầu tiên có tự là mặc định không; xóa địa chỉ mặc định thì sao (UC16 cần địa chỉ mặc định) | UC12, UC16 | Địa chỉ đầu tiên tự mặc định; không cho xóa mặc định khi còn địa chỉ khác |
 | ĐM-11 | **Thu hồi phiên khác** khi đổi mật khẩu (UC10.2) hoặc đặt lại mật khẩu (UC09) | UC09, UC10 | Đặt `revoked_at` cho mọi refresh token của người dùng |
@@ -80,6 +79,11 @@ PDF viết **trước** các quyết định ngày 28/10, nên một số chỗ 
 - Phạm vi 002 chỉ gồm UC06 (giai đoạn 1), UC07 bước 1 (tạo tài khoản Merchant) và UC08 (đăng nhập, làm mới access token, đăng xuất). UC09, UC10, UC12, UC30 và C01 không nằm trong 002, làm thành tính năng riêng sau. Hệ quả: ở 002 identity-service chưa ghi `auth:user-revoked:{userId}` (ĐM-07 chưa cần chốt); đăng nhập và làm mới vẫn từ chối tài khoản `LOCKED` (kiểm thử bằng dữ liệu đặt tay).
 - Refresh token **không xoay vòng**: làm mới chỉ cấp access token mới; refresh token giữ nguyên tới khi hết hạn 7 ngày hoặc bị thu hồi (đăng xuất, khóa).
 - Đăng ký (khách hàng và đối tác) **không trả token** (phần 1 của ĐM-08).
+
+**ĐM-08 đã chốt hoàn toàn (2026-11-18, tính năng `003-giao-dien-xac-thuc`; hàng ĐM-08 đã chuyển khỏi bảng điểm còn mở ở trên):**
+
+- Phần 1 (2026-11-17): đăng ký (khách hàng và đối tác) **không trả token**; frontend gọi đăng nhập (UC08) sau đó.
+- Phần 2 (2026-11-18): **access token chỉ giữ trong bộ nhớ** của trang (biến của mô-đun kho phiên; không `localStorage`, không cookie, không URL, không trạng thái điều hướng). **Refresh token và bản chụp người dùng** (`id`, `email`, `fullName`, `roles`) lưu ở **`localStorage`, khóa `giaodoan.session.v1`**, để tải lại trang hoặc mở tab mới vẫn đăng nhập và frontend biết vai trò để chặn trang. Mật khẩu không bao giờ được lưu. Chấp nhận rủi ro: refresh token ở `localStorage` có thể bị đánh cắp nếu trang có lỗ hổng chèn mã (đồ án chấp nhận). Chi tiết: `specs/003-giao-dien-xac-thuc/research.md` D3 và `data-model.md` mục 2–3.
 
 ## 4. Danh mục sự kiện Kafka dùng trong đặc tả
 
