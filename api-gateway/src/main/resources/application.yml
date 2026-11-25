@@ -55,6 +55,32 @@ spring:
                   args:
                     maxSize: 21MB
                 - *limit
+            # Hai đường tải ảnh món (thêm món POST /restaurants/me/dishes, sửa món PUT /restaurants/me/dishes/{id}) đứng
+            # TRƯỚC route chung (specs/005-thuc-don/contracts/gateway-delta.md mục 2, research.md D22). 6MB là kiểu DataSize
+            # (MB = 1024 * 1024 byte): 6 MiB = 6 291 456 byte = ảnh tối đa 5 MiB cộng khoảng 1 MiB phần biểu mẫu. Chỉ khớp MỘT
+            # đoạn sau dishes, nên .../price, .../category, .../availability, .../image giữ 1MB của route chung. Vẫn chịu
+            # RequestRateLimiter.
+            - id: restaurant-service-dish-upload
+              uri: lb://restaurant-service
+              predicates:
+                - Path=/api/restaurant-service/restaurants/me/dishes,/api/restaurant-service/restaurants/me/dishes/*
+                - Method=POST,PUT
+              filters:
+                - StripPrefix=2
+                - name: RequestSize
+                  args:
+                    maxSize: 6MB
+                - *limit
+            # Ảnh món công khai (khớp app.gateway.public-paths) KHÔNG có RequestRateLimiter (D22 điểm 4, đã duyệt phương án A):
+            # một trang thực đơn có hơn 20 ảnh sẽ nhận 429 ngay lần tải đầu. Giống hai route VNPay. Vẫn giới hạn kích thước.
+            - id: restaurant-service-dish-image
+              uri: lb://restaurant-service
+              predicates:
+                - Path=/api/restaurant-service/dishes/{dishId:[0-9]+}/image
+                - Method=GET
+              filters:
+                - StripPrefix=2
+                - *size
             - id: restaurant-service
               uri: lb://restaurant-service
               predicates:
@@ -142,6 +168,9 @@ app:
     # Danh sách loại hình món ăn của restaurant-service: đường CHÍNH XÁC (không dùng ký tự đại diện), công khai cho mọi
     # phương thức; restaurant-service tự trả 405 cho phương thức khác GET
       - /api/restaurant-service/cuisine-types
+    # Ảnh món công khai (tính năng 005, chỉ món đã duyệt; service tự kiểm): đường CHÍNH XÁC theo mẫu một món, một biến chỉ
+    # nhận chữ số, không ký tự đại diện. Công khai cho mọi phương thức; restaurant-service tự trả 405 cho phương thức khác GET
+      - /api/restaurant-service/dishes/{dishId:[0-9]+}/image
     # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
     denied-paths:
       - /api/*/actuator

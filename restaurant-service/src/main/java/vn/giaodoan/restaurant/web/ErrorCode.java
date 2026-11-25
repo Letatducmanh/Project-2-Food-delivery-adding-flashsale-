@@ -41,6 +41,22 @@ public enum ErrorCode {
     PAYLOAD_TOO_LARGE,
     /** 500: bản ghi giấy tờ còn nhưng tệp đã mất khỏi kho. */
     DOCUMENT_FILE_MISSING,
+    /** 404 (tính năng 005): không có món, của quán khác hoặc đã xóa mềm (cùng thân lỗi; cũng cho Admin). */
+    DISH_NOT_FOUND,
+    /** 404 (005): {@code {categoryId}} trên đường dẫn của đường 3, 5 không có hoặc của quán khác. */
+    CATEGORY_NOT_FOUND,
+    /** 409 (005): món đang chờ duyệt, thao tác của chủ quán (trừ xóa) bị khóa. */
+    DISH_LOCKED,
+    /** 409 (005): món đã bị gỡ, thao tác của chủ quán (trừ xóa) bị từ chối. */
+    DISH_REMOVED,
+    /** 409 (005): Admin gỡ món không ở trạng thái đã duyệt (chờ duyệt, bị từ chối). */
+    DISH_STATE_INVALID,
+    /** 409 (005): tên danh mục trùng trong quán (không phân biệt hoa thường), kèm {@code errors[].field = name}. */
+    CATEGORY_NAME_TAKEN,
+    /** 409 (005): danh sách sắp xếp danh mục không khớp tập danh mục hiện có. */
+    CATEGORY_LIST_CHANGED,
+    /** 500 (005): bản ghi món còn nhưng tệp ảnh đã mất khỏi kho; thông báo chung, không lộ đường dẫn. */
+    IMAGE_FILE_MISSING,
     /** 500: lỗi không dự kiến, thông báo chung. */
     INTERNAL_ERROR
 }

@@ -19,4 +19,5 @@ app:
       - /api/identity-service/auth/login
       - /api/identity-service/auth/refresh
       - /api/restaurant-service/cuisine-types
+      - /api/restaurant-service/dishes/{dishId:[0-9]+}/image
       - /api/public-limited/**

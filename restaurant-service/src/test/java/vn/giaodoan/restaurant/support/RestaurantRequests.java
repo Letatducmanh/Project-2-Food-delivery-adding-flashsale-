@@ -43,6 +43,34 @@ public final class RestaurantRequests {
                 .file("foodSafetyCertificate", "attp.png", "image/png", TestFiles.png());
     }
 
+    public static final String DISHES_PATH = "/restaurants/me/dishes";
+    public static final String CATEGORIES_PATH = "/restaurants/me/menu-categories";
+
+    public static String dishPath(long dishId) {
+        return DISHES_PATH + "/" + dishId;
+    }
+
+    public static String categoryPath(long categoryId) {
+        return CATEGORIES_PATH + "/" + categoryId;
+    }
+
+    /** Biểu mẫu thêm món hợp lệ (tính năng 005): tên, mô tả, giá 55 000 và ảnh PNG; chưa có {@code categoryId}. */
+    public static Multipart validDish() {
+        return new Multipart()
+                .field("name", "Bún bò Huế")
+                .field("description", "Nước dùng đậm, chả cua, giò heo")
+                .field("price", "55000")
+                .file("image", "bunbo.png", "image/png", TestFiles.png());
+    }
+
+    /** Biểu mẫu sửa món hợp lệ (tính năng 005): {@code version}, tên, mô tả; không ảnh mới (giữ ảnh cũ). */
+    public static Multipart validDishEdit(long version) {
+        return new Multipart()
+                .field("version", Long.toString(version))
+                .field("name", "Bún bò Huế đặc biệt")
+                .field("description", "Thêm giò heo");
+    }
+
     /** Biểu mẫu nộp giấy tờ: một phần tệp {@code file}. */
     public static Multipart upload(String filename, String contentType, byte[] data) {
         return new Multipart().file("file", filename, contentType, data);

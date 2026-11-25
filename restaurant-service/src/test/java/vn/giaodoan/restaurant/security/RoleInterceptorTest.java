@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.giaodoan.restaurant.web.GlobalExceptionHandler;
@@ -62,6 +63,28 @@ class RoleInterceptorTest {
 
         @GetMapping("/cuisine-types")
         String cuisineTypes() {
+            return "ok";
+        }
+
+        /** Các đường thực đơn của tính năng 005 (mọi phương thức): luật vai trò của 004 phải phủ, RoleInterceptor không đổi. */
+        @RequestMapping({ "/restaurants/me/menu-categories", "/restaurants/me/menu-categories/order",
+                "/restaurants/me/menu-categories/{id}", "/restaurants/me/dishes", "/restaurants/me/dishes/{id}",
+                "/restaurants/me/dishes/{id}/price", "/restaurants/me/dishes/{id}/category",
+                "/restaurants/me/dishes/{id}/availability", "/restaurants/me/dishes/{id}/image" })
+        String menuMerchantPaths() {
+            return "ok";
+        }
+
+        @RequestMapping({ "/admin/dishes/pending", "/admin/dishes/{id}", "/admin/dishes/{id}/image",
+                "/admin/dishes/{id}/approve", "/admin/dishes/{id}/reject", "/admin/dishes/{id}/remove",
+                "/admin/restaurants/{id}/dishes" })
+        String menuAdminPaths() {
+            return "ok";
+        }
+
+        /** Ảnh món công khai: không đòi danh tính hay vai trò (service tự kiểm trạng thái món). */
+        @RequestMapping("/dishes/{id}/image")
+        String publicDishImage() {
             return "ok";
         }
 
@@ -204,5 +227,62 @@ class RoleInterceptorTest {
         mvc.perform(get("/probe/current-user").header("X-User-Roles", "MERCHANT"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    // ----- thực đơn (tính năng 005): luật có sẵn phủ các đường mới -----
+
+    private static final String[] MENU_MERCHANT_PATHS = { "/restaurants/me/menu-categories",
+            "/restaurants/me/menu-categories/order", "/restaurants/me/menu-categories/3", "/restaurants/me/dishes",
+            "/restaurants/me/dishes/31", "/restaurants/me/dishes/31/price", "/restaurants/me/dishes/31/category",
+            "/restaurants/me/dishes/31/availability", "/restaurants/me/dishes/31/image" };
+
+    private static final String[] MENU_ADMIN_PATHS = { "/admin/dishes/pending", "/admin/dishes/31",
+            "/admin/dishes/31/image", "/admin/dishes/31/approve", "/admin/dishes/31/reject", "/admin/dishes/31/remove",
+            "/admin/restaurants/7/dishes" };
+
+    @Test
+    void theNewMenuPathsOfTheMerchantNeedTheMerchantRole() throws Exception {
+        for (String path : MENU_MERCHANT_PATHS) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).header("X-User-Id", "42").header("X-User-Roles", "CUSTOMER"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(path).header("X-User-Id", "1").header("X-User-Roles", "ADMIN"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(path).header("X-User-Id", "42").header("X-User-Roles", "MERCHANT"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void theNewMenuPathsOfTheAdminNeedTheAdminRole() throws Exception {
+        for (String path : MENU_ADMIN_PATHS) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).header("X-User-Id", "42").header("X-User-Roles", "MERCHANT"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(path).header("X-User-Id", "5").header("X-User-Roles", "CUSTOMER"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(path).header("X-User-Id", "1").header("X-User-Roles", "ADMIN"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void theRulesApplyToWritingMethodsOfTheNewPathsToo() throws Exception {
+        mvc.perform(post("/restaurants/me/dishes").header("X-User-Id", "5").header("X-User-Roles", "CUSTOMER"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/restaurants/me/dishes/31/price").header("X-User-Id", "1").header("X-User-Roles", "ADMIN"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/dishes/31/approve").header("X-User-Id", "42").header("X-User-Roles", "MERCHANT"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/dishes/31/remove").header("X-User-Id", "42").header("X-User-Roles", "MERCHANT"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void thePublicDishImagePathNeedsNoIdentityAtAll() throws Exception {
+        mvc.perform(get("/dishes/31/image")).andExpect(status().isOk());
+        mvc.perform(get("/dishes/31/image").header("X-User-Id", "abc").header("X-User-Roles", ""))
+                .andExpect(status().isOk());
+        mvc.perform(post("/dishes/31/image")).andExpect(status().isOk());
     }
 }

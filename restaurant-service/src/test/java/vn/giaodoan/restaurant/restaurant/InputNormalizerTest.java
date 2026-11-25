@@ -103,4 +103,70 @@ class InputNormalizerTest {
         assertThat(InputNormalizer.reason("  " + "a".repeat(500) + "  ")).isPresent();
         assertThat(InputNormalizer.reason("  " + "a".repeat(501) + "  ")).isEmpty();
     }
+
+    // ----- thực đơn (tính năng 005, research.md D31) -----
+
+    @Test
+    void dishNameIsStrippedAndLimitedTo150Characters() {
+        assertThat(InputNormalizer.dishName("  Bún bò Huế 	")).contains("Bún bò Huế");
+        assertThat(InputNormalizer.dishName("a".repeat(150))).isPresent();
+        assertThat(InputNormalizer.dishName("a".repeat(151))).isEmpty();
+        assertThat(InputNormalizer.dishName("   ")).isEmpty();
+        assertThat(InputNormalizer.dishName(null)).isEmpty();
+    }
+
+    @Test
+    void dishDescriptionIsStrippedAndBlankBecomesNull() {
+        assertThat(InputNormalizer.dishDescription("  Nước dùng đậm \n")).isEqualTo("Nước dùng đậm");
+        assertThat(InputNormalizer.dishDescription("   ")).isNull();
+        assertThat(InputNormalizer.dishDescription("")).isNull();
+        assertThat(InputNormalizer.dishDescription(null)).isNull();
+    }
+
+    @Test
+    void dishDescriptionIsLimitedTo1000Characters() {
+        assertThat(InputNormalizer.descriptionTooLong("a".repeat(1000))).isFalse();
+        assertThat(InputNormalizer.descriptionTooLong("a".repeat(1001))).isTrue();
+        assertThat(InputNormalizer.descriptionTooLong(null)).isFalse();
+    }
+
+    @Test
+    void lengthsCountUnicodeCharactersLikeVarcharNotUtf16Units() {
+        // 100 ký tự ngoài mặt phẳng cơ bản là 200 đơn vị UTF-16 nhưng 100 ký tự cho PostgreSQL
+        assertThat(InputNormalizer.categoryName("😀".repeat(100))).isPresent();
+        assertThat(InputNormalizer.categoryName("😀".repeat(101))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "55000", "10000000", "0001"})
+    void priceAcceptsWholeDongBetweenOneAndTenMillion(String raw) {
+        assertThat(InputNormalizer.parsePrice(raw)).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-5", "abc", "1.5", "1,5", "10000001", "99999999999999999999", " 5000", "5000 ",
+            "+5000", "٣٠٠٠", "1e3"})
+    void priceRejectsEverythingElse(String raw) {
+        assertThat(InputNormalizer.parsePrice(raw)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void priceRejectsNullAndEmpty(String raw) {
+        assertThat(InputNormalizer.parsePrice(raw)).isEmpty();
+    }
+
+    @Test
+    void priceBoundsAreTheConstants() {
+        assertThat(InputNormalizer.parsePrice("10000000")).hasValue(InputNormalizer.MAX_PRICE);
+        assertThat(InputNormalizer.parsePrice("1")).hasValue(InputNormalizer.MIN_PRICE);
+    }
+
+    @Test
+    void reasonIsReusedFromTheExistingNormalizerWith500Characters() {
+        // Thực đơn dùng lại InputNormalizer.reason và REASON_MAX_LENGTH của 004 (không có hàm riêng cho lý do)
+        assertThat(InputNormalizer.reason("a".repeat(InputNormalizer.REASON_MAX_LENGTH))).isPresent();
+        assertThat(InputNormalizer.reason("a".repeat(InputNormalizer.REASON_MAX_LENGTH + 1))).isEmpty();
+        assertThat(InputNormalizer.reason("  Ảnh không rõ  ")).contains("Ảnh không rõ");
+    }
 }

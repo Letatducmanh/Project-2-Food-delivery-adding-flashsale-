@@ -1,0 +1,38 @@
+package vn.giaodoan.restaurant.menu;
+
+import java.util.Optional;
+
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface DishRepository extends JpaRepository<Dish, Long> {
+
+    /**
+     * Khóa dòng món ({@code SELECT ... FOR UPDATE}) trước khi đọc trạng thái trong mọi thao tác ghi một món (D30). Người
+     * đến sau, sau khi lấy được khóa, đọc trạng thái mới. Chỉ dùng trong giao dịch. Không lọc xóa mềm: tầng gọi kiểm
+     * {@code deletedAt} và quyền sở hữu.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from Dish d where d.id = :id")
+    Optional<Dish> findByIdForUpdate(@Param("id") Long id);
+
+    /** Món chưa xóa mềm theo mã (đọc, không khóa). */
+    Optional<Dish> findByIdAndDeletedAtIsNull(Long id);
+
+    /** Món chưa xóa mềm theo cặp {@code (id, restaurantId)}: không khớp nghĩa là không thuộc quán đó. */
+    Optional<Dish> findByIdAndRestaurantIdAndDeletedAtIsNull(Long id, Long restaurantId);
+
+    /** Danh sách món của một quán (FR-016): chưa xóa mềm, {@code id} tăng dần (D27). {@code Pageable} không kèm Sort. */
+    Page<Dish> findByRestaurantIdAndDeletedAtIsNullOrderByIdAsc(Long restaurantId, Pageable pageable);
+
+    /** Ảnh công khai (FR-037a): chỉ món {@code APPROVED} chưa xóa mềm; theo khóa chính. */
+    @Query("select d from Dish d where d.id = :id and d.approvalStatus = vn.giaodoan.restaurant.menu.DishStatus.APPROVED "
+            + "and d.deletedAt is null")
+    Optional<Dish> findPublicById(@Param("id") Long id);
+}

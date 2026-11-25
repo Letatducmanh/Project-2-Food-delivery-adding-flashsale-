@@ -58,6 +58,23 @@ public final class TestFiles {
         return data;
     }
 
+    /** Ảnh PNG đúng 5 MiB (5 242 880 byte): biên được phép của ảnh món (tính năng 005). */
+    public static byte[] png5MiB() {
+        return padded(PNG_HEADER, 5 * MIB);
+    }
+
+    /** Ảnh PNG 5 MiB + 1 byte: vượt giới hạn ảnh món. */
+    public static byte[] png5MiBPlusOne() {
+        return padded(PNG_HEADER, 5 * MIB + 1);
+    }
+
+    /** JPEG nhỏ hợp lệ khác {@link #jpeg()} một byte cuối, để thử "ảnh khác" khi thay ảnh. */
+    public static byte[] jpegSmall() {
+        byte[] data = jpeg().clone();
+        data[data.length - 2] = (byte) 0xFE;
+        return data;
+    }
+
     public static byte[] largePdf(long size) {
         return padded(PDF_HEADER, size);
     }

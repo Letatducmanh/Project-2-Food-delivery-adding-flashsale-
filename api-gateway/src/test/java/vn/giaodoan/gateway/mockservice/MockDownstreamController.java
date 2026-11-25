@@ -44,7 +44,7 @@ public class MockDownstreamController {
      * {@code /cuisine-types}, {@code /restaurants/**} và {@code /admin/**} đóng vai restaurant-service.
      */
     @RequestMapping({"/echo", "/vnpay/ipn", "/vnpay/return", "/auth/**", "/cuisine-types", "/restaurants/**",
-            "/admin/**"})
+            "/admin/**", "/dishes/**"})
     public Mono<Map<String, Object>> echo(ServerHttpRequest request) {
         Map<String, Object> headers = new LinkedHashMap<>();
         request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values));
@@ -96,6 +96,19 @@ public class MockDownstreamController {
      */
     @PostMapping({"/restaurants/me", "/restaurants/me/documents/**"})
     public Mono<Map<String, Object>> restaurantUpload(ServerHttpRequest request, @RequestBody Flux<DataBuffer> body) {
+        return countBody(request, body);
+    }
+
+    /**
+     * Hai đường tải ảnh món của restaurant-service (tính năng 005: thêm món {@code POST /restaurants/me/dishes} và sửa
+     * món {@code PUT /restaurants/me/dishes/{id}}): đếm byte như {@link #upload}. Chỉ {@code POST} và {@code PUT} tới đúng
+     * hai mẫu này; {@code GET}, {@code DELETE} và các đường con ({@code .../price}, {@code .../image}) vẫn do
+     * {@link #echo} trả (mẫu {@code /restaurants/**}), nên test biết đường nào đã đi qua route nào.
+     */
+    @RequestMapping(path = {"/restaurants/me/dishes", "/restaurants/me/dishes/*"},
+            method = {org.springframework.web.bind.annotation.RequestMethod.POST,
+                    org.springframework.web.bind.annotation.RequestMethod.PUT})
+    public Mono<Map<String, Object>> dishUpload(ServerHttpRequest request, @RequestBody Flux<DataBuffer> body) {
         return countBody(request, body);
     }
 

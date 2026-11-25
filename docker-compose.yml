@@ -191,10 +191,13 @@ services:
       # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
       RESTAURANT_DB_PASSWORD: ${RESTAURANT_DB_PASSWORD:-restaurant_dev_pwd}
       RESTAURANT_DOCUMENTS_DIR: /data/restaurant-documents
+      RESTAURANT_IMAGES_DIR: /data/restaurant-images
       EUREKA_URL: http://discovery-server:8761/eureka
     volumes:
       # Kho tệp giấy tờ cơ sở: giữ dữ liệu khi container khởi động lại hoặc dựng lại
       - restaurant_documents:/data/restaurant-documents
+      # Kho ảnh món (tính năng 005), tách khỏi kho giấy tờ
+      - restaurant_images:/data/restaurant-images
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
       interval: 10s
@@ -215,3 +218,4 @@ volumes:
   redisdata:
   kafkadata:
   restaurant_documents:
+  restaurant_images:

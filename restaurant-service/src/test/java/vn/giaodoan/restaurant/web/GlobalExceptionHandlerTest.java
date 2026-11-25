@@ -23,6 +23,8 @@ import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -31,6 +33,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -58,6 +61,13 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/probe/api-error-plain")
         String apiErrorPlain() {
             throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESTAURANT_NOT_FOUND, "Không tìm thấy nhà hàng");
+        }
+
+        /** Ném mã lỗi của thực đơn (tính năng 005) với mã HTTP và trường lỗi cho trước (mã HTTP đặt ở nơi ném). */
+        @GetMapping("/probe/menu-code/{code}/{status}")
+        String menuCode(@PathVariable String code, @PathVariable int status) {
+            throw new ApiException(HttpStatus.valueOf(status), ErrorCode.valueOf(code), "Thông báo của " + code,
+                    List.of(new FieldError("name", "Lỗi tại trường")));
         }
 
         @GetMapping("/probe/too-large")
@@ -133,6 +143,18 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
                 .andExpect(jsonPath("$.errors[0].field").value("businessLicense"))
                 .andExpect(jsonPath("$.errors[0].message").value("Tệp phải là PDF, JPEG hoặc PNG"));
+    }
+
+    @ParameterizedTest(name = "{0} → HTTP {1}")
+    @CsvSource({"DISH_NOT_FOUND,404", "CATEGORY_NOT_FOUND,404", "DISH_LOCKED,409", "DISH_REMOVED,409",
+            "DISH_STATE_INVALID,409", "CATEGORY_NAME_TAKEN,409", "CATEGORY_LIST_CHANGED,409", "IMAGE_FILE_MISSING,500"})
+    void everyMenuErrorCodeIsReturnedWithTheHttpStatusOfTheThrowSite(String code, int status) throws Exception {
+        mvc.perform(get("/probe/menu-code/" + code + "/" + status))
+                .andExpect(status().is(status))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.message").value("Thông báo của " + code))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
     }
 
     @Test
