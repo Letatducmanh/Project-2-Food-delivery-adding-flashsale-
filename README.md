@@ -59,11 +59,11 @@ $env:EUREKA_URL = 'http://localhost:8761/eureka'
 
 Gateway trong container (profile `gateway`) không tới được identity-service chạy ở máy host (IP đăng ký Eureka không đi được từ container): chạy cả hai từ máy host, hoặc cả hai trong Compose. Biến mẫu cho identity-service nằm ở `.env.example`.
 
-Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md).
+Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md). Với `restaurant-service` (cần chạy thêm restaurant-service): `.\scripts\smoke-004.ps1` (299/299 kịch bản trên máy host, 2026-11-25). Hướng dẫn từng bước: [specs/004-nha-hang/quickstart.md](specs/004-nha-hang/quickstart.md).
 
 **Chạy từ IDE trên Windows:** luôn thêm VM option `-Duser.timezone=UTC` (tránh lỗi múi giờ `Asia/Saigon` với PostgreSQL 16).
 
-Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả ba module, cần Docker cho Testcontainers; 308 test ngày 2026-11-18) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
+Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả bốn module, cần Docker cho Testcontainers; 1175 test ngày 2026-11-25: 2 + 199 + 174 + 800) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
 
 ## Cổng ngoài (chỉ bind 127.0.0.1)
 

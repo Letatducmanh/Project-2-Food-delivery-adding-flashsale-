@@ -13,7 +13,7 @@ Tạo module `restaurant-service` (service nghiệp vụ thứ hai, module Maven
 1. **Tệp giấy tờ**: kiểm loại theo dấu hiệu đầu tệp (tự viết, không thêm thư viện, D1); kiểm hợp lệ (chữ → kích thước → loại → đã có nhà hàng) trước khi ghi gì, rồi ghi tệp bằng `.part` và đổi tên nguyên tử, sau đó giao dịch DB (ràng buộc duy nhất `uq_restaurants_owner` là lưới chốt khi đồng thời), và bù trừ (xóa tệp) khi hỏng, nên không còn tệp mồ côi với mọi lỗi ứng dụng bắt được (D2, SC-003); tên lưu `<UUID>.<đuôi>` do hệ thống sinh, trong đó **đuôi lấy từ loại nội dung đã xác định bằng nội dung thật** (`application/pdf` → `pdf`, `image/jpeg` → `jpg`, `image/png` → `png`), không bao giờ từ tên hay đuôi tệp người dùng đặt (FR-011); `file_url` chỉ chứa khóa tương đối; tải về với `attachment`, `nosniff`, CSP `sandbox`, `no-store` (D11); tệp mất khỏi kho trả `500 DOCUMENT_FILE_MISSING` (D12); từng tệp tối đa 10 MiB do mã kiểm, vòng ngoài multipart 21 MiB (D8).
 2. **Đồng thời**: khóa dòng `restaurants` (`FOR UPDATE`) cho mọi thao tác chạm hồ sơ hoặc giấy tờ, cộng `@Version` và số `version` do client gửi; không `V3` (D9). Giấy tờ không có cột `version` nên bất biến "một giấy chờ, một giấy hợp lệ mỗi loại" do mã giữ dưới khóa.
 3. **Phân quyền hai lớp**: Gateway (luật vai trò, đường công khai chính xác) và service tự kiểm lại `X-User-Id`, `X-User-Roles`, không dùng `spring-boot-starter-security` (D13).
-4. **Gateway** (chỉ cấu hình, không đổi mã Java): một đường công khai, một route tải tệp 21 MB đứng trước route `restaurant-service` hiện có, hai luật vai trò, test mới ([contracts/gateway-delta.md](contracts/gateway-delta.md)).
+4. **Gateway** (chỉ cấu hình, không đổi mã Java): một đường công khai, một route tải tệp 21 MiB đứng trước route `restaurant-service` hiện có, ba mục `role-rules`, hai vai trò (`MERCHANT`, `ADMIN`), test mới ([contracts/gateway-delta.md](contracts/gateway-delta.md)).
 5. **Sự kiện**: payload và khóa message ở [contracts/restaurant-events.md](contracts/restaurant-events.md).
 
 ## Technical Context
@@ -30,7 +30,7 @@ Tạo module `restaurant-service` (service nghiệp vụ thứ hai, module Maven
 
 **Project Type**: Web service (microservice), module Maven con của dự án cha; không có frontend ở tính năng này.
 
-**Performance Goals**: Nộp hồ sơ với hai tệp 5 MB dưới 5 giây (SC-001); danh sách loại hình dưới 1 giây (SC-010); các thao tác còn lại dưới 1 giây ở điều kiện bình thường trên máy dev.
+**Performance Goals**: Nộp hồ sơ với hai tệp 5 MiB dưới 5 giây (SC-001); danh sách loại hình dưới 1 giây (SC-010); các thao tác còn lại dưới 1 giây ở điều kiện bình thường trên máy dev.
 
 **Constraints**: Không sửa `V1`, `V2`; không `V3` (nếu cần phải hỏi bạn trước, xem D9 phương án B). Không đọc database service khác; không gọi identity-service. Service không giải mã JWT. Không RestTemplate/WebClient (không dùng HTTP client nào). Không mở cổng ra ngoài mạng Docker. Không ghi nội dung tệp, đường dẫn nội bộ hay thân yêu cầu vào log. Tên tệp lưu không chứa tên người dùng đặt.
 
@@ -59,7 +59,7 @@ Chi tiết phương án và hệ quả ở [research.md](research.md) mục 1. S
 |----|--------------------|-------------------|
 | D1 | Kiểm loại tệp bằng nội dung: tự kiểm dấu hiệu đầu tệp (PDF `%PDF-`, JPEG `FF D8 FF`, PNG 8 byte `89 50 4E 47 0D 0A 1A 0A`), không thêm thư viện | Apache Tika `tika-core` 4.2.0; API JDK |
 | D2 | Ghi tệp trước (`.part` rồi đổi tên nguyên tử), giao dịch DB, bù trừ xóa tệp khi hỏng | Thư mục tạm + đổi tên sau commit; job quét |
-| D3 | Một route riêng 21 MB cho hai đường `POST` tải tệp, đứng trước route chung 1 MB | Hai route; nới route chung lên 21 MB |
+| D3 | Một route riêng 21 MiB cho hai đường `POST` tải tệp, đứng trước route chung 1 MiB | Hai route; nới route chung lên 21 MiB |
 | D5 | Chép `ApiError`, `ApiException`, `ErrorCode`, `FieldError`, `GlobalExceptionHandler` sang gói `web` của restaurant-service | Tách module `common` |
 | D6 | Thêm đúng một dòng `COPY restaurant-service/pom.xml restaurant-service/` vào `Dockerfile` của `api-gateway`, `discovery-server`, `identity-service`; không đổi gì khác trong identity-service (chi tiết ở mục "Thay đổi build ở ba Dockerfile hiện có" dưới đây) | Không đưa module vào POM cha |
 | D7 | Cổng 8084 (API) và 8085 (quản trị), không publish | |
@@ -69,7 +69,7 @@ Chi tiết phương án và hệ quả ở [research.md](research.md) mục 1. S
 | D12 | Tệp mất khỏi kho: `500 DOCUMENT_FILE_MISSING`, không lộ đường dẫn | `404` |
 | D18 | Năm điểm diễn giải spec; đã đưa vào spec: FR-007, FR-014a (định nghĩa giấy hiện hành), FR-014b (bất biến), FR-019, FR-022, FR-027, FR-042 | |
 
-Hai điều chỉnh so với mô tả đầu vào, đã ghi ở [research.md](research.md) mục 0: (1) giới hạn hiện tại của Gateway là **1 MB** (2 MB là thân thử trong test), và route `restaurant-service` **đã có** nên chỉ thêm route tải tệp; (2) ghi chú "việc còn mở của tính năng 003" về tự sửa `roles` không có trong tài liệu hiện có, nhưng plan vẫn có cách kiểm (D13, quickstart mục "Bảo mật").
+Hai điều chỉnh so với mô tả đầu vào, đã ghi ở [research.md](research.md) mục 0: (1) giới hạn hiện tại của Gateway là **1 MiB** (2 MiB là thân thử trong test), và route `restaurant-service` **đã có** nên chỉ thêm route tải tệp; (2) ghi chú "việc còn mở của tính năng 003" về tự sửa `roles` không có trong tài liệu hiện có, nhưng plan vẫn có cách kiểm (D13, quickstart mục "Bảo mật").
 
 ### Tên tệp lưu và đuôi tên tệp (FR-011)
 

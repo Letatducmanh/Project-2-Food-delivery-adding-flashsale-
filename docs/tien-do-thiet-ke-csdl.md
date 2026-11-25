@@ -481,6 +481,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 - **Access token chỉ sống 15 phút:** kịch bản smoke dài nên đoạn cuối (T092) phải đăng nhập lại để lấy token mới.
 - **Ba `Dockerfile` cũ bị đổi, không chỉ một:** D6 ghi ba `Dockerfile` (`api-gateway`, `discovery-server`, `identity-service`), mỗi tệp đúng một dòng `COPY restaurant-service/pom.xml`; tài liệu nhắc riêng ngoại lệ ở `identity-service` vì mô tả đầu vào cấm sửa thư mục đó. Cần chép một dòng tương ứng mỗi khi POM cha thêm module mới.
 - **Eureka: `instanceId` chứa tên máy khi chạy trên máy host:** `ipAddr` và `hostName` là địa chỉ IP (`prefer-ip-address`, FR-045), nhưng `instanceId` có dạng `<tên máy>.<miền>:restaurant-service:8084`. Đó là định danh nội bộ của Eureka, không phải địa chỉ gọi.
+- **Gọi thẳng service với sai kiểu nội dung có thể ra `415` thay vì `403`:** khi gọi thẳng `restaurant-service` (không qua Gateway) tới đúng đường `POST /restaurants/me` hoặc `POST /restaurants/me/documents/{docType}` nhưng sai kiểu nội dung (không phải `multipart/form-data`), từ người không phải `MERCHANT`, có thể nhận `415` thay vì `403`, vì điều kiện `consumes` của đường được kiểm khi chọn hàm xử lý, trước `RoleInterceptor`. Suy ra từ mã, **chưa chạy thử**. Qua Gateway thì không xảy ra vì Gateway chặn vai trò trước.
 
 ### 12.4 Việc kế tiếp
 

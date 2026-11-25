@@ -51,13 +51,13 @@ Ràng buộc: tệp nằm trên đĩa, không tham gia giao dịch PostgreSQL. `
 
 ### D3. Chỉnh Gateway cho đường tải tệp — ĐÃ DUYỆT 2026-11-22
 
-Hiện cả route `restaurant-service` chỉ cho 1 MB (`Content-Length`). Nhu cầu: nộp hồ sơ lần đầu gửi hai tệp, mỗi tệp tối đa 10 MiB (`10 485 760` byte, khớp `ck_restaurant_documents_size`), cộng phần biểu mẫu.
+Hiện cả route `restaurant-service` chỉ cho 1 MiB (`Content-Length`). Nhu cầu: nộp hồ sơ lần đầu gửi hai tệp, mỗi tệp tối đa 10 MiB (`10 485 760` byte, khớp `ck_restaurant_documents_size`), cộng phần biểu mẫu.
 
 | Phương án | Thay đổi | Hệ quả |
 |-----------|----------|--------|
-| **A. Một route riêng đứng trước route chung (đã chốt)** | Thêm route `restaurant-service-upload` **trước** `restaurant-service`: `Path=/api/restaurant-service/restaurants/me,/api/restaurant-service/restaurants/me/documents/*` và `Method=POST`; `StripPrefix=2`; `RequestSize` **21MB** (2 × 10 MiB + dư 1 MiB cho phần biểu mẫu); giữ `RequestRateLimiter` như các route khác. | Chỉ hai đường tải tệp được nới; mọi đường khác của restaurant-service giữ 1 MB. Một giới hạn chung 21 MB cho cả đường một tệp (thực tế service từ chối tệp > 10 MiB, D8) nên Gateway chỉ là vòng ngoài. Thêm một route cần test. Không đổi mã Java của Gateway. |
-| B. Hai route (nộp hồ sơ 21 MB, nộp giấy một tệp 11 MB) | Hai khối route. | Chặt hơn A ở đường một tệp nhưng nhân đôi cấu hình; lợi ích nhỏ vì service đã chặn. |
-| C. Nới `RequestSize` của chính route `restaurant-service` lên 21 MB | Sửa một con số. | Đơn giản nhất nhưng mọi đường JSON của restaurant-service (kể cả duyệt, từ chối) chấp nhận thân 21 MB ở vòng ngoài: lùi một lớp phòng thủ. |
+| **A. Một route riêng đứng trước route chung (đã chốt)** | Thêm route `restaurant-service-upload` **trước** `restaurant-service`: `Path=/api/restaurant-service/restaurants/me,/api/restaurant-service/restaurants/me/documents/*` và `Method=POST`; `StripPrefix=2`; `RequestSize` **21MB** (2 × 10 MiB + dư 1 MiB cho phần biểu mẫu); giữ `RequestRateLimiter` như các route khác. | Chỉ hai đường tải tệp được nới; mọi đường khác của restaurant-service giữ 1 MiB. Một giới hạn chung 21 MiB cho cả đường một tệp (thực tế service từ chối tệp > 10 MiB, D8) nên Gateway chỉ là vòng ngoài. Thêm một route cần test. Không đổi mã Java của Gateway. |
+| B. Hai route (nộp hồ sơ 21 MiB, nộp giấy một tệp 11 MiB) | Hai khối route. | Chặt hơn A ở đường một tệp nhưng nhân đôi cấu hình; lợi ích nhỏ vì service đã chặn. |
+| C. Nới `RequestSize` của chính route `restaurant-service` lên 21 MiB | Sửa một con số. | Đơn giản nhất nhưng mọi đường JSON của restaurant-service (kể cả duyệt, từ chối) chấp nhận thân 21 MiB ở vòng ngoài: lùi một lớp phòng thủ. |
 
 **Đã chốt: A.** Lưu ý chung cho mọi phương án: vì `RequestSize` không đo thân chunked (mục 0), service **bắt buộc** tự giới hạn (D8).
 

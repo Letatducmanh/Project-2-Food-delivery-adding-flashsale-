@@ -7,11 +7,11 @@ Danh tính do Gateway gắn: `X-User-Id` (mã người dùng), `X-User-Roles` (m
 | # | Thao tác | Phương thức, URL ngoài | Vai trò | Ở Gateway |
 |---|----------|------------------------|---------|-----------|
 | 1 | Danh sách loại hình | `GET /api/restaurant-service/cuisine-types` | ai cũng được | công khai |
-| 2 | Nộp hồ sơ lần đầu | `POST /api/restaurant-service/restaurants/me` | `MERCHANT` | route tải tệp (21 MB) |
+| 2 | Nộp hồ sơ lần đầu | `POST /api/restaurant-service/restaurants/me` | `MERCHANT` | route tải tệp (21 MiB) |
 | 3 | Xem hồ sơ của tôi | `GET /api/restaurant-service/restaurants/me` | `MERCHANT` | cần đăng nhập |
 | 4 | Sửa thông tin và loại hình | `PUT /api/restaurant-service/restaurants/me` | `MERCHANT` | cần đăng nhập |
 | 5 | Gửi lại hồ sơ bị từ chối | `POST /api/restaurant-service/restaurants/me/resubmit` | `MERCHANT` | cần đăng nhập |
-| 6 | Nộp giấy tờ (thay giấy hoặc giấy mới) | `POST /api/restaurant-service/restaurants/me/documents/{docType}` | `MERCHANT` | route tải tệp (21 MB) |
+| 6 | Nộp giấy tờ (thay giấy hoặc giấy mới) | `POST /api/restaurant-service/restaurants/me/documents/{docType}` | `MERCHANT` | route tải tệp (21 MiB) |
 | 7 | Tải tệp giấy tờ của tôi | `GET /api/restaurant-service/restaurants/me/documents/{documentId}/file` | `MERCHANT` | cần đăng nhập |
 | 8 | Bật hoặc tạm ngưng nhận đơn | `PUT /api/restaurant-service/restaurants/me/operating-status` | `MERCHANT` | cần đăng nhập |
 | 9 | Hàng chờ hồ sơ | `GET /api/restaurant-service/admin/restaurants/pending` | `ADMIN` | cần đăng nhập |
@@ -204,6 +204,8 @@ Thành công `201 Created` + `DocumentView` (dòng mới, `PENDING`). Không s�
 | `Cache-Control` | `private, no-store` |
 
 Lỗi: `404 DOCUMENT_NOT_FOUND` khi giấy không tồn tại **hoặc** không thuộc người gọi (chủ quán khác, và đường 12 với `documentId` không thuộc `{id}`): cùng thân lỗi (FR-012); `404 RESTAURANT_NOT_FOUND` ở đường 12 khi `{id}` không tồn tại; `500 DOCUMENT_FILE_MISSING` khi bản ghi còn mà tệp đã mất (D12). Không đăng nhập: `401` do Gateway.
+
+Giấy ở trạng thái `SUPERSEDED` vẫn tải được theo `documentId` trong phạm vi quán của chính chủ quán (đường 7) và của Admin (đường 12), vì tệp được giữ làm lịch sử, nhưng không hiển thị trong danh sách giấy của `RestaurantView`.
 
 ## 8. Bật hoặc tạm ngưng nhận đơn
 

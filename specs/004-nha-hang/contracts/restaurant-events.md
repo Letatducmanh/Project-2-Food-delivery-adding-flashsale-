@@ -27,7 +27,7 @@ Khóa message là mã nhà hàng để mọi sự kiện của cùng một nhà 
   "restaurantId": 7,
   "ownerId": 42,
   "restaurantName": "Quán Bún Bò Cô Ba",
-  "occurredAt": "2026-11-22T03:15:42Z"
+  "occurredAt": "2026-11-22T03:15:42.941803Z"
 }
 ```
 
@@ -40,7 +40,7 @@ Khóa message là mã nhà hàng để mọi sự kiện của cùng một nhà 
   "ownerId": 42,
   "restaurantName": "Quán Bún Bò Cô Ba",
   "reason": "Địa chỉ không khớp giấy phép",
-  "occurredAt": "2026-11-22T03:15:42Z"
+  "occurredAt": "2026-11-22T03:15:42.941803Z"
 }
 ```
 
@@ -51,7 +51,7 @@ Khóa message là mã nhà hàng để mọi sự kiện của cùng một nhà 
 | `ownerId` | số nguyên | `restaurants.owner_id` (chủ quán nhận thông báo sau này) |
 | `restaurantName` | chuỗi | `restaurants.name` tại thời điểm duyệt hoặc từ chối |
 | `reason` | chuỗi | Chỉ có ở `RestaurantRejected`; bằng `review_note` đã bỏ khoảng trắng hai đầu, 1 đến 500 ký tự |
-| `occurredAt` | chuỗi ISO-8601 UTC | Bằng `reviewed_at` của nhà hàng (cùng giá trị ghi trong giao dịch) |
+| `occurredAt` | chuỗi ISO-8601 UTC | Bằng `reviewed_at` của nhà hàng (cùng giá trị ghi trong giao dịch). Có thể có 0 đến 9 chữ số thập phân giây (mã hiện ghi 6 chữ số, độ chính xác micro giây của `TIMESTAMPTZ`). Người nhận phải parse ISO-8601, không so sánh chuỗi |
 
 Không có thông tin nhạy cảm (không số điện thoại, không đường dẫn tệp, không nội dung giấy tờ).
 

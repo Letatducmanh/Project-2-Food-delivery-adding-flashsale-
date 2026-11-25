@@ -175,4 +175,4 @@ Kết quả chấp nhận: 0 lỗi, 0 test bị bỏ qua; smoke thoát với mã
 
 ## 5. Dọn dẹp
 
-`docker compose down` (giữ dữ liệu) hoặc `docker compose down -v` (xóa sạch, kể cả volume tệp giấy tờ). Xóa nhanh dữ liệu thử: `delete from restaurants where name like 'Smoke%'` (cascade xóa `restaurant_cuisines`, `restaurant_documents`); xóa tay các dòng `outbox_events` thử và thư mục `RESTAURANT_DOCUMENTS_DIR`. Dữ liệu thử của identity-service xóa theo quickstart của 002.
+`docker compose down` (giữ dữ liệu) hoặc `docker compose down -v` (xóa sạch, kể cả volume tệp giấy tờ). Xóa nhanh dữ liệu thử: `delete from restaurants where name like '%Smoke4%' or name like '%T095%'` (cascade xóa `restaurant_cuisines`, `restaurant_documents`); xóa tay các dòng `outbox_events` thử và thư mục `RESTAURANT_DOCUMENTS_DIR`. Dữ liệu thử của identity-service xóa theo quickstart của 002.

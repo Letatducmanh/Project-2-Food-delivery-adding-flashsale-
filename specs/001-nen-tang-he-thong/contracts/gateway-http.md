@@ -26,6 +26,11 @@ Thứ tự xử lý: mã truy vết → CORS (preflight) → đường bị ch�
 
 Chỉ đường kiểm tra sức khỏe cần cho Docker là công khai, và nó nằm ở cổng quản trị nội bộ `8081` không publish ra ngoài.
 
+**Bổ sung ở tính năng 004 (restaurant-service; chi tiết ở `specs/004-nha-hang/contracts/gateway-delta.md`):**
+
+- Đường công khai thêm vào `app.gateway.public-paths`: `/api/restaurant-service/cuisine-types`. Đường chính xác, không ký tự đại diện. Vì mẫu công khai khớp mọi phương thức, `POST` tới đường này vẫn qua Gateway và restaurant-service trả `405`. Không token, token sai hoặc hết hạn đều vẫn `200` (chuỗi công khai bỏ qua `Authorization`); không có `X-User-Id`, `X-User-Roles` xuống service; vẫn chịu `RequestRateLimiter` khóa theo địa chỉ và vẫn gắn `X-Correlation-Id`.
+- Ba mục `app.gateway.role-rules` (`methods` bỏ trống là mọi phương thức): `/api/restaurant-service/restaurants/me` và `/api/restaurant-service/restaurants/me/**` chỉ `MERCHANT`; `/api/restaurant-service/admin/**` chỉ `ADMIN`. Người có vai trò khác (ví dụ `CUSTOMER` hoặc `ADMIN` gọi đường của chủ quán; `MERCHANT` gọi đường Admin) nhận `403 FORBIDDEN`; không token nhận `401 UNAUTHENTICATED`. Mọi đường còn lại của restaurant-service chỉ cần đăng nhập. restaurant-service tự kiểm lại vai trò từ `X-User-Roles`, nên luật ở Gateway là lớp kiểm sớm, không phải lớp duy nhất.
+
 ## 3. Header
 
 | Header | Chiều | Quy tắc |
@@ -74,6 +79,8 @@ Lỗi do chính service phía sau sinh ra (nghiệp vụ) được chuyển nguy
 |-----|---------|---------|
 | Kích thước nội dung | `1MB` mặc định theo route; route upload giấy tờ `10MB` | Cấu hình `RequestSize.maxSize` từng route. Vượt ⇒ 413. **Hạn chế đã biết:** chỉ đo `Content-Length`; thân chunked (không có `Content-Length`) không bị cổng giới hạn. Nginx giới hạn chúng ở lớp ngoài ở tuần 11 (`client_max_body_size 1m` cho `/api`, `10m` cho đường tải giấy tờ); mỗi service về sau tự đặt giới hạn của framework. |
 | Tần suất | `10` yêu cầu/giây, dồn tối đa `20`, mỗi người dùng (hoặc địa chỉ khi chưa đăng nhập) | Route VNPay không áp. Route Flash Sale sẽ đặt ngưỡng chặt hơn ở tính năng sau. Khóa đếm lấy từ người dùng đã xác thực, **không** từ header `X-User-Id`. Bộ đếm tính **riêng cho mỗi route** (Redis: `request_rate_limiter.{<mã-route>.user:<sub>}.*`). Khi Redis không trả lời: route công khai có giới hạn **cho qua** (không trả lỗi), route cần đăng nhập trả 503. **Hạn chế đã biết: burst thực tế có thể tới khoảng 30.** Script Lua của Gateway tính theo giây nguyên nên token hồi từng bước 10 mỗi lần qua ranh giới giây; một đợt dồn dưới 1 giây có thể qua tới `20 + 10 = 30` yêu cầu (tổng quát `20 + 10 × số ranh giới giây đi qua`), không phải đúng 20. Bước bắt tay WebSocket đếm như một yêu cầu (route `notification-service-ws`). **Hạn chế đã biết:** khi Redis dừng, route công khai có giới hạn chậm thêm khoảng 0,5 giây mỗi yêu cầu (chờ hết thời hạn 500 ms) và không còn giới hạn tần suất. |
+
+**Bổ sung ở tính năng 004 (giới hạn kích thước):** route `restaurant-service-upload` đứng **trước** route chung `restaurant-service`, chỉ cho hai đường `POST`: `/api/restaurant-service/restaurants/me` (nộp hồ sơ) và `/api/restaurant-service/restaurants/me/documents/*` (nộp giấy tờ). `RequestSize` `21MB`, kiểu `DataSize` của Spring (`MB` = 1024 × 1024 byte, tức 21 MiB = 22 020 096 byte: hai tệp 10 MiB cộng khoảng 1 MiB phần biểu mẫu); vẫn có `RequestRateLimiter`. Mọi đường khác của restaurant-service (kể cả `GET` và `PUT /restaurants/me`, `POST /restaurants/me/resubmit`, tải tệp) giữ route chung `1MB`. `response-timeout: 10s` hiện có giữ nguyên. Hạn chế đã biết giữ từ 001: thân chunked không bị `RequestSize` đo; restaurant-service tự giới hạn multipart ở 21 MiB và từng tệp ở 10 MiB.
 
 **Đường dẫn VNPay nằm ở hai nơi** trong `api-gateway/src/main/resources/application.yml`: route `payment-service-vnpay` (không có `RequestRateLimiter`) và `app.gateway.public-paths` (không cần token). Khi tính năng thanh toán chốt đường dẫn thật, MUST sửa cả hai chỗ cùng lúc; sửa một chỗ thì route hoặc bị đòi token hoặc bị giới hạn tần suất nhầm.
 

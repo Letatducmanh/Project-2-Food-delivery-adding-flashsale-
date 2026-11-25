@@ -48,7 +48,13 @@ public class DocumentStorage {
         this.maxFileBytes = properties.maxFileBytes();
     }
 
-    /** Tệp vượt {@code app.documents.max-file-bytes}; tầng gọi đổi thành lỗi 413 tại đúng trường tệp. */
+    /**
+     * Tệp vượt {@code app.documents.max-file-bytes} khi đang chép vào kho. Đây là nhánh phòng thủ: kích thước từng tệp
+     * đã được chặn trước bằng {@code MultipartFile.getSize()} ở {@code MerchantRestaurantService} và
+     * {@code DocumentUploadService} (413 tại đúng trường tệp), nên bình thường không tới được đây. Không có tầng gọi nào
+     * đổi ngoại lệ này thành 413; nếu tới được thì nó thoát lên {@code GlobalExceptionHandler} và ra lỗi chung 500
+     * {@code INTERNAL_ERROR}.
+     */
     public static class FileTooLargeException extends RuntimeException {
 
         public FileTooLargeException() {

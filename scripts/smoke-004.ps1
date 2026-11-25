@@ -8,8 +8,11 @@
   mục 1). Script KHÔNG tự khởi động service.
 
   Phần khung và dữ liệu (T089) gồm: tham số, thư mục tạm riêng của lượt chạy, tệp thử, các hàm dùng chung, dữ liệu nền
-  (ba chủ quán, một khách hàng, Admin có sẵn) và bảng kết quả. Các kịch bản US1 đến US6 và bảo mật thêm ở T090 đến T092
-  tại chỗ đánh dấu "KỊCH BẢN".
+  (ba chủ quán, một khách hàng, Admin có sẵn; chủ quán 4 và 5 được tạo thêm ở phần US3 và phần T092) và bảng kết quả.
+  Các kịch bản (T090 đến T092): US6, US1, US2, SC-001, SC-002 và SC-010 (đo thời gian),
+  US3, US4, US5, bảo mật qua Gateway thật (header giả, payload JWT bị sửa, sai vai trò, không token), hai curl.exe song
+  song duyệt cùng một hồ sơ, và tệp mất khỏi kho (đặt cuối cùng). Khi kho tệp của restaurant-service nằm trong volume
+  Docker chứ không phải thư mục của máy host, các kịch bản kiểm kho tệp ghi "không kiểm được" thay vì đạt hoặc không đạt.
 
   - Dữ liệu thử có hậu tố ngẫu nhiên (email smoke4<hậu tố>...), chạy lặp được. Không xóa dữ liệu của bạn; tài khoản thử
     để lại trong identity_db. Mật khẩu thử được sinh ngẫu nhiên cho mỗi lượt chạy, không in ra màn hình.
