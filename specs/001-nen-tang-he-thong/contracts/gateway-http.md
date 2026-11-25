@@ -82,6 +82,8 @@ Lỗi do chính service phía sau sinh ra (nghiệp vụ) được chuyển nguy
 
 **Bổ sung ở tính năng 004 (giới hạn kích thước):** route `restaurant-service-upload` đứng **trước** route chung `restaurant-service`, chỉ cho hai đường `POST`: `/api/restaurant-service/restaurants/me` (nộp hồ sơ) và `/api/restaurant-service/restaurants/me/documents/*` (nộp giấy tờ). `RequestSize` `21MB`, kiểu `DataSize` của Spring (`MB` = 1024 × 1024 byte, tức 21 MiB = 22 020 096 byte: hai tệp 10 MiB cộng khoảng 1 MiB phần biểu mẫu); vẫn có `RequestRateLimiter`. Mọi đường khác của restaurant-service (kể cả `GET` và `PUT /restaurants/me`, `POST /restaurants/me/resubmit`, tải tệp) giữ route chung `1MB`. `response-timeout: 10s` hiện có giữ nguyên. Hạn chế đã biết giữ từ 001: thân chunked không bị `RequestSize` đo; restaurant-service tự giới hạn multipart ở 21 MiB và từng tệp ở 10 MiB.
 
+Route upload `10MB` ghi ở bảng trên là route mẫu của 001 (`/api/upload-test/**`, `RequestSize` `maxSize: 10MB`), chỉ có trong mã test của `api-gateway` (`TestRoutesConfig`) và không có trong `application.yml`; route tải giấy tờ thật của restaurant-service là `restaurant-service-upload` với `RequestSize` `21MB` (21 MiB) như đoạn trên, và `application.yml` chỉ khai báo hai giá trị `RequestSize`: `1MB` (route chung) và `21MB` (route đó).
+
 **Đường dẫn VNPay nằm ở hai nơi** trong `api-gateway/src/main/resources/application.yml`: route `payment-service-vnpay` (không có `RequestRateLimiter`) và `app.gateway.public-paths` (không cần token). Khi tính năng thanh toán chốt đường dẫn thật, MUST sửa cả hai chỗ cùng lúc; sửa một chỗ thì route hoặc bị đòi token hoặc bị giới hạn tần suất nhầm.
 
 Khi sau này có Nginx đứng trước cổng: chỉ tin `X-Forwarded-For` do Nginx đặt, không tin giá trị do bên ngoài gửi.

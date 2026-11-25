@@ -63,7 +63,7 @@ Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identi
 
 **Chạy từ IDE trên Windows:** luôn thêm VM option `-Duser.timezone=UTC` (tránh lỗi múi giờ `Asia/Saigon` với PostgreSQL 16).
 
-Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả bốn module, cần Docker cho Testcontainers; 1175 test ngày 2026-11-25: 2 + 199 + 174 + 800) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
+Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả bốn module, cần Docker cho Testcontainers; 1180 test ngày 2026-11-25: 2 + 199 + 174 + 805) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
 
 ## Cổng ngoài (chỉ bind 127.0.0.1)
 
