@@ -24,10 +24,14 @@ public record SubmitRestaurantForm(
         MultipartFile businessLicense,
         MultipartFile foodSafetyCertificate) {
 
-    /** Che tệp: chỉ ghi dung lượng, không ghi byte, nội dung hay tên tệp gốc (tránh lộ vào log). */
+    /**
+     * Che tệp, số điện thoại và địa chỉ đường (tránh lộ vào log): tệp chỉ ghi dung lượng, không ghi byte, nội dung hay
+     * tên tệp gốc; {@code phone} và {@code street} ghi {@code [ẩn]}, cùng định dạng với
+     * {@link UpdateRestaurantRequest#toString()}.
+     */
     @Override
     public String toString() {
-        return "SubmitRestaurantForm[name=" + name + ", phone=" + phone + ", street=" + street + ", ward=" + ward
+        return "SubmitRestaurantForm[name=" + name + ", phone=[ẩn], street=[ẩn], ward=" + ward
                 + ", province=" + province + ", deliveryFee=" + deliveryFee + ", cuisineIds=" + cuisineIds
                 + ", businessLicense=" + describe(businessLicense) + ", foodSafetyCertificate="
                 + describe(foodSafetyCertificate) + "]";
