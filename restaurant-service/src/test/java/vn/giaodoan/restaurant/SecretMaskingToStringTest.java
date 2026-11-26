@@ -306,4 +306,40 @@ class SecretMaskingToStringTest extends RestaurantIntegrationTest {
         String logged = everythingLogged();
         assertThat(logged).doesNotContain(SECRET_MARKER).doesNotContain("%PDF").doesNotContain(documentsDir().toString());
     }
+
+    // ----- thực đơn (tính năng 005) -----
+
+    @Test
+    void dishFormIsARecordThatCarriesTheImage() throws Exception {
+        assertThat(recordsCarryingFiles()).extracting(Class::getSimpleName).contains("DishForm");
+    }
+
+    /**
+     * T041: {@code DishForm} mang ảnh món và mô tả; {@code toString()} không được ghi byte, nội dung, tên tệp gốc của ảnh
+     * hay nội dung mô tả (che như {@code SubmitRestaurantForm}); vẫn ghi tên, giá, danh mục và dung lượng ảnh để log còn
+     * hữu ích.
+     */
+    @Test
+    void toStringOfDishFormNeverHoldsTheImageBytesTheOriginalNameOrTheDescription() {
+        byte[] image = secretBytes(4321);
+        vn.giaodoan.restaurant.menu.DishForm form = new vn.giaodoan.restaurant.menu.DishForm("Bun bo Hien Thi",
+                "MO-TA-BI-MAT-ZZQ nuoc dung dam", "55000", "7",
+                new MockMultipartFile("image", "anh-mon-bi-mat-ZZQ.png", "image/png", image));
+
+        String text = form.toString();
+
+        assertThat(form.description()).as("đối tượng thật có mang mô tả").contains("MO-TA-BI-MAT-ZZQ");
+        assertThat(text).doesNotContain("MO-TA-BI-MAT-ZZQ").doesNotContain("nuoc dung dam")
+                .doesNotContain("anh-mon-bi-mat-ZZQ").doesNotContain(SECRET_MARKER).doesNotContain("%PDF")
+                .doesNotContain("[B@").doesNotContain("MockMultipartFile").doesNotContain("org.springframework");
+        assertThat(text).contains("DishForm").contains("Bun bo Hien Thi").contains("55000").contains("7")
+                .contains("4321");
+    }
+
+    @Test
+    void toStringOfDishFormWithoutAnImageOrDescriptionDoesNotFail() {
+        String text = new vn.giaodoan.restaurant.menu.DishForm("Bun bo", null, "55000", null, null).toString();
+
+        assertThat(text).contains("DishForm").contains("Bun bo").contains("image=null");
+    }
 }
