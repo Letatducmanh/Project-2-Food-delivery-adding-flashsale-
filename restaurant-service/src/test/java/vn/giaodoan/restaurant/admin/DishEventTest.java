@@ -195,8 +195,14 @@ class DishEventTest extends MenuIntegrationTest {
         assertRolledBackAndRetryWorks(dish, before, response, true);
     }
 
+    /**
+     * Lỗi xảy ra BÊN TRONG ranh giới của writer (sau khi sự kiện đã {@code INSERT}, trước khi writer trả về): chứng minh
+     * sự kiện đã chèn rollback cùng đổi trạng thái. KHÔNG phát hiện được writer chạy ở giao dịch riêng (ví dụ
+     * {@code REQUIRES_NEW}), vì khi đó giao dịch riêng cũng rollback theo lỗi này. Ca lỗi xảy ra SAU khi writer đã trả về
+     * do {@link #ifUpdatingTheDishFailsInTheDatabaseNoEventSurvives} (trigger PostgreSQL) đảm nhận.
+     */
     @Test
-    void anEventAlreadyInsertedIsRolledBackWhenTheTransactionFailsAfterwards() {
+    void anInsertedEventIsRolledBackWhenTheFailureHappensInsideTheWriterBoundary() {
         Dish dish = pendingDish();
         var before = TableDump.take(jdbc);
         // ghi sự kiện THẬT, ép INSERT xuống cơ sở dữ liệu, rồi mới ném lỗi: sự kiện phải biến mất cùng đổi trạng thái

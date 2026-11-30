@@ -105,6 +105,56 @@ public class MerchantDishService {
         }
     }
 
+    // ----- sửa món và đổi danh mục (đường 9, 11) -----
+
+    /**
+     * Sửa tên, mô tả, ảnh (contracts/menu-api.md mục 4). Dữ liệu và ảnh sai (400, 413) kiểm trước mọi truy vấn; rồi quán
+     * (404, 409) → ghi ảnh mới nếu có, NGOÀI giao dịch → giao dịch DB ({@link DishWriter#edit}: món, {@code version},
+     * trạng thái). Mọi lỗi sau khi ghi ảnh đều xóa ảnh mới; ảnh cũ do {@link DishWriter} xóa sau khi commit. Không gắn
+     * {@code @Transactional}.
+     */
+    public DishView edit(CurrentUser user, String rawDishId, EditDishForm form) {
+        EditDishForm.Valid data = form.validateFields();
+        DetectedType type = null;
+        if (form.image() != null) {
+            form.checkImageSize(imageProperties.maxFileBytes());
+            type = form.detectImageType(detector);
+        }
+
+        Restaurant restaurant = guard.requireApproved(user);
+        long dishId = requiredId(rawDishId);
+
+        StoredFile stored = type == null ? null : store(form.image(), type);
+        Dish edited;
+        try {
+            edited = writer.edit(restaurant.getId(), dishId, data.version(), data.name(), data.description(), stored);
+        } catch (RuntimeException e) {
+            // Giao dịch hẹp tự xóa ảnh mới khi rollback; xóa lại ở đây phủ các lỗi trước khi giao dịch bắt đầu.
+            if (stored != null) {
+                deleteQuietly(stored);
+            }
+            throw e;
+        }
+        // Ngoài khối try: dữ liệu đã commit, lỗi từ đây không được xóa ảnh mới.
+        return mapper.toView(edited);
+    }
+
+    /** Đổi hoặc bỏ danh mục của món (contracts/menu-api.md mục 6): giữ nguyên trạng thái duyệt. */
+    public DishView changeCategory(CurrentUser user, String rawDishId, DishCategoryRequest request) {
+        DishCategoryRequest.Valid data = DishCategoryRequest.validate(request);
+        Restaurant restaurant = guard.requireApproved(user);
+        long dishId = requiredId(rawDishId);
+        try {
+            return mapper.toView(
+                    writer.changeCategory(restaurant.getId(), dishId, data.version(), data.categoryId()));
+        } catch (DataIntegrityViolationException e) {
+            if (violates(e, "fk_dishes_category")) {
+                throw unknownCategory();
+            }
+            throw e;
+        }
+    }
+
     // ----- danh sách, xem một món, ảnh (đường 6, 8, 14) -----
 
     /** Danh sách món chưa xóa mềm của quán, mọi trạng thái, {@code id} tăng dần (D27). */
@@ -135,12 +185,13 @@ public class MerchantDishService {
 
     /** Món chưa xóa mềm của quán; mã sai định dạng, không có, của quán khác hay đã xóa đều {@code 404 DISH_NOT_FOUND}. */
     Dish findOwn(Restaurant restaurant, String rawDishId) {
-        OptionalLong id = parseId(rawDishId);
-        if (id.isEmpty()) {
-            throw dishNotFound();
-        }
-        return dishes.findByIdAndRestaurantIdAndDeletedAtIsNull(id.getAsLong(), restaurant.getId())
+        return dishes.findByIdAndRestaurantIdAndDeletedAtIsNull(requiredId(rawDishId), restaurant.getId())
                 .orElseThrow(MerchantDishService::dishNotFound);
+    }
+
+    /** Mã món hợp lệ, ngược lại {@code 404 DISH_NOT_FOUND}. */
+    private static long requiredId(String rawDishId) {
+        return parseId(rawDishId).orElseThrow(MerchantDishService::dishNotFound);
     }
 
     /**
@@ -183,7 +234,7 @@ public class MerchantDishService {
         try {
             storage.delete(file.key());
         } catch (RuntimeException e) {
-            log.error("Không dọn được tệp của lần thêm món lỗi ({})", e.getClass().getSimpleName());
+            log.error("Không dọn được tệp của lần thêm hoặc sửa món lỗi ({})", e.getClass().getSimpleName());
         }
     }
 

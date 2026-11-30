@@ -342,4 +342,28 @@ class SecretMaskingToStringTest extends RestaurantIntegrationTest {
 
         assertThat(text).contains("DishForm").contains("Bun bo").contains("image=null");
     }
+
+    /** T067: {@code EditDishForm} mang ảnh mới và mô tả; che như {@code DishForm}. */
+    @Test
+    void toStringOfEditDishFormNeverHoldsTheImageBytesTheOriginalNameOrTheDescription() {
+        byte[] image = secretBytes(5432);
+        vn.giaodoan.restaurant.menu.EditDishForm form = new vn.giaodoan.restaurant.menu.EditDishForm("3",
+                "Bun bo Hien Thi", "MO-TA-BI-MAT-ZZQ nuoc dung dam",
+                new MockMultipartFile("image", "anh-sua-bi-mat-ZZQ.png", "image/png", image));
+
+        String text = form.toString();
+
+        assertThat(form.description()).as("đối tượng thật có mang mô tả").contains("MO-TA-BI-MAT-ZZQ");
+        assertThat(text).doesNotContain("MO-TA-BI-MAT-ZZQ").doesNotContain("nuoc dung dam")
+                .doesNotContain("anh-sua-bi-mat-ZZQ").doesNotContain(SECRET_MARKER).doesNotContain("%PDF")
+                .doesNotContain("[B@").doesNotContain("MockMultipartFile").doesNotContain("org.springframework");
+        assertThat(text).contains("EditDishForm").contains("version=3").contains("Bun bo Hien Thi").contains("5432");
+    }
+
+    @Test
+    void editDishFormIsARecordThatCarriesTheImageAndDoesNotFailWithoutOne() throws Exception {
+        assertThat(recordsCarryingFiles()).extracting(Class::getSimpleName).contains("EditDishForm");
+        assertThat(new vn.giaodoan.restaurant.menu.EditDishForm("0", "Bun bo", null, null).toString())
+                .contains("image=null");
+    }
 }

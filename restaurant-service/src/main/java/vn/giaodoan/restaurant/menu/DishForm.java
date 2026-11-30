@@ -68,17 +68,8 @@ public record DishForm(
     public Valid validateFields() {
         List<FieldError> errors = new ArrayList<>();
 
-        String trimmedName = InputNormalizer.text(name);
-        if (InputNormalizer.dishName(name).isEmpty()) {
-            errors.add(new FieldError("name", trimmedName.isEmpty() ? "Tên món không được để trống"
-                    : "Tên món tối đa " + InputNormalizer.DISH_NAME_MAX_LENGTH + " ký tự"));
-        }
-
-        String normalisedDescription = InputNormalizer.dishDescription(description);
-        if (InputNormalizer.descriptionTooLong(normalisedDescription)) {
-            errors.add(new FieldError("description",
-                    "Mô tả tối đa " + InputNormalizer.DESCRIPTION_MAX_LENGTH + " ký tự"));
-        }
+        String trimmedName = checkName(errors, name);
+        String normalisedDescription = checkDescription(errors, description);
 
         OptionalLong parsedPrice = InputNormalizer.parsePrice(price);
         if (parsedPrice.isEmpty()) {
@@ -106,10 +97,7 @@ public record DishForm(
 
     /** Bước 2: ảnh vượt {@code maxBytes} thì {@code 413 PAYLOAD_TOO_LARGE} với {@code errors[].field = image}. */
     public void checkImageSize(long maxBytes) {
-        if (image.getSize() > maxBytes) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.PAYLOAD_TOO_LARGE, "Tệp tải lên quá lớn",
-                    List.of(new FieldError(IMAGE_FIELD, "Ảnh vượt quá " + describeLimit(maxBytes))));
-        }
+        checkSize(image, maxBytes);
     }
 
     /**
@@ -117,6 +105,39 @@ public record DishForm(
      * loại khai báo mâu thuẫn với nội dung đều là {@code 400} tại {@code image}.
      */
     public DetectedType detectImageType(FileTypeDetector detector) {
+        return detectType(image, detector);
+    }
+
+    // ----- dùng chung với EditDishForm -----
+
+    /** Tên đã bỏ khoảng trắng hai đầu; trống hoặc quá dài thì thêm lỗi tại {@code name}. */
+    static String checkName(List<FieldError> errors, String raw) {
+        String trimmed = InputNormalizer.text(raw);
+        if (InputNormalizer.dishName(raw).isEmpty()) {
+            errors.add(new FieldError("name", trimmed.isEmpty() ? "Tên món không được để trống"
+                    : "Tên món tối đa " + InputNormalizer.DISH_NAME_MAX_LENGTH + " ký tự"));
+        }
+        return trimmed;
+    }
+
+    /** Mô tả đã chuẩn hóa ({@code null} khi trống); quá dài thì thêm lỗi tại {@code description}. */
+    static String checkDescription(List<FieldError> errors, String raw) {
+        String normalised = InputNormalizer.dishDescription(raw);
+        if (InputNormalizer.descriptionTooLong(normalised)) {
+            errors.add(new FieldError("description",
+                    "Mô tả tối đa " + InputNormalizer.DESCRIPTION_MAX_LENGTH + " ký tự"));
+        }
+        return normalised;
+    }
+
+    static void checkSize(MultipartFile image, long maxBytes) {
+        if (image.getSize() > maxBytes) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.PAYLOAD_TOO_LARGE, "Tệp tải lên quá lớn",
+                    List.of(new FieldError(IMAGE_FIELD, "Ảnh vượt quá " + describeLimit(maxBytes))));
+        }
+    }
+
+    static DetectedType detectType(MultipartFile image, FileTypeDetector detector) {
         if (image.isEmpty()) {
             throw imageError("Ảnh không được rỗng");
         }
@@ -139,7 +160,7 @@ public record DishForm(
                 List.of(new FieldError(IMAGE_FIELD, message)));
     }
 
-    private static void throwIfErrors(List<FieldError> errors) {
+    static void throwIfErrors(List<FieldError> errors) {
         if (!errors.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors);
         }
