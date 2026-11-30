@@ -143,8 +143,11 @@ public class MerchantDishService {
                 .orElseThrow(MerchantDishService::dishNotFound);
     }
 
-    /** Mã là số nguyên dương trong phạm vi 64 bit; ngược lại rỗng (khớp {@code CurrentUser}). */
-    static OptionalLong parseId(String raw) {
+    /**
+     * Mã là số nguyên dương trong phạm vi 64 bit; ngược lại rỗng (khớp {@code CurrentUser}). Dùng chung cho đường Admin
+     * và đường ảnh công khai.
+     */
+    public static OptionalLong parseId(String raw) {
         if (raw != null && POSITIVE_INTEGER.matcher(raw).matches()) {
             try {
                 return OptionalLong.of(Long.parseLong(raw));
@@ -155,7 +158,8 @@ public class MerchantDishService {
         return OptionalLong.empty();
     }
 
-    static ApiException dishNotFound() {
+    /** {@code 404 DISH_NOT_FOUND} với CÙNG một thân lỗi ở mọi đường (chủ quán, Admin, công khai). */
+    public static ApiException dishNotFound() {
         return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.DISH_NOT_FOUND, "Không tìm thấy món");
     }
 

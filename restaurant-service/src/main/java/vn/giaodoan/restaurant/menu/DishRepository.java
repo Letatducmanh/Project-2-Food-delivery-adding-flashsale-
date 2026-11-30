@@ -35,4 +35,22 @@ public interface DishRepository extends JpaRepository<Dish, Long> {
     @Query("select d from Dish d where d.id = :id and d.approvalStatus = vn.giaodoan.restaurant.menu.DishStatus.APPROVED "
             + "and d.deletedAt is null")
     Optional<Dish> findPublicById(@Param("id") Long id);
+
+    /**
+     * Hàng chờ món của Admin (FR-026): chỉ món {@code PENDING} chưa xóa mềm của mọi quán, gửi sớm nhất trước
+     * ({@code submitted_at} rồi {@code id}); dùng {@code idx_dishes_pending_queue} của V3. Không xét trạng thái quán.
+     * {@code Pageable} không kèm {@code Sort} (thứ tự đã nằm trong câu truy vấn).
+     */
+    @Query(value = "select new vn.giaodoan.restaurant.menu.PendingDishRow(d.id, d.name, d.price, r.id, r.name, "
+            + "d.submittedAt, d.resubmitted) from Dish d join Restaurant r on r.id = d.restaurantId "
+            + "where d.approvalStatus = vn.giaodoan.restaurant.menu.DishStatus.PENDING and d.deletedAt is null "
+            + "order by d.submittedAt asc, d.id asc",
+            countQuery = "select count(d) from Dish d where d.approvalStatus = "
+                    + "vn.giaodoan.restaurant.menu.DishStatus.PENDING and d.deletedAt is null")
+    Page<PendingDishRow> findPendingQueue(Pageable pageable);
+
+    /** Chi tiết cho Admin (FR-027): món chưa xóa mềm theo mã, mọi trạng thái, kèm quán chứa món. */
+    @Query("select new vn.giaodoan.restaurant.menu.DishWithRestaurant(d, r) from Dish d "
+            + "join Restaurant r on r.id = d.restaurantId where d.id = :id and d.deletedAt is null")
+    Optional<DishWithRestaurant> findWithRestaurant(@Param("id") Long id);
 }
