@@ -136,6 +136,59 @@ public class DishWriter {
         return dishes.saveAndFlush(dish);
     }
 
+    /**
+     * Đổi giá (UC24.4, FR-023): cùng cách khóa và kiểm {@code version}, trạng thái. Món {@code APPROVED} đổi giá ngay và
+     * giữ trạng thái; món {@code REJECTED} được gửi lại ({@link Dish#resubmit}); giá bằng giá hiện tại thì không đổi gì.
+     * Không ghi sự kiện.
+     */
+    @Transactional
+    public Dish changePrice(long restaurantId, long dishId, long version, long price) {
+        Dish dish = lockOwnDish(restaurantId, dishId);
+        requireVersion(dish, version);
+        DishRules.OwnerOutcome outcome = DishRules.owner(DishRules.OwnerAction.CHANGE_PRICE, dish.getApprovalStatus(),
+                price != dish.getPrice());
+        requireAllowed(outcome);
+        if (outcome == DishRules.OwnerOutcome.UNCHANGED) {
+            return dish;
+        }
+        dish.setPrice(price);
+        if (outcome == DishRules.OwnerOutcome.RESUBMIT) {
+            dish.resubmit(now());
+        } else {
+            dish.markUpdated(now());
+        }
+        return dishes.saveAndFlush(dish);
+    }
+
+    /**
+     * Còn món, hết món (UC23.2, FR-024): khóa dòng món, không đòi {@code version}; giữ nguyên trạng thái duyệt;
+     * {@code version} chỉ tăng khi giá trị thật sự đổi.
+     */
+    @Transactional
+    public Dish setAvailability(long restaurantId, long dishId, boolean available) {
+        Dish dish = lockOwnDish(restaurantId, dishId);
+        DishRules.OwnerOutcome outcome = DishRules.owner(DishRules.OwnerAction.SET_AVAILABILITY,
+                dish.getApprovalStatus(), available != dish.isAvailable());
+        requireAllowed(outcome);
+        if (outcome == DishRules.OwnerOutcome.UNCHANGED) {
+            return dish;
+        }
+        dish.setAvailable(available);
+        dish.markUpdated(now());
+        return dishes.saveAndFlush(dish);
+    }
+
+    /**
+     * Xóa mềm (UC24.5, FR-025): khóa dòng món nên xếp hàng với quyết định của Admin và lần xóa khác; áp dụng cho mọi
+     * trạng thái, không đòi {@code version}. Giữ bản ghi và tệp ảnh; không ghi sự kiện.
+     */
+    @Transactional
+    public void softDelete(long restaurantId, long dishId) {
+        Dish dish = lockOwnDish(restaurantId, dishId);
+        dish.softDelete(now());
+        dishes.saveAndFlush(dish);
+    }
+
     // ----- dùng chung cho các thao tác ghi một món (chỉ gọi trong giao dịch) -----
 
     /** Khóa dòng món rồi kiểm thuộc quán và chưa xóa mềm; không đạt thì {@code 404 DISH_NOT_FOUND}. */

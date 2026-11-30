@@ -4,6 +4,7 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -67,6 +68,27 @@ public class MerchantDishController {
     public DishView changeCategory(CurrentUser user, @PathVariable("dishId") String dishId,
             @RequestBody(required = false) DishCategoryRequest request) {
         return service.changeCategory(user, dishId, request);
+    }
+
+    /** Đường 10: đổi giá (mục 5): {@code 200} + {@link DishView}. */
+    @PutMapping("/{dishId}/price")
+    public DishView changePrice(CurrentUser user, @PathVariable("dishId") String dishId,
+            @RequestBody(required = false) PriceRequest request) {
+        return service.changePrice(user, dishId, request);
+    }
+
+    /** Đường 12: còn món, hết món (mục 7): {@code 200} + {@link DishView}. */
+    @PutMapping("/{dishId}/availability")
+    public DishView setAvailability(CurrentUser user, @PathVariable("dishId") String dishId,
+            @RequestBody(required = false) AvailabilityRequest request) {
+        return service.setAvailability(user, dishId, request);
+    }
+
+    /** Đường 13: xóa món, xóa mềm (mục 8): {@code 204}. */
+    @DeleteMapping("/{dishId}")
+    public ResponseEntity<Void> delete(CurrentUser user, @PathVariable("dishId") String dishId) {
+        service.delete(user, dishId);
+        return ResponseEntity.noContent().build();
     }
 
     /** Đường 14: ảnh món (byte ảnh, chế độ riêng tư); {@code GET} và {@code HEAD}, phương thức khác {@code 405}. */

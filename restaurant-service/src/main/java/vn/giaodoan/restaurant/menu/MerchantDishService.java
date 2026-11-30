@@ -155,6 +155,30 @@ public class MerchantDishService {
         }
     }
 
+    // ----- đổi giá, còn/hết món, xóa món (đường 10, 12, 13) -----
+
+    /** Đổi giá (contracts/menu-api.md mục 5). Dữ liệu (400) → quán → món → {@code version} → trạng thái. */
+    public DishView changePrice(CurrentUser user, String rawDishId, PriceRequest request) {
+        PriceRequest.Valid data = PriceRequest.validate(request);
+        Restaurant restaurant = guard.requireApproved(user);
+        long dishId = requiredId(rawDishId);
+        return mapper.toView(writer.changePrice(restaurant.getId(), dishId, data.version(), data.price()));
+    }
+
+    /** Còn món, hết món (contracts/menu-api.md mục 7): không đòi {@code version}. */
+    public DishView setAvailability(CurrentUser user, String rawDishId, AvailabilityRequest request) {
+        boolean available = AvailabilityRequest.validate(request);
+        Restaurant restaurant = guard.requireApproved(user);
+        long dishId = requiredId(rawDishId);
+        return mapper.toView(writer.setAvailability(restaurant.getId(), dishId, available));
+    }
+
+    /** Xóa món, xóa mềm (contracts/menu-api.md mục 8). */
+    public void delete(CurrentUser user, String rawDishId) {
+        Restaurant restaurant = guard.requireApproved(user);
+        writer.softDelete(restaurant.getId(), requiredId(rawDishId));
+    }
+
     // ----- danh sách, xem một món, ảnh (đường 6, 8, 14) -----
 
     /** Danh sách món chưa xóa mềm của quán, mọi trạng thái, {@code id} tăng dần (D27). */
