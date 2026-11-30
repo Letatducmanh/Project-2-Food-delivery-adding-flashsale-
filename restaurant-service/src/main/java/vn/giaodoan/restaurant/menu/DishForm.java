@@ -162,8 +162,12 @@ public record DishForm(
 
     static void throwIfErrors(List<FieldError> errors) {
         if (!errors.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors);
+            throw validationError(errors);
         }
+    }
+
+    static ApiException validationError(List<FieldError> errors) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors);
     }
 
     private static String describeLimit(long bytes) {
