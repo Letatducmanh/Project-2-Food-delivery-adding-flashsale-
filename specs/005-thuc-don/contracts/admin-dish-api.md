@@ -73,7 +73,7 @@ Như `menu-api.md` mục 0: `page` từ 0 (mặc định 0), `size` mặc địn
 `GET /admin/restaurants/{restaurantId}/dishes?status=APPROVED&page=0&size=20`:
 
 - `status` tùy chọn, một trong `PENDING`, `APPROVED`, `REJECTED`, `REMOVED`; giá trị khác → `400 VALIDATION_ERROR` tại `status`; vắng = mọi trạng thái.
-- `200` trang `AdminRestaurantDishItem` của món chưa xóa mềm, theo `id` tăng dần. Quán tồn tại nhưng chưa có món (kể cả quán chưa duyệt) → trang rỗng, không lỗi. `restaurantId` không tồn tại → `404 RESTAURANT_NOT_FOUND`.
+- `200` trang `AdminRestaurantDishItem` của món chưa xóa mềm, theo `id` tăng dần. Quán tồn tại nhưng chưa có món (kể cả quán chưa duyệt) → trang rỗng, không lỗi. `restaurantId` không tồn tại hoặc không phải số nguyên dương 64 bit → `404 RESTAURANT_NOT_FOUND`.
 - Mã quán lấy từ đâu: từ `restaurantId` của hàng chờ món (đường 15) và chi tiết món (đường 16), từ hàng chờ hồ sơ và hàng chờ giấy mới của 004, hoặc do người khác báo. Không có đường liệt kê mọi quán (`research.md` D23).
 
 ## 4. Duyệt món (đường 19, FR-028)

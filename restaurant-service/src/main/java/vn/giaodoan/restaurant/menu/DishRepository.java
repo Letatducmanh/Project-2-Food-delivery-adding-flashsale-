@@ -31,6 +31,13 @@ public interface DishRepository extends JpaRepository<Dish, Long> {
     /** Danh sách món của một quán (FR-016): chưa xóa mềm, {@code id} tăng dần (D27). {@code Pageable} không kèm Sort. */
     Page<Dish> findByRestaurantIdAndDeletedAtIsNullOrderByIdAsc(Long restaurantId, Pageable pageable);
 
+    /**
+     * Như {@link #findByRestaurantIdAndDeletedAtIsNullOrderByIdAsc} nhưng chỉ một trạng thái duyệt (FR-027a, danh sách
+     * theo quán của Admin).
+     */
+    Page<Dish> findByRestaurantIdAndApprovalStatusAndDeletedAtIsNullOrderByIdAsc(Long restaurantId,
+            DishStatus approvalStatus, Pageable pageable);
+
     /** Ảnh công khai (FR-037a): chỉ món {@code APPROVED} chưa xóa mềm; theo khóa chính. */
     @Query("select d from Dish d where d.id = :id and d.approvalStatus = vn.giaodoan.restaurant.menu.DishStatus.APPROVED "
             + "and d.deletedAt is null")
