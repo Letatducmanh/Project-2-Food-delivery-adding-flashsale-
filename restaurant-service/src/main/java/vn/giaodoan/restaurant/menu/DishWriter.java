@@ -50,7 +50,7 @@ public class DishWriter {
      * Thêm món (UC24.2, FR-013): kiểm lại quán còn {@code APPROVED}, rồi {@link Dish#submitNew}: {@code PENDING}, còn món,
      * {@code createdAt = updatedAt = submittedAt} cùng MỘT giá trị {@code now} (cắt về micro giây). {@code saveAndFlush}
      * để vi phạm khóa ngoại ghép {@code fk_dishes_category} (danh mục vừa bị xóa) lộ ra ngay tại đây. Không ghi sự kiện
-     * (tạo món chưa phát sự kiện nào, D21 của contracts/restaurant-events.md).
+     * (tạo món không ghi sự kiện nào, research.md D26 và contracts/restaurant-events.md mục 4).
      *
      * @param categoryId {@code null} khi không chọn danh mục; việc danh mục thuộc quán đã kiểm ở tầng gọi, còn ở đây do
      *                   khóa ngoại ghép bảo đảm
@@ -77,7 +77,7 @@ public class DishWriter {
      * {@code DISH_REMOVED}) → không thay đổi (trả món hiện tại, không đổi gì) → gửi lại ({@link Dish#resubmit}).
      *
      * <p>{@code newImage} đã được ghi vào kho TRƯỚC giao dịch: mọi kết thúc khác commit đều xóa nó. Ảnh cũ chỉ bị xóa
-     * SAU khi commit thành công; xóa lỗi chỉ ghi cảnh báo vì thay đổi đã được lưu.
+     * SAU khi commit thành công; xóa lỗi thì ghi log lỗi, không làm hỏng thao tác vì thay đổi đã được lưu.
      *
      * @param description {@code null} nghĩa là món không có mô tả (thay toàn bộ)
      * @param newImage    {@code null} khi giữ ảnh cũ

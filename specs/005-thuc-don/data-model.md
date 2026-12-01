@@ -42,7 +42,7 @@ Kết luận: không có mâu thuẫn giữa spec và `V1`; ba điều `V1` khô
 
 ## 3. Migration `V3`
 
-Tệp `database/restaurant-service/V3__menu_categories_ci_and_dish_submission.sql` (Maven chép vào `db/migration` nhờ mẫu `V*.sql`). Nội dung đề xuất (viết đầy đủ ở bước thực hiện; đây là hình dạng đã thiết kế):
+Tệp `database/restaurant-service/V3__menu_categories_ci_and_dish_submission.sql` (Maven chép vào `db/migration` nhờ mẫu `V*.sql`). Nội dung tóm tắt (bản đầy đủ, kèm chú thích, nằm ở tệp `V3`):
 
 ```sql
 -- 1) Tên danh mục không trùng trong một quán, không phân biệt chữ hoa chữ thường (FR-006).
@@ -145,7 +145,7 @@ Mọi trạng thái ngoại trừ đã xóa mềm đều có thể **xóa mềm*
 | Còn/hết món (FR-024) | `409 DISH_LOCKED` | đổi ngay, vẫn `APPROVED` | đổi ngay, vẫn `REJECTED` | `409 DISH_REMOVED` |
 | Xóa món (FR-025) | được, rời hàng chờ | được | được | được |
 
-Giá trị gửi lên **bằng** giá trị đang lưu (sửa nội dung không ảnh mới, đổi giá, đổi danh mục): `200` giữ nguyên, không đổi trạng thái, không tăng `version` (D32). Thứ tự kiểm khi gọi: quán tồn tại (404 `RESTAURANT_NOT_FOUND`) → quán `APPROVED` (409 `RESTAURANT_STATE_INVALID`) → món tồn tại, thuộc quán, chưa xóa (404 `DISH_NOT_FOUND`) → `version` (409 `STALE_VERSION`, nếu thao tác mang `version`) → trạng thái món (409 `DISH_LOCKED`, `DISH_REMOVED`) → không thay đổi (200). Dữ liệu sai (400) và ảnh sai (400, 413) kiểm trước mọi truy vấn.
+Giá trị gửi lên **bằng** giá trị đang lưu (sửa nội dung không ảnh mới, đổi giá, đổi danh mục): `200` giữ nguyên, không đổi trạng thái, không tăng `version` (D32). Thứ tự kiểm khi gọi: quán tồn tại (404 `RESTAURANT_NOT_FOUND`) → quán `APPROVED` (409 `RESTAURANT_STATE_INVALID`) → món tồn tại, thuộc quán, chưa xóa (404 `DISH_NOT_FOUND`) → `version` (409 `STALE_VERSION`, nếu thao tác mang `version`) → trạng thái món (409 `DISH_LOCKED`, `DISH_REMOVED`) → không thay đổi (200). Dữ liệu sai (400) và ảnh sai (400, 413) kiểm trước mọi truy vấn. Riêng đổi danh mục, việc `categoryId` có thuộc quán hay không (400) được kiểm **sau** `version`, trạng thái và "không thay đổi", nên món `PENDING` gửi danh mục lạ nhận `409 DISH_LOCKED`.
 
 ### Thao tác của Admin theo trạng thái của món
 

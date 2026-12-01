@@ -1,6 +1,6 @@
 # Thay đổi ở api-gateway (tính năng 005)
 
-Mô tả phần **thêm** vào hợp đồng của `specs/001-nen-tang-he-thong/contracts/gateway-http.md` (đoạn "Bổ sung ở tính năng 004" đã có; thêm đoạn 005 cạnh nó) và vào `specs/004-nha-hang/contracts/gateway-delta.md`. Mọi mục khác giữ nguyên. **Không đổi mã Java của Gateway**: chỉ đổi cấu hình `application.yml`, `application-test.yml` và thêm test. Các thay đổi theo quyết định D22 trong `research.md` (đang chờ bạn duyệt; điểm 4 của D22 cần bạn chọn).
+Mô tả phần **thêm** vào hợp đồng của `specs/001-nen-tang-he-thong/contracts/gateway-http.md` (đoạn "Bổ sung ở tính năng 004" đã có; thêm đoạn 005 cạnh nó) và vào `specs/004-nha-hang/contracts/gateway-delta.md`. Mọi mục khác giữ nguyên. **Không đổi mã Java của Gateway**: chỉ đổi cấu hình `application.yml`, `application-test.yml` và thêm test. Các thay đổi theo quyết định D22 trong `research.md` (sinh viên đã duyệt; D22 điểm 4 chọn phương án A).
 
 ## 0. Hiện trạng đã đọc trong repo (2026-11-25)
 
@@ -62,11 +62,11 @@ public-paths:
 ```
 
 - Đường **chính xác theo mẫu một món**, không ký tự đại diện (`*`, `**`): một biến một đoạn kèm biểu thức chính quy chỉ nhận chữ số. Khớp `/api/restaurant-service/dishes/31/image`; **không** khớp `/dishes/31/image/x`, `/dishes/abc/image`, `/dishes/31`, `/dishes/31/images`, `/dishes//image`.
-- **Cần xác nhận bằng test của Gateway** (`DishRoutesTest`, mục 5) rằng `PathPattern` hiểu biểu thức chính quy `{dishId:[0-9]+}` trong `pathMatchers`. Nếu không, lui về `{dishId}` (biến một đoạn không ràng buộc chữ số): service trả `404 DISH_NOT_FOUND` cho mã không phải số nguyên 64 bit, nên an toàn như nhau, chỉ khác ở chỗ cổng không loại trước.
+- **Đã xác nhận bằng test của Gateway** (`DishRoutesTest`, mục 5): `PathPattern` hiểu biểu thức chính quy `{dishId:[0-9]+}` trong `pathMatchers`, nên không dùng phương án lui `{dishId}`. Mã toàn chữ số nhưng vượt 64 bit vẫn qua Gateway và service trả `404 DISH_NOT_FOUND`.
 - Mẫu công khai khớp mọi phương thức: `POST`, `PUT`, `DELETE` tới đường này vẫn qua Gateway không cần token, restaurant-service chỉ có `GET` nên trả `405`.
 - Không token, token sai hoặc hết hạn đều vẫn `200` khi món đủ điều kiện (chuỗi công khai bỏ qua `Authorization`); không có `X-User-Id`, `X-User-Roles` xuống service.
 
-### 3.2. Route riêng, **không có giới hạn tần suất** (cần bạn duyệt, D22 điểm 4)
+### 3.2. Route riêng, **không có giới hạn tần suất** (D22 điểm 4, đã duyệt phương án A)
 
 Thêm **trước** route chung `restaurant-service`:
 
@@ -81,13 +81,13 @@ Thêm **trước** route chung `restaurant-service`:
     - *size
 ```
 
-Không có `*limit`. Lý do: một trang thực đơn có hơn 20 ảnh công khai sẽ nhận `429` ở các ảnh vượt `burstCapacity: 20` ngay lần tải đầu. Tiền lệ trong repo: hai route VNPay cũng bỏ `RequestRateLimiter`. Rủi ro: tải lặp ảnh ≤ 5 MiB không bị giới hạn ở Gateway; giảm nhờ `Cache-Control: public, max-age=60` và `ETag`, và Nginx ở tuần 11 theo 001 sẽ giới hạn. Vẫn giữ `RequestSize` (`1MB`, đường chỉ có `GET`). **Nếu bạn chọn giữ giới hạn tần suất thì bỏ route này**; `public-paths` ở 3.1 vẫn cần; ảnh công khai khi đó đi route chung và chịu `429` khi tải hơn 20 ảnh dồn.
+Không có `*limit`. Lý do: một trang thực đơn có hơn 20 ảnh công khai sẽ nhận `429` ở các ảnh vượt `burstCapacity: 20` ngay lần tải đầu. Tiền lệ trong repo: hai route VNPay cũng bỏ `RequestRateLimiter`. Rủi ro: tải lặp ảnh ≤ 5 MiB không bị giới hạn ở Gateway; giảm nhờ `Cache-Control: public, max-age=60` và `ETag`, và Nginx ở tuần 11 theo 001 sẽ giới hạn. Vẫn giữ `RequestSize` (`1MB`, đường chỉ có `GET`). Route chỉ nhận `GET`: `HEAD` tới đường này đi route chung và chịu giới hạn tần suất.
 
 Thứ tự trong `routes` (khớp đầu tiên thắng): `identity-service`, `restaurant-service-upload`, **`restaurant-service-dish-upload`**, **`restaurant-service-dish-image`**, `restaurant-service`, ... (hai route mới nằm giữa `restaurant-service-upload` và `restaurant-service`; không giao nhau với hai route kia).
 
 ## 4. Hợp đồng 001 cần cập nhật khi xong 005
 
-Chép các mục sau vào `specs/001-nen-tang-he-thong/contracts/gateway-http.md` (cạnh đoạn "Bổ sung ở tính năng 004", cả hai đoạn có sẵn: đường công khai và giới hạn kích thước): (1) đường công khai `/api/restaurant-service/dishes/{dishId:[0-9]+}/image`; (2) route `restaurant-service-dish-upload` (`POST,PUT`, `6MB`); (3) route `restaurant-service-dish-image` (không `RequestRateLimiter`) nếu được duyệt; (4) ghi rõ luật vai trò không đổi. Cập nhật câu cuối của đoạn giới hạn kích thước hiện ghi "`application.yml` chỉ khai báo hai giá trị `RequestSize`: `1MB` và `21MB`" thành ba giá trị (`1MB`, `6MB`, `21MB`).
+Chép các mục sau vào `specs/001-nen-tang-he-thong/contracts/gateway-http.md` (cạnh đoạn "Bổ sung ở tính năng 004", cả hai đoạn có sẵn: đường công khai và giới hạn kích thước): (1) đường công khai `/api/restaurant-service/dishes/{dishId:[0-9]+}/image`; (2) route `restaurant-service-dish-upload` (`POST,PUT`, `6MB`); (3) route `restaurant-service-dish-image` (không `RequestRateLimiter`); (4) ghi rõ luật vai trò không đổi. Cập nhật câu cuối của đoạn giới hạn kích thước hiện ghi "`application.yml` chỉ khai báo hai giá trị `RequestSize`: `1MB` và `21MB`" thành ba giá trị (`1MB`, `6MB`, `21MB`).
 
 ## 5. Test của api-gateway
 
@@ -95,7 +95,7 @@ Chép các mục sau vào `specs/001-nen-tang-he-thong/contracts/gateway-http.md
 |------|------|
 | `DishRoutesTest` (mới, trong `security`) | **Công khai**: `GET /api/restaurant-service/dishes/31/image` không token → tới service giả (`200`); token rác → vẫn `200`; không có `X-User-Id`, `X-User-Roles`; `/dishes/31/image/x`, `/dishes/abc/image`, `/dishes/31` → **không** công khai (`401` không token); `POST /dishes/31/image` không token → tới service giả (khớp mọi phương thức; service giả trả theo đường dẫn). **Luật vai trò**: `MERCHANT` vào được `/restaurants/me/menu-categories`, `/restaurants/me/dishes`, `/restaurants/me/dishes/31/image`, `CUSTOMER` và `ADMIN` bị `403`; `ADMIN` vào được `/admin/dishes/pending`, `/admin/dishes/31`, `/admin/dishes/31/approve`, `/admin/restaurants/7/dishes`, `MERCHANT` và `CUSTOMER` bị `403`; không token → `401`. **Header giả**: token `MERCHANT` kèm `X-User-Roles: ADMIN`, `X-User-Id: 999` gọi `/admin/dishes/pending` → `403`; gọi `/restaurants/me/dishes` → service giả nhận `X-User-Id`, `X-User-Roles` từ JWT, không phải giá trị giả |
 | `DishUploadRouteTest` (mới, trong `ratelimit`, cùng cách `RestaurantUploadRouteTest`) | Mọi mức là bội của `1024 * 1024` byte. `POST /restaurants/me/dishes` và `PUT /restaurants/me/dishes/31` với `Content-Length` 5 MiB, đúng 6 MiB → qua (`200` từ service giả); 6 MiB + 1 byte → `413 PAYLOAD_TOO_LARGE`; 22 MiB → `413`. `PUT /restaurants/me/dishes/31/price` với 2 MiB → `413` (route chung `1MB`); `GET /restaurants/me/dishes/31/image` đi route chung; `POST /restaurants/me` (hồ sơ của 004) vẫn nhận 21 MiB (không hồi quy) |
-| `DishImageRouteRateLimitTest` (mới, nếu duyệt phương án A của D22 điểm 4) | 30 yêu cầu `GET /dishes/31/image` liên tiếp từ một địa chỉ đều `200`, không `429`; `GET /cuisine-types` (đường công khai khác, còn `*limit`) vẫn có `X-RateLimit-Remaining` |
+| `DishImageRouteRateLimitTest` (mới; D22 điểm 4 phương án A) | 30 yêu cầu `GET /dishes/31/image` liên tiếp từ một địa chỉ đều `200`, không `429`; `GET /cuisine-types` (đường công khai khác, còn `*limit`) vẫn có `X-RateLimit-Remaining` |
 | `RestaurantRoutesTest`, `RestaurantUploadRouteTest` (của 004) | Chạy lại, không đổi: hai route mới không làm đổi hành vi của hai đường tải của 004 |
 | Test hiện có | Chạy lại toàn bộ `.\mvnw -pl api-gateway test`. `MockDownstreamController` thêm các đường `GET /dishes/*/image`, `/restaurants/me/menu-categories/**`, `/restaurants/me/dishes/**`, `/admin/dishes/**`, `/admin/restaurants/*/dishes` (trả như `/echo`) và nhận `POST`/`PUT` đếm byte cho `/restaurants/me/dishes` và `/restaurants/me/dishes/*` |
 

@@ -19,9 +19,14 @@ $env:RESTAURANT_IMAGES_DIR = "$PWD/data/restaurant-images"
 ```powershell
 $gw = "http://localhost:8080/api/restaurant-service"
 # $m (token chủ quán 1 đã duyệt), $m2 (chủ quán 2 đã duyệt), $a (Admin), $c (khách hàng) lấy như quickstart 004
-curl.exe -s -X POST "$gw/restaurants/me/menu-categories" -H "Authorization: Bearer $m" -H "Content-Type: application/json" -d '{\"name\":\"Món chính\"}'
+# Chuỗi tiếng Việt đi qua tệp UTF-8 không BOM, không đi qua đối số dòng lệnh (mục 4.3)
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllText("$env:TEMP\danhmuc.json", '{"name":"Món chính"}', $utf8)
+[IO.File]::WriteAllText("$env:TEMP\ten.txt", 'Bún bò Huế', $utf8)
+[IO.File]::WriteAllText("$env:TEMP\mota.txt", 'Nước dùng đậm', $utf8)
+curl.exe -s -X POST "$gw/restaurants/me/menu-categories" -H "Authorization: Bearer $m" -H "Content-Type: application/json" --data-binary "@$env:TEMP\danhmuc.json"
 curl.exe -s -X POST "$gw/restaurants/me/dishes" -H "Authorization: Bearer $m" `
-  -F "name=Bún bò Huế" -F "price=55000" -F "categoryId=1" -F "description=Nước dùng đậm" -F "image=@bunbo.png;type=image/png"
+  -F "name=<$env:TEMP\ten.txt" -F "price=55000" -F "categoryId=1" -F "description=<$env:TEMP\mota.txt" -F "image=@bunbo.png;type=image/png"
 ```
 
 ## 2. Chạy test tự động
@@ -129,7 +134,7 @@ Mỗi dòng là một kịch bản của smoke (mục 4). `->` là điều mong 
 | `GET /dishes/{id}/image` **không token** khi món `PENDING` / `REJECTED` / `REMOVED` / đã xóa / không tồn tại / mã `abc` | `404 DISH_NOT_FOUND` cùng thân lỗi (mã `abc`: Gateway không khớp đường công khai nên `401`) |
 | Món `APPROVED` không token; token rác | `200`, `Cache-Control: public, max-age=60`, `ETag`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Content-Type` đúng loại |
 | `If-None-Match` đúng `ETag`, món còn `APPROVED` / vừa bị gỡ | `304` / `404` (không bao giờ `304` cho món không đủ điều kiện) |
-| 30 yêu cầu ảnh công khai liên tiếp (nếu duyệt phương án A của D22 điểm 4) | không `429` |
+| 30 yêu cầu ảnh công khai liên tiếp (D22 điểm 4 phương án A) | không `429` |
 | Đường chủ quán xem ảnh món mọi trạng thái; chủ quán 2; Admin | `200`, `404`, `200`; `Cache-Control: private, no-cache` |
 | Tệp ảnh bị xóa tay khỏi kho | `500 IMAGE_FILE_MISSING`, thân lỗi không chứa đường dẫn |
 | `POST /dishes/{id}/image` không token | qua Gateway, `405 METHOD_NOT_ALLOWED` từ service |
@@ -154,7 +159,8 @@ Gọi qua Gateway thật bằng `curl.exe`, theo mẫu `scripts/smoke-004.ps1`. 
 
 | Mục | Mô tả |
 |-----|-------|
-| Tham số | `-Gateway` (mặc định `http://localhost:8080`); `-MarkdownOut <tệp>` ghi bảng tổng theo khối, số đo, tài khoản thử và bảng "Khối, Kịch bản, Mong đợi, Thực tế, Kết quả" (ghi đè cả tệp) |
+| Tham số | `-Gateway` (mặc định `http://localhost:8080`); `-MarkdownOut <tệp>` ghi bảng tổng theo khối, số đo, tài khoản thử và bảng "Khối, Kịch bản, Mong đợi, Thực tế, Kết quả" (ghi đè cả tệp); `-AdminPassword` (mật khẩu Admin có sẵn) |
+| Mật khẩu Admin | Lấy theo thứ tự: `-AdminPassword`; biến môi trường `SMOKE_ADMIN_PASSWORD`; không có cả hai thì dùng **mật khẩu seed dev** ghi trong script. Đây là ngoại lệ đã chấp nhận của quy tắc không ghi mật khẩu vào Git (T089): mật khẩu seed này công khai trong dữ liệu khởi tạo và tài liệu, chỉ dùng cho máy dev và **phải đổi trước demo** (sau khi đổi, truyền mật khẩu mới qua biến môi trường) |
 | Mã thoát | `0` mọi kịch bản đạt (kịch bản "không kiểm được" không tính là trượt); `1` có kịch bản không đạt; `2` điều kiện tiên quyết hoặc tệp thử sai (gồm `flyway_schema_history` của `restaurant_db` khác `1,2,3`) |
 | Điều kiện | Hạ tầng Compose đang chạy (script đọc DB bằng `docker compose exec postgres psql`); ba service đã đăng ký Eureka; Admin dev có sẵn (script không tạo Admin) |
 | Dữ liệu | Hậu tố ngẫu nhiên (`smoke5<hậu tố>...`, tên quán và món chứa `Smoke5 <hậu tố>`), chạy lặp được. Mỗi lượt tạo 5 chủ quán, 1 khách hàng, 4 hồ sơ quán và **không xóa** dữ liệu; cuối lượt Admin từ chối hồ sơ quán còn chờ. Dọn theo mục 5 |
@@ -187,10 +193,12 @@ $env:RESTAURANT_IMAGES_DIR = "$PWD\data\restaurant-images"
 ### 4.2 Chế độ Docker (service trong container)
 
 ```powershell
-docker compose --profile gateway up -d --build      # chờ container healthy
+docker compose --profile gateway up -d --build      # chờ container healthy, rồi chờ thêm khoảng 1 phút nếu container vừa được tạo lại
 Remove-Item Env:RESTAURANT_IMAGES_DIR -ErrorAction SilentlyContinue
 .\scripts\smoke-005.ps1 -MarkdownOut specs\005-thuc-don\ket-qua-smoke-docker.md
 ```
+
+Ngay sau khi một container được tạo lại, trạng thái `healthy` chưa đủ: Gateway còn dùng bản đăng ký Eureka cũ và có thể trả `503 SERVICE_UNAVAILABLE` trong một khoảng ngắn (ngày 2026-12-01, giờ UTC: `restaurant-service` đăng ký Eureka lúc 05:27:05, smoke bắt đầu lúc 05:27:17, Gateway trả `503` từ 05:27:43 đến 05:27:53, làm 10 kịch bản trượt; chạy lại sau đó đạt).
 
 Script chỉ đọc kho ảnh khi thư mục dùng chung với máy host. Trong Docker, kho nằm ở volume `restaurant_images` nên 10 kịch bản ghi "không kiểm được"; ca tệp mất không sinh ba dòng phụ (đối chiếu kho trước khi xóa, xóa tay tệp, trạng thái món sau đó) nên tổng ít hơn 3.
 

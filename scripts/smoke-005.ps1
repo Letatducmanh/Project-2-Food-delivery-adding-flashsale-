@@ -26,11 +26,16 @@
 
 .PARAMETER MarkdownOut
   Nếu có, ghi bảng kết quả và số đo dạng Markdown vào tệp này.
+
+.PARAMETER AdminPassword
+  Mật khẩu của Admin có sẵn. Mặc định lấy từ biến môi trường SMOKE_ADMIN_PASSWORD; không có cả hai thì dùng mật khẩu
+  seed dev (công khai, chỉ cho máy dev, phải đổi trước demo). Giá trị không được in ra.
 #>
 [CmdletBinding()]
 param(
     [string]$Gateway = 'http://localhost:8080',
-    [string]$MarkdownOut = ''
+    [string]$MarkdownOut = '',
+    [string]$AdminPassword = $env:SMOKE_ADMIN_PASSWORD
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,10 +60,13 @@ $script:block = 'Nền'
 
 $MiB = 1048576
 
-# Mật khẩu Admin có sẵn (dữ liệu khởi tạo của identity-service, mật khẩu dev). Mật khẩu của các tài khoản thử KHÔNG dùng
-# giá trị này mà được sinh ngẫu nhiên ở New-Password.
+# Admin có sẵn (dữ liệu khởi tạo của identity-service). Mật khẩu: tham số -AdminPassword, mặc định lấy từ biến môi
+# trường SMOKE_ADMIN_PASSWORD; không có cả hai thì dùng mật khẩu SEED DEV dưới đây. Đây là mật khẩu seed CÔNG KHAI (nằm
+# trong dữ liệu khởi tạo và tài liệu của repo), chỉ dùng cho máy dev và PHẢI ĐỔI TRƯỚC DEMO (ngoại lệ của T089). Tên biến
+# PowerShell không phân biệt hoa thường nên $adminPassword ở dưới chính là tham số $AdminPassword. Mật khẩu của các tài
+# khoản thử KHÔNG dùng giá trị này mà được sinh ngẫu nhiên ở New-Password.
 $adminEmail = 'admin@giaodoan.local'
-$adminPassword = 'Admin@123'
+if ([string]::IsNullOrEmpty($AdminPassword)) { $AdminPassword = 'Admin@123' }
 
 # ---------------------------------------------------------------------------------------------------------------
 # Hàm dùng chung

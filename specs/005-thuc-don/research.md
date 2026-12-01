@@ -2,7 +2,7 @@
 
 Ngày tra cứu: **2026-11-25**. Phiên bản Spring lấy từ `docs/phien-ban-cong-nghe.md` (Boot 4.1.2, Spring Framework 7.0.10, Cloud 2025.1.4, Hibernate 7.4.13, PostgreSQL 16.15, Testcontainers 2.0.5). **Không thêm thư viện nào** (xem D25). Mã quyết định tiếp nối D1 đến D18 của `specs/004-nha-hang/research.md` (D19 trở đi); mọi chỗ "như 004" nghĩa là dùng lại đúng cách làm đã chạy ở 004.
 
-Trạng thái: các quyết định ở mục 1 là **đề xuất, chờ bạn duyệt** (theo quy trình của `CLAUDE.md`). Chỗ nào chọn khác với những gì spec hoặc tài liệu đã ghi thì nêu rõ ở cột "Lệch" của mục 0 hoặc ở từng quyết định.
+Trạng thái: các quyết định ở mục 1 **đã được sinh viên duyệt** (D21, D22 điểm 4, D25, D32 duyệt riêng; còn lại theo plan; ghi ở `tasks.md` phần quy ước và `docs/tien-do-thiet-ke-csdl.md` mục 14.2). Chỗ nào chọn khác với những gì spec hoặc tài liệu đã ghi thì nêu rõ ở cột "Lệch" của mục 0 hoặc ở từng quyết định.
 
 ## 0. Đối chiếu với mã thật (trước khi thiết kế)
 
@@ -21,9 +21,9 @@ Trạng thái: các quyết định ở mục 1 là **đề xuất, chờ bạn 
 
 **Điểm lệch so với spec đã làm rõ** (không sửa spec, chỉ báo): xem mục "Điểm cần bạn xem" cuối `plan.md`.
 
-## 1. Quyết định cần bạn duyệt
+## 1. Quyết định (đã duyệt)
 
-### D19. Migration `V3` và chỉ mục duy nhất tên danh mục — ĐỀ XUẤT
+### D19. Migration `V3` và chỉ mục duy nhất tên danh mục — ĐÃ DUYỆT
 
 Yêu cầu: FR-006, FR-040 (tên danh mục trùng khi giống nhau sau khi bỏ khoảng trắng hai đầu, không phân biệt chữ hoa chữ thường; chữ có dấu và không dấu là hai tên khác nhau; phải bảo đảm ở cơ sở dữ liệu, kể cả khi hai yêu cầu đồng thời).
 
@@ -62,19 +62,19 @@ Phương án đã loại:
 | `unaccent` | Gộp chữ có dấu và không dấu, **trái** FR-006 (chúng là hai tên khác nhau). |
 | Chỉ mục trên `lower(name)` mà không chuẩn hóa NFC | Để hở trường hợp hai tên giống hệt khi nhìn nhưng khác dạng Unicode. |
 
-### D20. Đánh dấu bền vững "món mới" hay "món sửa lại" — ĐỀ XUẤT: cột `resubmitted`
+### D20. Đánh dấu bền vững "món mới" hay "món sửa lại" — ĐÃ DUYỆT: cột `resubmitted`
 
 Vấn đề: FR-026 phân biệt **món mới** (chưa từng có quyết định của Admin) với **món sửa lại** (đã từng được duyệt hoặc bị từ chối rồi được sửa và gửi lại). FR-018 và FR-023 bắt xóa `review_note`, `reviewed_by`, `reviewed_at` khi món về chờ duyệt, nên **không thể suy ra từ các cột đó** (sau khi xóa, món sửa lại giống hệt món mới).
 
 | Phương án | Hệ quả |
 |-----------|--------|
-| **A. Cột `resubmitted BOOLEAN NOT NULL DEFAULT false` ở `V3` (đề xuất)** | `false` khi tạo món; đặt `true` mỗi lần món vào lại trạng thái chờ duyệt sau khi đã có quyết định (sửa nội dung từ đã duyệt hoặc bị từ chối; đổi giá món bị từ chối); không bao giờ về `false`. Hàng chờ đọc thẳng cột: `requestType = resubmitted ? RESUBMISSION : NEW`. Một cột, rõ nghĩa, không phụ thuộc bảng khác. |
+| **A. Cột `resubmitted BOOLEAN NOT NULL DEFAULT false` ở `V3` (đã chọn)** | `false` khi tạo món; đặt `true` mỗi lần món vào lại trạng thái chờ duyệt sau khi đã có quyết định (sửa nội dung từ đã duyệt hoặc bị từ chối; đổi giá món bị từ chối); không bao giờ về `false`. Hàng chờ đọc thẳng cột: `requestType = resubmitted ? RESUBMISSION : NEW`. Một cột, rõ nghĩa, không phụ thuộc bảng khác. |
 | B. Suy từ `outbox_events` (có `DishApproved` hoặc `DishRejected` cho món đó) | Gắn nghĩa nghiệp vụ vào bảng sự kiện; khi có job phát và dọn `outbox_events` thì mất thông tin; truy vấn nối thêm bảng. Loại. |
 | C. Không xóa `reviewed_at` khi gửi lại | Trái FR-018 (phải xóa thông tin người xử lý cũ) và hiển thị sai (món chờ duyệt có `reviewed_at`). Loại. |
 | D. So `submitted_at` với `created_at` (khác nhau là món sửa lại) | Đúng trong thực tế nhưng là mẹo ngầm, phụ thuộc hai thời điểm do hai lệnh gán khác nhau. Loại. |
 | E. Cột đếm `submission_count` | Đủ cho yêu cầu nhưng thừa; chưa ai cần số lần. Loại (có thể nâng cấp sau). |
 
-### D21. "Thời điểm gửi" của hàng chờ — ĐỀ XUẤT: cột `submitted_at`, **không** dùng `updated_at`
+### D21. "Thời điểm gửi" của hàng chờ — ĐÃ DUYỆT: cột `submitted_at`, **không** dùng `updated_at`
 
 > **Đã duyệt** (sinh viên): giữ `submitted_at`. Câu "không cần cột mới" ở làm rõ C5 của `spec.md` được đồng bộ với quyết định này ở task T002 (làm lúc implement; spec chưa sửa ở bước này).
 
@@ -91,17 +91,17 @@ Spec (FR-026, kết quả làm rõ) định nghĩa thời điểm gửi là th�
 | Xóa danh mục của món | **Không**: khóa ngoại ghép chỉ đặt `category_id = NULL` ở tầng cơ sở dữ liệu, không qua Hibernate nên `@PreUpdate` không chạy, không trigger | Đã có kịch bản kiểm |
 | Trigger `trg_dishes_search_text` | Không ghi `updated_at` | |
 
-**Vì sao vẫn đề xuất cột riêng.** Chứng minh trên chỉ đúng với mã của 005. `dishes` còn có `rating_avg` và `rating_count` do tính năng đánh giá (UC04, UC29) cập nhật cho **mọi** món có trong đơn đã hoàn tất, kể cả món vừa được sửa và đang `PENDING`. Nếu tính năng đó cập nhật qua Hibernate thì `@PreUpdate` đẩy `updated_at` của món chờ duyệt lên "bây giờ" và món bị đẩy xuống cuối hàng chờ mà không ai nhận ra. Cột `submitted_at` chỉ do ba nơi ghi (tạo món, sửa hoặc đổi giá đưa món về chờ duyệt), nên bất biến "không đổi khi chờ duyệt" **tự đúng với mọi tính năng sau** và có test cố định.
+**Vì sao vẫn chọn cột riêng.** Chứng minh trên chỉ đúng với mã của 005. `dishes` còn có `rating_avg` và `rating_count` do tính năng đánh giá (UC20 viết đánh giá, UC36 ẩn đánh giá) cập nhật cho **mọi** món có trong đơn đã hoàn tất, kể cả món vừa được sửa và đang `PENDING`. Nếu tính năng đó cập nhật qua Hibernate thì `@PreUpdate` đẩy `updated_at` của món chờ duyệt lên "bây giờ" và món bị đẩy xuống cuối hàng chờ mà không ai nhận ra. Cột `submitted_at` chỉ do ba nơi ghi (tạo món, sửa hoặc đổi giá đưa món về chờ duyệt), nên bất biến "không đổi khi chờ duyệt" **tự đúng với mọi tính năng sau** và có test cố định.
 
 | Phương án | Hệ quả |
 |-----------|--------|
-| **A. Cột `submitted_at TIMESTAMPTZ NOT NULL DEFAULT now()` ở `V3`, chỉ mục `(submitted_at, id)` một phần, bỏ `idx_dishes_pending` (đề xuất)** | Thứ tự hàng chờ: `submitted_at, id`. Thời điểm gửi hiển thị cho Admin là chính cột này. Chi phí: một cột và đổi một chỉ mục trong `V3` (bỏ chỉ mục của `V1` bằng migration mới, không sửa tệp `V1`). |
-| B. Dùng `updated_at` và chỉ mục của `V1` | Không cần cột mới (đúng như ghi chú làm rõ), đúng ở 005 theo bảng chứng minh, nhưng mong manh trước tính năng đánh giá như nêu trên. Là phương án dự phòng: nếu bạn muốn không thêm cột, `V3` bỏ phần này và `resubmitted` vẫn cần (D20). |
+| **A. Cột `submitted_at TIMESTAMPTZ NOT NULL DEFAULT now()` ở `V3`, chỉ mục `(submitted_at, id)` một phần, bỏ `idx_dishes_pending` (đã chọn)** | Thứ tự hàng chờ: `submitted_at, id`. Thời điểm gửi hiển thị cho Admin là chính cột này. Chi phí: một cột và đổi một chỉ mục trong `V3` (bỏ chỉ mục của `V1` bằng migration mới, không sửa tệp `V1`). |
+| B. Dùng `updated_at` và chỉ mục của `V1` | Không cần cột mới (đúng như ghi chú làm rõ), đúng ở 005 theo bảng chứng minh, nhưng mong manh trước tính năng đánh giá như nêu trên. Không chọn. |
 | C. `updated_at` + cấm `rating_*` đẩy `updated_at` | Phụ thuộc kỷ luật của tính năng khác, không kiểm được từ 005. Loại. |
 
 Ghi chú về chuỗi lệnh `V3` (đầy đủ ở `data-model.md`): thêm cột có `DEFAULT now()`, gán lại `submitted_at = created_at` cho hàng đã có (nếu có), bỏ `idx_dishes_pending`, tạo `idx_dishes_pending_queue`.
 
-### D22. Gateway: luật vai trò, route tải ảnh, đường ảnh công khai — ĐỀ XUẤT
+### D22. Gateway: luật vai trò, route tải ảnh, đường ảnh công khai — ĐÃ DUYỆT
 
 Đã đọc `api-gateway/src/main/resources/application.yml` (mục 0).
 
@@ -139,15 +139,15 @@ Ghi chú về chuỗi lệnh `V3` (đầy đủ ở `data-model.md`): thêm cộ
 - Không token, token sai hoặc hết hạn đều vẫn đi (chuỗi công khai bỏ qua `Authorization`); `IdentityHeaderGlobalFilter` luôn xóa `X-User-Id`, `X-User-Roles` do người gọi gửi, nên service nhận đường này không kèm danh tính.
 - Cho đường này một route riêng để quyết định giới hạn tần suất: xem điểm 4.
 
-**4. Giới hạn tần suất của đường ảnh công khai — CẦN BẠN QUYẾT.** `RequestRateLimiter` mặc định là 10 yêu cầu mỗi giây, dồn tối đa 20, khóa theo địa chỉ cho người chưa đăng nhập. Một trang thực đơn có từ 21 ảnh trở lên (mỗi ảnh một yêu cầu) sẽ nhận `429` cho các ảnh vượt mức ngay lần tải đầu, ở trang khách của tính năng 006.
+**4. Giới hạn tần suất của đường ảnh công khai — ĐÃ DUYỆT: phương án A.** `RequestRateLimiter` mặc định là 10 yêu cầu mỗi giây, dồn tối đa 20, khóa theo địa chỉ cho người chưa đăng nhập. Một trang thực đơn có từ 21 ảnh trở lên (mỗi ảnh một yêu cầu) sẽ nhận `429` cho các ảnh vượt mức ngay lần tải đầu, ở trang khách của tính năng 006.
 
 | Phương án | Hệ quả |
 |-----------|--------|
-| **A. Route riêng `restaurant-service-dish-image` cho `GET` đường ảnh công khai, bỏ `RequestRateLimiter`, giữ `RequestSize` (đề xuất)** | Trang thực đơn nhiều ảnh tải được. Có tiền lệ trong repo: route VNPay cũng bỏ giới hạn tần suất. Ảnh có `Cache-Control: public, max-age=60` (D24) nên trình duyệt không tải lại mỗi lần. Rủi ro: ai cũng tải lặp một ảnh ≤ 5 MiB không bị giới hạn ở Gateway; chấp nhận ở quy mô đồ án, và Nginx ở tuần 11 theo kế hoạch của 001 sẽ giới hạn. |
+| **A. Route riêng `restaurant-service-dish-image` cho `GET` đường ảnh công khai, bỏ `RequestRateLimiter`, giữ `RequestSize` (đã chọn)** | Trang thực đơn nhiều ảnh tải được. Có tiền lệ trong repo: route VNPay cũng bỏ giới hạn tần suất. Ảnh có `Cache-Control: public, max-age=60` (D24) nên trình duyệt không tải lại mỗi lần. Rủi ro: ai cũng tải lặp một ảnh ≤ 5 MiB không bị giới hạn ở Gateway; chấp nhận ở quy mô đồ án, và Nginx ở tuần 11 theo kế hoạch của 001 sẽ giới hạn. |
 | B. Giữ nguyên `RequestRateLimiter` (route chung) | Không đổi cấu hình giới hạn, nhưng 006 sẽ vướng `429` khi hiển thị nhiều ảnh và phải sửa Gateway lúc đó. |
 | C. Route riêng với giới hạn cao hơn (ví dụ 50 mỗi giây, dồn tối đa 100) | Cần kiểm tra cách `RedisRateLimiter` dùng chung khóa Redis giữa các route (khóa chỉ chứa giá trị của bộ tính khóa, không chứa mã route), nên hai route khác cấu hình có thể dẫm lên cùng một xô. Chưa đo, rủi ro khó thấy. Loại. |
 
-Kết hợp: route A đứng **trước** route chung và trước `restaurant-service-dish-upload`:
+Kết hợp: route A đứng **sau** `restaurant-service-dish-upload` và **trước** route chung (thứ tự trong `application.yml`):
 
 ```yaml
 - id: restaurant-service-dish-image
@@ -160,7 +160,7 @@ Kết hợp: route A đứng **trước** route chung và trước `restaurant-s
     - *size
 ```
 
-(Không có `*limit`.) **Nếu bạn chọn B thì bỏ route này**; `public-paths` vẫn cần.
+(Không có `*limit`.)
 
 **5. Hợp đồng 001.** Cấu hình Gateway đổi (một đường công khai, hai route mới) nên cập nhật `specs/001-nen-tang-he-thong/contracts/gateway-http.md` (đoạn "Bổ sung ở tính năng 004" thêm mục 005) khi xong, như 004 đã làm. Chi tiết ở `contracts/gateway-delta.md`.
 
@@ -178,7 +178,7 @@ Kết hợp: route A đứng **trước** route chung và trước `restaurant-s
 
 **Không thêm đường nào** (đúng chỉ dẫn và đúng phạm vi spec). Ghi vào "Điểm cần bạn xem" của `plan.md` như một khoảng trống mà tính năng quản trị sau (hoặc giao diện Admin) cần lấp bằng danh sách mọi quán.
 
-### D24. Thời hạn bộ nhớ đệm của trình duyệt cho ảnh công khai (FR-037) — ĐỀ XUẤT: 60 giây, kèm kiểm tra lại bằng `ETag`
+### D24. Thời hạn bộ nhớ đệm của trình duyệt cho ảnh công khai (FR-037) — ĐÃ DUYỆT: 60 giây, kèm kiểm tra lại bằng `ETag`
 
 Yêu cầu: ảnh của món vừa bị gỡ hoặc bị sửa không được còn hiện lâu hơn một thời hạn ngắn; giá trị chốt ở plan.
 
@@ -198,7 +198,7 @@ Yêu cầu: ảnh của món vừa bị gỡ hoặc bị sửa không được c
 
 **Ghi chú cho contracts** (đã đưa vào `contracts/dish-image.md`): đường ảnh có đăng nhập (chủ quán, Admin) **không dùng trực tiếp được với thẻ `img`** vì token nằm ở header `Authorization`, không phải cookie; frontend phải tải ảnh bằng yêu cầu có token (ví dụ `fetch` rồi đối tượng Blob). Đường công khai dùng được với `img` trực tiếp. Đường có đăng nhập trả `Cache-Control: private, no-cache` kèm `ETag`.
 
-### D25. Kho ảnh món riêng, tái dùng mã của 004 qua lớp cơ sở — ĐỀ XUẤT
+### D25. Kho ảnh món riêng, tái dùng mã của 004 qua lớp cơ sở — ĐÃ DUYỆT
 
 Yêu cầu: kiểm loại ảnh bằng nội dung thật như 004, **không thêm thư viện** nếu làm được. **Làm được**: `FileTypeDetector` của 004 đã nhận ra PDF, JPEG, PNG bằng dấu hiệu đầu tệp; ảnh món chỉ nhận JPEG và PNG nên lọc kết quả (PDF thì từ chối với "Ảnh phải là JPEG hoặc PNG"). Không dùng Apache Tika (đã loại ở D1 của 004), không `javax.imageio`. Hạn chế giữ từ D1: chỉ kiểm đầu tệp nên tệp đầu hợp lệ mà thân hỏng vẫn qua; chấp nhận được vì tệp chỉ được lưu và trả về dạng ảnh với `nosniff`, `Content-Security-Policy: sandbox`, không bao giờ được thực thi.
 
@@ -206,16 +206,16 @@ Yêu cầu: kiểm loại ảnh bằng nội dung thật như 004, **không thê
 
 | Phương án | Hệ quả |
 |-----------|--------|
-| **A. Thư mục và volume riêng `app.dish-images.dir` (đề xuất), tối đa 5 MiB** | Cùng cơ chế ghi `.part` rồi đổi tên nguyên tử, tên `<UUID>.<jpg\|png>`, dọn bù trừ như 004. Tách rõ riêng tư và công khai. Cần thêm volume Docker `restaurant_images`, biến `RESTAURANT_IMAGES_DIR`, một dòng ở `Dockerfile` và `docker-compose.yml`. |
+| **A. Thư mục và volume riêng `app.dish-images.dir` (đã chọn), tối đa 5 MiB** | Cùng cơ chế ghi `.part` rồi đổi tên nguyên tử, tên `<UUID>.<jpg\|png>`, dọn bù trừ như 004. Tách rõ riêng tư và công khai. Cần thêm volume Docker `restaurant_images`, biến `RESTAURANT_IMAGES_DIR`, một dòng ở `Dockerfile` và `docker-compose.yml`. |
 | B. Cùng thư mục `app.documents.dir` | Không đổi Docker; nhưng giới hạn 10 MiB của `DocumentStorage` khác 5 MiB của ảnh (cần tham số hóa), và trộn tệp riêng tư với công khai. |
 
 **Tái dùng mã.** `DocumentStorage` nay gắn chặt với `DocumentProperties`. Tách lớp cơ sở trừu tượng `FileStore` (hàm tạo nhận thư mục gốc và giới hạn byte; chứa `store`, `delete`, `open`, `sanitizeFileName`, hai ngoại lệ) và có hai lớp con `@Component`: `DocumentStorage` (giữ nguyên chữ ký công khai, hàm tạo nhận `DocumentProperties`) và `DishImageStorage` (hàm tạo nhận `DishImageProperties`). Hành vi của 004 không đổi; test hiện có của `DocumentStorage` là lưới an toàn. Ngoại lệ lồng `FileMissingException`, `FileTooLargeException` vẫn truy cập được qua tên `DocumentStorage` (thành viên kế thừa). Loại: sao chép cả lớp (nhân đôi 150 dòng); thêm `@Primary` cho hai bean cùng kiểu (dễ gây nhầm).
 
-**Ảnh cũ khi sửa.** Khi sửa món có ảnh mới, **xóa tệp ảnh cũ sau khi giao dịch commit** (đăng ký `afterCommit`, lỗi xóa chỉ log). Khác giấy tờ của 004 (giữ làm lịch sử vì còn dòng `SUPERSEDED`): ở `dishes` không có bảng lịch sử ảnh nên tệp cũ không còn bản ghi nào trỏ tới, chỉ tốn đĩa. Rollback thì xóa tệp **mới**, không đụng tệp cũ. Món xóa mềm giữ ảnh (bản ghi còn, đơn cũ có thể tham chiếu).
+**Ảnh cũ khi sửa.** Khi sửa món có ảnh mới, **xóa tệp ảnh cũ sau khi giao dịch commit** (đăng ký `afterCommit`; xóa lỗi thì ghi log lỗi, không làm hỏng thao tác). Khác giấy tờ của 004 (giữ làm lịch sử vì còn dòng `SUPERSEDED`): ở `dishes` không có bảng lịch sử ảnh nên tệp cũ không còn bản ghi nào trỏ tới, chỉ tốn đĩa. Rollback thì xóa tệp **mới**, không đụng tệp cũ. Món xóa mềm giữ ảnh (bản ghi còn, đơn cũ có thể tham chiếu).
 
 Tên tệp gốc không lưu (cột `image_url` chỉ giữ khóa), nên không cần `file_name`.
 
-### D26. Sự kiện `DishApproved`, `DishRejected` — ĐỀ XUẤT (chi tiết ở `contracts/restaurant-events.md`)
+### D26. Sự kiện `DishApproved`, `DishRejected` — ĐÃ DUYỆT (chi tiết ở `contracts/restaurant-events.md`)
 
 - `outbox_events`: `aggregate_type = 'Dish'`, `aggregate_id` = mã món dạng chuỗi (khóa message Kafka sau này, giữ thứ tự theo món), `event_type` ∈ {`DishApproved`, `DishRejected`}, `topic = 'restaurant-events'` (cùng chủ đề với 004), `status = 'PENDING'`, ghi **cùng giao dịch** với đổi trạng thái; chưa phát.
 - Payload (spec FR-033): `eventId`, `dishId`, `restaurantId`, `ownerId`, `dishName`, `occurredAt` (= `reviewed_at`); `DishRejected` thêm `reason`. Không giá, mô tả, đường dẫn tệp.
@@ -223,7 +223,7 @@ Tên tệp gốc không lưu (cột `image_url` chỉ giữ khóa), nên không 
 - Khóa message khác không gian giữa hai loại sự kiện trên cùng chủ đề (mã nhà hàng và mã món): thứ tự chỉ bảo đảm trong cùng một khóa; người nhận không được giả định thứ tự giữa sự kiện nhà hàng và sự kiện món (ghi trong hợp đồng).
 - Gỡ món không ghi sự kiện (spec C6).
 
-### D27. Thứ tự ổn định cho phân trang — ĐỀ XUẤT: `id` tăng dần
+### D27. Thứ tự ổn định cho phân trang — ĐÃ DUYỆT: `id` tăng dần
 
 | Danh sách | Thứ tự | Lý do |
 |-----------|--------|-------|
@@ -283,7 +283,7 @@ Spec FR-031 cho phép "đã được xử lý" hoặc "trạng thái không hợ
 
 Đặt trong `InputNormalizer` (đã có cho điện thoại và tên): tên danh mục = bỏ khoảng trắng hai đầu rồi chuẩn hóa NFC (D19); tên món = bỏ khoảng trắng hai đầu; mô tả = bỏ khoảng trắng hai đầu, rỗng sau khi bỏ thì lưu `NULL`; lý do = bỏ khoảng trắng hai đầu. Giá: số nguyên đồng `1..10 000 000` (spec C8; CHECK `> 0` của `V1` chặn giá `0` và âm, trần chỉ ở mã); giá có phần thập phân, không phải số, hoặc vượt 64 bit báo `VALIDATION_ERROR` tại `price` (như `deliveryFee` ở 004, lỗi gắn dữ liệu báo riêng).
 
-### D32. Thao tác không thay đổi gì — ĐỀ XUẤT: thành công và giữ nguyên
+### D32. Thao tác không thay đổi gì — ĐÃ DUYỆT: thành công và giữ nguyên
 
 Spec không nói gì về việc sửa món với giá trị y hệt hiện tại. Plan chọn cùng tinh thần "thao tác lặp lại thành công" của FR-024 và 004: sau khi kiểm `version` (nếu có) và quyền, nếu giá trị gửi lên **bằng** giá trị đang lưu (sửa nội dung không kèm ảnh mới và tên, mô tả không đổi; đổi giá thành đúng giá hiện tại; đổi danh mục thành đúng danh mục hiện tại) thì trả `200` với món hiện tại, **không** đổi trạng thái duyệt, không tăng `version`, không đưa món về chờ duyệt. Hệ quả: "gửi lại" món bị từ chối cần đổi ít nhất một trường (đúng Assumptions đã ghi: "muốn gửi lại thì sửa ít nhất một trường"); giao diện nên báo "chưa có thay đổi". Gửi kèm ảnh mới luôn tính là thay đổi (không so nội dung ảnh). Loại: trả `400` khi không thay đổi (giao diện chỉ bấm "Gửi lại" không kèm gì sẽ lỗi nhưng khó đọc), và xem mọi `PUT` là gửi lại (làm món đã duyệt biến mất vô cớ).
 

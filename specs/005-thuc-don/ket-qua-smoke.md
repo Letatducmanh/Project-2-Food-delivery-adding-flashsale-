@@ -15,7 +15,7 @@
 
 - Dọn dữ liệu sau ba lượt (theo `quickstart.md` mục 5, giới hạn ở quán thử mã 107 đến 118): xóa 102 dòng `outbox_events` của món (`aggregate_type = 'Dish'`) rồi 147 dòng `dishes`; xóa thư mục `data\restaurant-images` (không tồn tại trước lượt chạy); từ chối hai hồ sơ còn chờ (109, 113) của lượt 1 và 2. Trước lượt 1, `restaurant_db` không có món nào và không có sự kiện món nào.
 - **Còn lại để dọn tay**: 18 tài khoản thử trong `identity_db` (email `smoke5443157.*`, `smoke5620064.*`, `smoke5593001.*`, mã người dùng 199 đến 216; mỗi lượt gồm năm `MERCHANT` và một `CUSTOMER`); 12 hồ sơ quán thử (mã 107 đến 118) cùng 18 danh mục, giấy tờ, sự kiện nhà hàng và tệp giấy tờ trong `data\restaurant-documents`. Script không tạo tài khoản Admin; nó dùng Admin dev có sẵn.
-- Hạn chế đã biết: chưa chạy smoke ở chế độ profile `gateway` (service trong Docker), nên chưa kiểm kho ảnh trên volume `restaurant_images`; ca "hai Admin cùng gỡ" và "hai Admin cùng duyệt" dùng hai yêu cầu song song của cùng một tài khoản Admin (kiểm kỹ ở `RemoveDishTest`, `ConcurrentDishReviewTest`); SC-001 đo trên máy cục bộ (`localhost`).
+- Hạn chế đã biết (tại ngày 2026-11-30): chưa chạy smoke ở chế độ profile `gateway` (service trong Docker), nên chưa kiểm kho ảnh trên volume `restaurant_images` (cập nhật: đã chạy ngày 2026-12-01, xem `ket-qua-smoke-docker.md`); ca "hai Admin cùng gỡ" và "hai Admin cùng duyệt" dùng hai yêu cầu song song của cùng một tài khoản Admin (kiểm kỹ ở `RemoveDishTest`, `ConcurrentDishReviewTest`); SC-001 đo trên máy cục bộ (`localhost`).
 - Ghi chú: phần trên bảng tổng hợp dưới đây thêm tay; từ bảng đó trở xuống do script sinh (lượt 3). Chạy lại `-MarkdownOut` sẽ ghi đè cả tệp và mất phần thêm tay.
 
 | Khối | Tổng | Đạt | Không đạt | Không kiểm được |

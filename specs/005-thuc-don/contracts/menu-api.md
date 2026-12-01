@@ -154,13 +154,14 @@ Không có thao tác đổi giá hay danh mục ở đường này (đã có đ�
 |------|--------|---------|
 | 400 | `VALIDATION_ERROR` | Thiếu hoặc sai `version`, `name`, `description`, `image` như đường 7 |
 | 413 | `PAYLOAD_TOO_LARGE` | Ảnh quá 5 MiB |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Không phải `multipart/form-data` |
 | 404 | `DISH_NOT_FOUND` | Món không thuộc quán hoặc đã xóa mềm |
 | 409 | `STALE_VERSION` | `version` khác giá trị đang lưu ("Dữ liệu đã thay đổi, hãy mở lại món"); kiểm trước kiểm trạng thái |
 | 409 | `DISH_LOCKED`, `DISH_REMOVED` | Bảng trên |
 
 ## 5. Đổi giá (đường 10, FR-023)
 
-`PUT .../dishes/{dishId}/price`, JSON `{ "version": 2, "price": 60000 }`. `price`: số nguyên đồng `1..10000000`.
+`PUT .../dishes/{dishId}/price`, JSON `{ "version": 2, "price": 60000 }`. `price`: số nguyên đồng `1..10000000`, gửi dạng số nguyên JSON hoặc chuỗi chỉ gồm chữ số (`"60000"`); `version` phải là số nguyên JSON.
 
 | Trạng thái hiện tại | Kết quả |
 |---------------------|---------|
@@ -170,6 +171,8 @@ Không có thao tác đổi giá hay danh mục ở đường này (đã có đ�
 | `REMOVED` | `409 DISH_REMOVED` |
 
 Giá bằng giá hiện tại: `200` giữ nguyên (D32). Lỗi: `400 VALIDATION_ERROR` tại `price` hoặc `version`; `404 DISH_NOT_FOUND`; `409 STALE_VERSION`.
+
+Thứ tự kiểm: dữ liệu (400) → quán (404, 409) → món (404) → `version` (409 `STALE_VERSION`) → trạng thái (409 `DISH_LOCKED`, `DISH_REMOVED`) → giá không đổi (200). Vì `version` kiểm trước trạng thái, yêu cầu gửi sau khi Admin vừa xử lý món nhận `409 STALE_VERSION`.
 
 ## 6. Đổi danh mục của món (đường 11, FR-020)
 
@@ -184,6 +187,8 @@ Giá bằng giá hiện tại: `200` giữ nguyên (D32). Lỗi: `400 VALIDATION
 | `REMOVED` | `409 DISH_REMOVED` |
 
 Lỗi: `400 VALIDATION_ERROR` tại `version`, hoặc tại `categoryId` khi không phải số, không thuộc quán hoặc không tồn tại (`errors[].field = categoryId`, FR-011; thống nhất với đường 7); `404 DISH_NOT_FOUND`; `409 STALE_VERSION`. Cùng danh mục hiện tại: `200` giữ nguyên.
+
+Thứ tự kiểm: `version` và kiểu của `categoryId` (400) → quán (404, 409) → món (404) → `version` (409 `STALE_VERSION`, kể cả sau khi Admin vừa xử lý món) → trạng thái (409) → cùng danh mục hiện tại (200) → danh mục thuộc quán (400 tại `categoryId`). Vì vậy món `PENDING` gửi một danh mục lạ nhận `409 DISH_LOCKED`.
 
 ## 7. Còn món, hết món (đường 12, FR-024, UC23.2)
 

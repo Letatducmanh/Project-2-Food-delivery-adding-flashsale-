@@ -1,6 +1,6 @@
 # Đồ án 2 – Hệ thống giao đồ ăn trực tuyến tích hợp Flash Sale
 
-Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng đã làm: `001-nen-tang-he-thong` (Maven nhiều module, `discovery-server`, `api-gateway`, hạ tầng Docker Compose) và `002-tai-khoan` (`identity-service`: đăng ký khách hàng và đối tác, đăng nhập, làm mới, đăng xuất). Phiên bản chi tiết: [docs/phien-ban-cong-nghe.md](docs/phien-ban-cong-nghe.md).
+Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng đã làm: `001-nen-tang-he-thong` (Maven nhiều module, `discovery-server`, `api-gateway`, hạ tầng Docker Compose), `002-tai-khoan` (`identity-service`: đăng ký khách hàng và đối tác, đăng nhập, làm mới, đăng xuất), `003-giao-dien-xac-thuc` (frontend: đăng ký, đăng nhập, đăng xuất, giữ phiên, chặn trang), `004-nha-hang` (`restaurant-service`: hồ sơ và kiểm duyệt nhà hàng) và `005-thuc-don` (`restaurant-service`: thực đơn và kiểm duyệt món). Phiên bản chi tiết: [docs/phien-ban-cong-nghe.md](docs/phien-ban-cong-nghe.md).
 
 ## Tài liệu
 
@@ -15,6 +15,9 @@ Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng �
 | `docs/phien-ban-cong-nghe.md` | Phiên bản công nghệ và image Docker đã dùng |
 | `specs/001-nen-tang-he-thong/` | Spec, plan, tasks, hợp đồng HTTP của gateway, quickstart |
 | `specs/002-tai-khoan/` | Spec, plan, tasks, hợp đồng HTTP của identity-service, quickstart |
+| `specs/003-giao-dien-xac-thuc/` | Spec, plan, tasks, hợp đồng và quickstart của giao diện xác thực |
+| `specs/004-nha-hang/` | Spec, plan, tasks, hợp đồng HTTP và sự kiện của hồ sơ nhà hàng, quickstart, kết quả smoke |
+| `specs/005-thuc-don/` | Spec, plan, tasks, hợp đồng HTTP, ảnh món và sự kiện của thực đơn, quickstart, kết quả smoke |
 | `database/<service>/V*.sql` | Nguồn chuẩn của cấu trúc bảng (tài liệu lệch SQL thì theo SQL) |
 
 ## Chạy nhanh
@@ -32,8 +35,8 @@ Hai chế độ chạy hạ tầng:
 
 | Chế độ | Lệnh | Dựng gì |
 |--------|------|---------|
-| Mặc định (phát triển) | `docker compose up -d --build` | PostgreSQL, Redis, Kafka, Kafka UI, `discovery-server`. **Không gồm `api-gateway` và `identity-service`**: chạy hai service này từ máy host bằng `mvnw` hoặc IDE |
-| Demo / kiểm thử tích hợp | `docker compose --profile gateway up -d --build` | Như trên, thêm `api-gateway` và `identity-service` trong container |
+| Mặc định (phát triển) | `docker compose up -d --build` | PostgreSQL, Redis, Kafka, Kafka UI, `discovery-server`. **Không gồm `api-gateway`, `identity-service` và `restaurant-service`**: chạy ba service này từ máy host bằng `mvnw` hoặc IDE |
+| Demo / kiểm thử tích hợp | `docker compose --profile gateway up -d --build` | Như trên, thêm `api-gateway`, `identity-service` và `restaurant-service` trong container |
 
 Chạy gateway từ terminal (chế độ mặc định). `JWT_PUBLIC_KEY_LOCATION` phải là đường dẫn tuyệt đối, vì thư mục làm việc của `mvnw -pl` là thư mục module:
 
@@ -57,13 +60,13 @@ $env:EUREKA_URL = 'http://localhost:8761/eureka'
 .\mvnw -pl identity-service spring-boot:run "-Dspring-boot.run.jvmArguments=-Duser.timezone=UTC"
 ```
 
-Gateway trong container (profile `gateway`) không tới được identity-service chạy ở máy host (IP đăng ký Eureka không đi được từ container): chạy cả hai từ máy host, hoặc cả hai trong Compose. Biến mẫu cho identity-service nằm ở `.env.example`.
+Gateway trong container (profile `gateway`) không tới được `identity-service` hay `restaurant-service` chạy ở máy host (IP đăng ký Eureka không đi được từ container): chạy gateway và các service cùng ở máy host, hoặc cùng trong Compose. Biến mẫu cho các service nằm ở `.env.example`; cách chạy `restaurant-service` từ terminal ở [specs/004-nha-hang/quickstart.md](specs/004-nha-hang/quickstart.md) mục 2.
 
 Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md). Với `restaurant-service` (cần chạy thêm restaurant-service): `.\scripts\smoke-004.ps1` (299/299 kịch bản trên máy host, 2026-11-25). Hướng dẫn từng bước: [specs/004-nha-hang/quickstart.md](specs/004-nha-hang/quickstart.md). Thực đơn và kiểm duyệt món (005): `.\scripts\smoke-005.ps1` (356/356 kịch bản khi chạy từ máy host; 353 kịch bản ở chế độ Docker: 343 đạt, 0 không đạt, 10 không kiểm được; 2026-11-30 và 2026-12-01). Hai chế độ chạy và hướng dẫn từng bước: [specs/005-thuc-don/quickstart.md](specs/005-thuc-don/quickstart.md).
 
 **Chạy từ IDE trên Windows:** luôn thêm VM option `-Duser.timezone=UTC` (tránh lỗi múi giờ `Asia/Saigon` với PostgreSQL 16).
 
-Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả bốn module, cần Docker cho Testcontainers; 1180 test ngày 2026-11-25: 2 + 199 + 174 + 805) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
+Kiểm tra hạ tầng: `.\scripts\verify-infra.ps1` (kỳ vọng 5 cổng) hoặc `.\scripts\verify-infra.ps1 -WithGateway` (6 cổng). Build và test: `.\mvnw verify` hoặc `.\mvnw test` (cả bốn module, cần Docker cho Testcontainers; 2046 test ngày 2026-12-01: 2 + 300 + 174 + 1570) hoặc `.\mvnw -pl identity-service test` (một module). Kịch bản kiểm chứng đầy đủ: [specs/001-nen-tang-he-thong/quickstart.md](specs/001-nen-tang-he-thong/quickstart.md).
 
 ## Cổng ngoài (chỉ bind 127.0.0.1)
 

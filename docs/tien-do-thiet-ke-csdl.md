@@ -536,7 +536,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 ### 13.4 Việc kế tiếp
 
-- Ảnh quán, mô tả quán, giờ mở cửa: **không làm ở 005** (spec C2), cần tính năng riêng trước hoặc cùng lúc trang khách xem quán ở 006.
+- Ảnh quán, mô tả quán, giờ mở cửa: **không làm ở 005** (spec C1), chưa chốt làm ở đâu.
 - Job phát outbox lên Kafka khi có notification-service.
 - Kiểm `identity-service` và các service khác về log lỗi PostgreSQL chứa nội dung dòng bị từ chối (xem hạn chế ở 13.3).
 - Trước khi demo: dọn dữ liệu thử của smoke, đổi mật khẩu dev của 6 role và mật khẩu Admin seed.
@@ -599,14 +599,15 @@ Chi tiết và phương án đã loại ở `specs/005-thuc-don/research.md`. **
 - **`display_order SMALLINT` có trần 32 767**, không kiểm thêm.
 - **Phân trang theo vị trí có thể sót dòng (D27)** khi một dòng rời danh sách lúc đang chuyển trang; ở hàng chờ nên mở lại trang 0 sau mỗi quyết định.
 - **Ảnh chỉ kiểm đầu tệp** (tệp đầu đúng, thân hỏng vẫn qua). Ảnh công khai không bị giới hạn tần suất ở Gateway; trình duyệt có thể còn giữ ảnh tối đa 60 giây sau khi món bị gỡ, sửa hoặc xóa.
-- **Tệp thừa trên đĩa:** món xóa mềm giữ ảnh; tiến trình bị dừng giữa lúc ghi có thể để lại tệp hoặc `.part`; xóa ảnh cũ lỗi chỉ ghi cảnh báo. Không có job quét dọn.
+- **Tệp thừa trên đĩa:** món xóa mềm giữ ảnh; tiến trình bị dừng giữa lúc ghi có thể để lại tệp hoặc `.part`; xóa ảnh cũ lỗi thì ghi log lỗi, không làm hỏng thao tác. Không có job quét dọn.
 - **Bằng chứng đồng thời** chắc nằm ở các ca xếp hàng chủ định (một kết nối giữ khóa dòng); vòng đua tự do không bắt được mọi đột biến. Ca "hai Admin" của smoke dùng hai yêu cầu song song của cùng một tài khoản.
-- **Dữ liệu thử của smoke 005 còn trong database (đếm ngày 2026-12-01):** 25 tài khoản `smoke5*@example.com` (mã 199 đến 223) trong `identity_db`; 17 hồ sơ quán thử (mã 107 đến 123) kèm 24 danh mục, 34 dòng giấy tờ, 17 sự kiện nhà hàng (`PENDING`) trong `restaurant_db`. Tệp giấy tờ của quán 107 đến 118 ở `data\restaurant-documents` trên máy host, của quán 119 đến 123 ở volume `restaurant_documents`. Món, sự kiện món và ảnh món thử đã xóa. **Phải dọn trước demo và trước khi làm 006** (danh sách quán công khai sẽ lẫn quán thử), và trước khi bật job phát outbox. Cùng database còn 106 hồ sơ cũ hơn 005, trong đó 104 là quán thử `Smoke4` của 004 (mục 13.3), cũng cần dọn.
+- **Dữ liệu thử của smoke 005 còn trong database (đếm ngày 2026-12-01):** 37 tài khoản `smoke5*@example.com` (mã 199 đến 235) trong `identity_db`; 25 hồ sơ quán thử (mã 107 đến 131) kèm 36 danh mục, 50 dòng giấy tờ, 25 sự kiện nhà hàng (`PENDING`) trong `restaurant_db` (gồm lượt smoke chạy lại sau `/speckit-converge`). Tệp giấy tờ của quán 107 đến 118 ở `data\restaurant-documents` trên máy host, của quán 119 đến 131 ở volume `restaurant_documents`. Món, sự kiện món và ảnh món thử đã xóa. **Phải dọn trước demo và trước khi làm 006** (danh sách quán công khai sẽ lẫn quán thử), và trước khi bật job phát outbox. Cùng database còn 106 hồ sơ cũ hơn 005, trong đó 104 là quán thử `Smoke4` của 004 (mục 13.3), cũng cần dọn.
 
 ### 14.4 Việc kế tiếp
 
 - 006: xóa cache thực đơn khi thêm, sửa, đổi giá, còn/hết, xóa, duyệt hoặc gỡ món (spec C10), cùng lúc có cache đọc thực đơn.
-- Giấy tờ của món (UC24.5); ảnh quán, mô tả quán, giờ mở cửa (spec C2).
+- Giấy tờ của món (UC24.5).
+- **Việc treo:** ảnh quán, mô tả quán, giờ mở cửa (spec C1): không làm ở 005, chưa chốt làm ở đâu.
 - Job phát outbox lên Kafka (dọn dữ liệu thử trước); quyết định `DishRemoved` (ĐM-03) trước khi làm flash sale.
 - Đường để service khác kiểm trạng thái món; đường cho Admin liệt kê mọi quán.
 - Dọn dữ liệu thử của smoke (14.3) và đổi mật khẩu dev trước khi demo.

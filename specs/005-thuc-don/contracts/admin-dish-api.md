@@ -74,6 +74,7 @@ Như `menu-api.md` mục 0: `page` từ 0 (mặc định 0), `size` mặc địn
 
 - `status` tùy chọn, một trong `PENDING`, `APPROVED`, `REJECTED`, `REMOVED`; giá trị khác → `400 VALIDATION_ERROR` tại `status`; vắng = mọi trạng thái.
 - `200` trang `AdminRestaurantDishItem` của món chưa xóa mềm, theo `id` tăng dần. Quán tồn tại nhưng chưa có món (kể cả quán chưa duyệt) → trang rỗng, không lỗi. `restaurantId` không tồn tại hoặc không phải số nguyên dương 64 bit → `404 RESTAURANT_NOT_FOUND`.
+- Thứ tự kiểm: `page`, `size` (400) → `status` (400) → quán (404). Tham số sai được báo kể cả khi quán không tồn tại; khi `page` hoặc `size` và `status` cùng sai thì chỉ trả lỗi của `page`, `size`.
 - Mã quán lấy từ đâu: từ `restaurantId` của hàng chờ món (đường 15) và chi tiết món (đường 16), từ hàng chờ hồ sơ và hàng chờ giấy mới của 004, hoặc do người khác báo. Không có đường liệt kê mọi quán (`research.md` D23).
 
 ## 4. Duyệt món (đường 19, FR-028)
@@ -103,7 +104,9 @@ Như `menu-api.md` mục 0: `page` từ 0 (mặc định 0), `size` mặc địn
 | 409 | `ALREADY_PROCESSED` | Đường 19, 20: món không còn `PENDING` (Admin khác vừa xử lý, hoặc đã duyệt, từ chối, gỡ). Đường 21: món đã `REMOVED`. Không đổi dữ liệu, không sự kiện (FR-031). Hai Admin xử lý đồng thời cùng một món: đúng một thành công, người sau nhận mã này (SC-006) |
 | 409 | `DISH_STATE_INVALID` | Đường 21 khi món đang `PENDING` hoặc `REJECTED` (chỉ gỡ được món đã duyệt) |
 
-Đường 15 đến 18 là đọc nên chỉ có `400`, `404`, `401`/`403`.
+Thứ tự kiểm đường 20, 21: `reason` (400) → món (404) → trạng thái (409). Lý do sai trả `400` kể cả khi món không tồn tại hoặc đã được xử lý.
+
+Đường 15, 16, 18 là đọc nên chỉ có `400`, `404`, `401`/`403`. Đường 17 (ảnh) có thêm `304` và `500 IMAGE_FILE_MISSING` (`dish-image.md`).
 
 ## 8. Ma trận trạng thái của Admin (tóm tắt)
 
