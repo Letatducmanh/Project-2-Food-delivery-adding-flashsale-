@@ -42,8 +42,11 @@ import vn.giaodoan.restaurant.restaurant.RestaurantRepository;
  * Dùng thư mục chung thay vì {@code @TempDir} từng lớp để mọi lớp test dùng lại cùng một ngữ cảnh Spring thay vì dựng
  * ngữ cảnh mới cho mỗi lớp. Các test gọi service bằng header {@code X-User-Id} và {@code X-User-Roles} như Gateway gắn.
  *
- * <p>Trước mỗi test, dữ liệu của test trước bị xóa: {@code outbox_events}, {@code restaurant_documents},
- * {@code restaurant_cuisines}, {@code restaurants} (không đụng {@code cuisine_types} do V2 nạp).
+ * <p>Kho ảnh món (tính năng 005) là một thư mục tạm thứ hai đặt vào {@code app.dish-images.dir}, tách khỏi kho giấy tờ.
+ *
+ * <p>Trước mỗi test, dữ liệu của test trước bị xóa: {@code outbox_events}, {@code dishes}, {@code menu_categories},
+ * {@code restaurant_documents}, {@code restaurant_cuisines}, {@code restaurants} (không đụng {@code cuisine_types} do V2
+ * nạp) và nội dung hai kho tệp.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "management.server.port=0")
@@ -54,7 +57,9 @@ public abstract class RestaurantIntegrationTest {
     protected static final JsonMapper JSON = JsonMapper.builder().build();
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
-    private static final Path DOCUMENTS_DIR = createDocumentsDir();
+    private static final Path DOCUMENTS_DIR = createTempDir("restaurant-test-documents-");
+    /** Kho ảnh món (tính năng 005): thư mục tạm riêng, tách khỏi kho giấy tờ như ở service thật. */
+    private static final Path DISH_IMAGES_DIR = createTempDir("restaurant-test-images-");
     private static final HttpClient CLIENT = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(10))
@@ -70,6 +75,7 @@ public abstract class RestaurantIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("app.documents.dir", () -> DOCUMENTS_DIR.toString());
+        registry.add("app.dish-images.dir", () -> DISH_IMAGES_DIR.toString());
     }
 
     @LocalServerPort
@@ -96,6 +102,11 @@ public abstract class RestaurantIntegrationTest {
     /** Thư mục kho tệp mà service đang dùng trong test. */
     protected static Path documentsDir() {
         return DOCUMENTS_DIR;
+    }
+
+    /** Thư mục kho ảnh món mà service đang dùng trong test (tính năng 005). */
+    protected static Path dishImagesDir() {
+        return DISH_IMAGES_DIR;
     }
 
     /** Tạo trực tiếp nhà hàng và giấy tờ ở trạng thái bất kỳ bằng repository (xem {@link RestaurantFixtures}). */
@@ -172,6 +183,28 @@ public abstract class RestaurantIntegrationTest {
         return send(builder.build());
     }
 
+    /** {@code GET} kèm header phụ (ví dụ {@code If-None-Match}), cặp tên-giá trị xen kẽ. */
+    protected Response getWith(String path, Identity who, String... headerNameValuePairs) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(30)).GET();
+        who.applyTo(builder);
+        for (int i = 0; i + 1 < headerNameValuePairs.length; i += 2) {
+            builder.header(headerNameValuePairs[i], headerNameValuePairs[i + 1]);
+        }
+        return send(builder.build());
+    }
+
+    /** Gửi phương thức bất kỳ không thân (ví dụ {@code DELETE}, {@code HEAD}). */
+    protected Response call(String method, String path, Identity who) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(30))
+                .method(method, HttpRequest.BodyPublishers.noBody());
+        who.applyTo(builder);
+        return send(builder.build());
+    }
+
+    protected Response delete(String path, Identity who) {
+        return call("DELETE", path, who);
+    }
+
     protected Response postJson(String path, Identity who, String json) {
         return sendJson("POST", path, who, json);
     }
@@ -193,13 +226,24 @@ public abstract class RestaurantIntegrationTest {
         return send(multipartRequest(path, who, body, false));
     }
 
+    /** Gửi {@code PUT multipart/form-data} (sửa món, tính năng 005; có {@code Content-Length}). */
+    protected Response putMultipart(String path, Identity who, RestaurantRequests.Multipart body) {
+        return send(multipartRequest("PUT", path, who, body, false));
+    }
+
     /** Dựng yêu cầu multipart; {@code chunked = true} thì tải theo luồng, không có {@code Content-Length}. */
     protected HttpRequest multipartRequest(String path, Identity who, RestaurantRequests.Multipart body,
             boolean chunked) {
+        return multipartRequest("POST", path, who, body, chunked);
+    }
+
+    /** Như trên với phương thức tùy chọn ({@code POST} hoặc {@code PUT}). */
+    protected HttpRequest multipartRequest(String method, String path, Identity who,
+            RestaurantRequests.Multipart body, boolean chunked) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
                 .timeout(Duration.ofSeconds(120))
                 .header("Content-Type", body.contentType())
-                .POST(chunked ? body.chunkedPublisher() : body.publisher());
+                .method(method, chunked ? body.chunkedPublisher() : body.publisher());
         who.applyTo(builder);
         return builder.build();
     }
@@ -216,16 +260,19 @@ public abstract class RestaurantIntegrationTest {
     @BeforeEach
     protected void cleanData() {
         jdbc.update("DELETE FROM outbox_events");
+        jdbc.update("DELETE FROM dishes");
+        jdbc.update("DELETE FROM menu_categories");
         jdbc.update("DELETE FROM restaurant_documents");
         jdbc.update("DELETE FROM restaurant_cuisines");
         jdbc.update("DELETE FROM restaurants");
-        emptyDocumentsDir();
+        emptyDir(DOCUMENTS_DIR);
+        emptyDir(DISH_IMAGES_DIR);
     }
 
-    private static void emptyDocumentsDir() {
-        try (Stream<Path> files = Files.walk(DOCUMENTS_DIR)) {
+    private static void emptyDir(Path dir) {
+        try (Stream<Path> files = Files.walk(dir)) {
             files.sorted(Comparator.reverseOrder())
-                    .filter(path -> !path.equals(DOCUMENTS_DIR))
+                    .filter(path -> !path.equals(dir))
                     .forEach(path -> {
                         try {
                             Files.delete(path);
@@ -238,9 +285,9 @@ public abstract class RestaurantIntegrationTest {
         }
     }
 
-    private static Path createDocumentsDir() {
+    private static Path createTempDir(String prefix) {
         try {
-            Path dir = Files.createTempDirectory("restaurant-test-documents-");
+            Path dir = Files.createTempDirectory(prefix);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteQuietly(dir)));
             return dir;
         } catch (IOException e) {

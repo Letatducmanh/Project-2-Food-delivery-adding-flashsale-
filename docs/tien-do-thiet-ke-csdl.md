@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-01:** tính năng `005-thuc-don` (thực đơn và kiểm duyệt món, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 14**.
 > **Cập nhật 2026-11-25:** tính năng `004-nha-hang` (restaurant-service) đã làm xong (1180 test, smoke 299/299); kết quả, quyết định mới và hạn chế đã biết ở **mục 13**.
 > **Cập nhật 2026-11-19:** tính năng `003-giao-dien-xac-thuc` (frontend: đăng ký, đăng nhập, đăng xuất, giữ phiên, chặn trang) đã xong; kết quả, quyết định mới (kể cả **ĐM-08 đã chốt**) và hạn chế đã biết ở **mục 12**.
 > **Cập nhật 2026-11-18:** tính năng `002-tai-khoan` (identity-service) đã làm xong; kết quả, quyết định mới và hạn chế đã biết ở **mục 11**.
@@ -7,7 +8,7 @@
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
 > **Claude / Claude Code:** đọc file này **sau** `ke-hoach-do-an-2.md` (phạm vi, use case, quy ước chung, nhật ký quyết định) và **trước** khi viết code liên quan đến database, entity JPA, Flyway, Kafka consumer/producer hoặc Docker Compose.
 > - Kế hoạch `ke-hoach-do-an-2.md` đã đồng bộ ngày 2026-10-28; nếu vẫn thấy lệch giữa hai file thì theo file này.
-> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (hiện không còn điểm nào): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
+> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (hiện còn một điểm, QĐ9: ảnh quán, mô tả quán, giờ mở cửa): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
 > - Cấu trúc bảng chính xác: **file SQL trong `database/`** (bản sao nguyên văn ở `docs/ma-sql-tao-database.md`). Giải thích, quan hệ, từ điển dữ liệu: `docs/thiet-ke-csdl.md`. Use case: `docs/use-case-tong-hop.md`.
 > - **Thứ tự ưu tiên khi lệch nhau:** file SQL > file này > `thiet-ke-csdl.md` > `ke-hoach-do-an-2.md`.
 > - Không tự sửa thiết kế đã chốt; nếu yêu cầu mới mâu thuẫn với file này, hỏi lại sinh viên trước.
@@ -50,7 +51,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12) và 004 (mục 13) đã xong (003: T001–T106). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13) và 005 (mục 14) đã xong (003: T001–T106; 005: T001–T101). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
 
 ### 1.3 Thời gian biểu
 
@@ -296,7 +297,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 1. **Sinh viên:** mở `csdl-erd.drawio` và `use-case-phan-ra.drawio` bản đã sửa, xuất lại `csdl-hinh-ve.pdf`, `png/` và `use-case-hinh-ve.pdf`.
 2. ~~Tạo repo, đặt `CLAUDE.md`, cài Spec Kit~~ **Xong** (repo đã đẩy lên GitHub).
-3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10) và `002-tai-khoan` (mục 11) **đã xong**; `003-giao-dien-xac-thuc` **đã xong** (mục 12); `004-nha-hang` **đã xong** (mục 13). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
+3. **Tuần 3:** `001-nen-tang-he-thong` (mục 10) và `002-tai-khoan` (mục 11) **đã xong**; `003-giao-dien-xac-thuc` **đã xong** (mục 12); `004-nha-hang` **đã xong** (mục 13); `005-thuc-don` **đã xong** (mục 14, còn `/speckit-converge`). Mô tả gốc của cả ba: Docker Compose (PostgreSQL 16 mount `database/postgres-init` vào `/docker-entrypoint-initdb.d`), `discovery-server`, `api-gateway`, `identity-service` (migration vào `db/migration/`, datasource như mục 5.5, múi giờ như mục 5.6), frontend. `config-server` làm cuối hoặc dời. Đích: `docker compose up` chạy toàn bộ hạ tầng và đăng nhập được qua Gateway.
 4. Hoàn tất các phần còn lại của tuần 2 sát tuần cần dùng: API spec (OpenAPI), sequence diagram (đặt hàng, kiểm duyệt món, Flash Sale), danh sách Kafka topic chi tiết, wireframe.
 5. Sau tuần 3: đánh giá có giữ Spec Kit không (tiêu chí ở hướng dẫn, mục 9).
 6. Trước khi demo: đổi mật khẩu dev của 6 role và mật khẩu Admin seed, truyền qua biến môi trường.
@@ -535,7 +536,78 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 
 ### 13.4 Việc kế tiếp
 
-- Ảnh quán (logo, ảnh bìa): **dự kiến làm cùng ảnh món ở 005, chưa chốt chính thức.** Mô tả quán và giờ mở cửa chưa có kế hoạch.
+- Ảnh quán, mô tả quán, giờ mở cửa: **không làm ở 005** (spec C1), chưa chốt làm ở đâu.
 - Job phát outbox lên Kafka khi có notification-service.
 - Kiểm `identity-service` và các service khác về log lỗi PostgreSQL chứa nội dung dòng bị từ chối (xem hạn chế ở 13.3).
 - Trước khi demo: dọn dữ liệu thử của smoke, đổi mật khẩu dev của 6 role và mật khẩu Admin seed.
+
+## 14. Tính năng 005-thuc-don: đã xong (2026-12-01)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/005-thuc-don/`. Hợp đồng HTTP: `contracts/menu-api.md`, `contracts/admin-dish-api.md`, `contracts/dish-image.md`; sự kiện: `contracts/restaurant-events.md`; thay đổi Gateway: `contracts/gateway-delta.md`. Bảng từng kịch bản smoke: `ket-qua-smoke.md` (máy host) và `ket-qua-smoke-docker.md` (Docker). Phiên bản thư viện: `docs/phien-ban-cong-nghe.md` mục 8. Còn lại: sinh viên duyệt và chạy `/speckit-converge`.
+
+### 14.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| `restaurant-service` | Gói mới `vn.giaodoan.restaurant.menu`. Cả sáu user story, kể cả US6 (không cắt Phase 8): chủ quán thêm món kèm ảnh và xem món; Admin xem hàng chờ, chi tiết, duyệt, từ chối; chủ quán sửa và gửi lại, đổi danh mục; đổi giá, còn/hết món, xóa mềm; quản lý danh mục (tạo, đổi tên, sắp xếp, xóa); Admin gỡ món đã duyệt và liệt kê món theo quán. 22 đường HTTP (14 của chủ quán, 7 của Admin, 1 ảnh công khai) |
+| Cấu trúc bảng | `V3__menu_categories_ci_and_dish_submission.sql`: chỉ mục duy nhất `uq_menu_categories_name_ci (restaurant_id, lower(name))`; cột `dishes.submitted_at`, `dishes.resubmitted`; thay `idx_dishes_pending` bằng `idx_dishes_pending_queue (submitted_at, id)`. `V1`, `V2` không sửa. `dish_documents` giữ trống |
+| Kho ảnh món | `FileStore` (lớp cơ sở tách từ `DocumentStorage`) và `DishImageStorage`; thư mục `RESTAURANT_IMAGES_DIR` (mặc định `./data/restaurant-images`), trong Docker là `/data/restaurant-images`, volume `restaurant_images`, thuộc user `app`; JPEG hoặc PNG theo nội dung, tối đa 5 MiB |
+| Sự kiện (Transactional Outbox, chỉ ghi) | `DishApproved`, `DishRejected` vào `outbox_events` (`aggregate_type = Dish`, `PENDING`, topic `restaurant-events`) cùng giao dịch với đổi trạng thái; không job phát, không `spring-kafka` |
+| `api-gateway` | Đường công khai `/api/restaurant-service/dishes/{dishId:[0-9]+}/image`; route `restaurant-service-dish-upload` (`POST,PUT`, 6MB, có giới hạn tần suất) và `restaurant-service-dish-image` (không giới hạn tần suất); luật vai trò không đổi; chỉ đổi cấu hình và thêm test, không đổi mã Java |
+| Docker | `restaurant-service/Dockerfile` tạo thư mục ảnh thuộc user `app`; `docker-compose.yml` thêm volume `restaurant_images` và biến `RESTAURANT_IMAGES_DIR` |
+| Kiểm thử tự động | `.\mvnw test`, 2026-12-01: **2046 test, 0 lỗi, 0 bỏ qua**: `discovery-server` 2, `api-gateway` 300 (199 trước 005), `identity-service` 174 (không đổi), `restaurant-service` 1570 (805 trước 005). PostgreSQL 16 thật qua Testcontainers |
+| Smoke từ máy host (2026-11-30) | `scripts/smoke-005.ps1` qua Gateway thật: **356 kịch bản, 356 đạt**, 0 không đạt, 0 không kiểm được (177 giây, mã thoát 0). Lượt đầu 353/355: hai ca trượt do lỗi của script (PowerShell 5.1 làm mất dấu nháy kép trong header), không do mã |
+| Smoke chế độ Docker (2026-12-01) | **353 kịch bản, 343 đạt, 0 không đạt, 10 không kiểm được** (181 giây). 7 ca kho tệp được kiểm thay bằng đối chiếu volume với database (49/49 tệp, 0 mồ côi, 0 thiếu, 0 `.part`, 6/6 tệp của món xóa mềm) và `ls`, `sha256sum` trước sau một lần thêm món; **3 ca tệp mất chưa được kiểm ở chế độ Docker** (đã đạt ở máy host). Ảnh còn nguyên byte sau `docker compose restart restaurant-service` |
+| Đo hiệu năng | SC-001 (thêm món kèm ảnh 5 MiB, ngưỡng 5 giây): 0,229; 0,211; 0,166 giây (máy host), 0,183; 0,163; 0,184 giây (Docker). SC-002: đúng 3 lời gọi từ hàng chờ tới quyết định. Máy phát triển, `localhost` |
+
+### 14.2 Quyết định mới
+
+Chi tiết và phương án đã loại ở `specs/005-thuc-don/research.md`. **Bốn quyết định sinh viên đã duyệt riêng: D21, D22 điểm 4, D25, D32**; D19 đến D36 còn lại theo plan.
+
+| Chủ đề | Quyết định |
+| --- | --- |
+| D19: tên danh mục | Chỉ mục duy nhất `(restaurant_id, lower(name))` ở `V3`; mã chuẩn hóa NFC trước khi so và lưu. `lower()` đúng với tiếng Việt trên PostgreSQL 16.15 locale `en_US.utf8`; `CategoryNameCaseInsensitiveDbTest` giữ điều này |
+| D20: món mới hay sửa lại | Cột `resubmitted`; không bao giờ về `false` |
+| **D21 (đã duyệt): thời điểm gửi** | Cột riêng `submitted_at`, không dùng `updated_at` (tính năng đánh giá sau này sẽ đổi `updated_at`); chỉ tạo món và gửi lại ghi cột này |
+| `V3` thay chỉ mục của `V1` | `idx_dishes_pending (updated_at)` **đã được `V3` thay** bằng `idx_dishes_pending_queue (submitted_at, id)`; `docs/thiet-ke-csdl.md` và `docs/ma-sql-tao-database.md` giữ mô tả gốc của `V1` kèm chú thích |
+| D22: Gateway | Luật vai trò không đổi; route tải ảnh 6MB; đường ảnh công khai theo mẫu một món. **Điểm 4 (đã duyệt, phương án A):** route ảnh công khai không có `RequestRateLimiter` |
+| D23: Admin lấy mã quán | Không thêm đường liệt kê mọi quán (xem 14.3) |
+| D24: bộ nhớ đệm ảnh | Công khai `public, max-age=60` kèm `ETag` bằng khóa tệp; đường có đăng nhập `private, no-cache` |
+| **D25 (đã duyệt): kho ảnh** | Kho và volume riêng, tách `FileStore`; tự kiểm dấu hiệu đầu tệp JPEG và PNG, không thêm thư viện; sửa ảnh thì xóa tệp cũ sau khi commit |
+| D26: sự kiện | `DishApproved`, `DishRejected`; khóa message là mã món; gỡ món không ghi sự kiện |
+| D27: phân trang ổn định | Danh sách món theo `id` tăng dần; hàng chờ theo `submitted_at`, `id` |
+| D28: mã lỗi | Mã mới: `DISH_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `DISH_LOCKED`, `DISH_REMOVED`, `DISH_STATE_INVALID`, `CATEGORY_NAME_TAKEN`, `CATEGORY_LIST_CHANGED`, `IMAGE_FILE_MISSING`; còn lại dùng mã của 004 |
+| D29: hình dạng API | Thêm và sửa món bằng `multipart/form-data`; giá, danh mục, còn/hết là ba `PUT` JSON riêng; phản hồi không chứa URL ảnh |
+| D30: đồng thời | Khóa dòng món trước khi đọc trạng thái, cộng `@Version`; ghi danh mục khóa dòng `restaurants`; thứ tự khóa: nhà hàng, danh mục, món |
+| D31: chuẩn hóa nhập | Cắt khoảng trắng; tên danh mục NFC; giá 1 đến 10 000 000 đồng (trần chỉ ở mã, `V1` chỉ `CHECK > 0`) |
+| **D32 (đã duyệt): không đổi gì** | Gửi giá trị y hệt (không ảnh mới) trả `200`, không đổi trạng thái, không tăng `version`; muốn gửi lại món bị từ chối phải đổi ít nhất một trường |
+| D33 đến D36 | Phân trang mặc định 20, tối đa 100; test với PostgreSQL và Tomcat thật; smoke theo mẫu 004; cập nhật tài liệu khi xong |
+| Chốt khi thực hiện: `version` trước trạng thái | Lần ghi mang `version` cũ nhận `409 STALE_VERSION` trước khi xét trạng thái, kể cả sau khi Admin vừa gỡ món; mở lại món rồi sửa mới nhận `409 DISH_REMOVED` |
+| Chốt khi thực hiện: `categoryId` vắng | Ở đường đổi danh mục, `categoryId` `null` hoặc vắng đều là bỏ danh mục; frontend nên luôn gửi tường minh (`contracts/menu-api.md` mục 6) |
+| Chốt khi thực hiện: xóa món lúc Admin xử lý | Theo FR-025: xóa mềm của chủ quán luôn thành công; Admin hoặc quyết định được trước đó (vẫn ghi sự kiện) hoặc nhận `404 DISH_NOT_FOUND` |
+| Chốt khi thực hiện: `restaurantId` không phải số | Đường liệt kê món theo quán trả `404 RESTAURANT_NOT_FOUND` |
+| Tách lớp ghi món | `MerchantDishService` điều phối (kiểm tra, ghi tệp ngoài giao dịch, đường đọc), `DishWriter` chỉ giữ giao dịch hẹp, theo mẫu `DocumentUploadService` và `DocumentUploadWriter` của 004 |
+
+### 14.3 Hạn chế đã biết
+
+- **005 không ghi sự kiện nào khi món bị xóa mềm hay bị gỡ.** `DishRemoved` chưa chốt (ĐM-03, mục Could). flashsale-service và order-service sau này **phải kiểm lại món còn tồn tại (chưa xóa mềm) và còn `APPROVED` ở thời điểm đăng ký và thời điểm bán**, không chỉ dựa vào `DishApproved` đã nhận. 005 chưa có đường đọc nào cho service khác kiểm việc này; phải thêm khi làm hai service đó.
+- **`DishApproved` có thể nói về món đã biến mất:** Admin duyệt rồi chủ quán xóa món thì sự kiện đã ghi vào `outbox_events` (đang `PENDING`) vẫn còn và sẽ được phát khi có job, không có sự kiện nào theo sau báo việc xóa.
+- **Chủ quán không được báo khi món bị gỡ:** chỉ thấy trạng thái và lý do khi mở danh sách món; flashsale-service chưa tự gỡ món khỏi phiên (Admin gỡ thủ công, UC35.3).
+- **Admin không có đường liệt kê mọi quán (D23):** đường liệt kê món theo quán (`GET /admin/restaurants/{restaurantId}/dishes`) cần biết mã quán; Admin lấy mã từ hàng chờ món, chi tiết món, hai hàng chờ của 004 hoặc người khác báo. 006 dự kiến có danh sách quán công khai (chỉ quán cho khách xem).
+- **Cache thực đơn chưa làm** (UC24 bước 8, UC32 bước 5, cùng việc xóa cache ở UC23 bước 4): chuyển sang 006.
+- **Giấy tờ của món (UC24.5) hoãn:** Admin duyệt món chỉ dựa trên thông tin và ảnh.
+- **`display_order SMALLINT` có trần 32 767**, không kiểm thêm.
+- **Phân trang theo vị trí có thể sót dòng (D27)** khi một dòng rời danh sách lúc đang chuyển trang; ở hàng chờ nên mở lại trang 0 sau mỗi quyết định.
+- **Ảnh chỉ kiểm đầu tệp** (tệp đầu đúng, thân hỏng vẫn qua). Ảnh công khai không bị giới hạn tần suất ở Gateway; trình duyệt có thể còn giữ ảnh tối đa 60 giây sau khi món bị gỡ, sửa hoặc xóa.
+- **Tệp thừa trên đĩa:** món xóa mềm giữ ảnh; tiến trình bị dừng giữa lúc ghi có thể để lại tệp hoặc `.part`; xóa ảnh cũ lỗi thì ghi log lỗi, không làm hỏng thao tác. Không có job quét dọn.
+- **Bằng chứng đồng thời** chắc nằm ở các ca xếp hàng chủ định (một kết nối giữ khóa dòng); vòng đua tự do không bắt được mọi đột biến. Ca "hai Admin" của smoke dùng hai yêu cầu song song của cùng một tài khoản.
+- **Dữ liệu thử của smoke 005 còn trong database (đếm ngày 2026-12-01):** 37 tài khoản `smoke5*@example.com` (mã 199 đến 235) trong `identity_db`; 25 hồ sơ quán thử (mã 107 đến 131) kèm 36 danh mục, 50 dòng giấy tờ, 25 sự kiện nhà hàng (`PENDING`) trong `restaurant_db` (gồm lượt smoke chạy lại sau `/speckit-converge`). Tệp giấy tờ của quán 107 đến 118 ở `data\restaurant-documents` trên máy host, của quán 119 đến 131 ở volume `restaurant_documents`. Món, sự kiện món và ảnh món thử đã xóa. **Phải dọn trước demo và trước khi làm 006** (danh sách quán công khai sẽ lẫn quán thử), và trước khi bật job phát outbox. Cùng database còn 106 hồ sơ cũ hơn 005, trong đó 104 là quán thử `Smoke4` của 004 (mục 13.3), cũng cần dọn.
+
+### 14.4 Việc kế tiếp
+
+- 006: xóa cache thực đơn khi thêm, sửa, đổi giá, còn/hết, xóa, duyệt hoặc gỡ món (spec C10), cùng lúc có cache đọc thực đơn.
+- Giấy tờ của món (UC24.5).
+- **Việc treo:** ảnh quán, mô tả quán, giờ mở cửa (spec C1): không làm ở 005, chưa chốt làm ở đâu.
+- Job phát outbox lên Kafka (dọn dữ liệu thử trước); quyết định `DishRemoved` (ĐM-03) trước khi làm flash sale.
+- Đường để service khác kiểm trạng thái món; đường cho Admin liệt kê mọi quán.
+- Dọn dữ liệu thử của smoke (14.3) và đổi mật khẩu dev trước khi demo.

@@ -26,6 +26,7 @@ import org.springframework.data.domain.Persistable;
 public class OutboxEvent implements Persistable<UUID> {
 
     static final String RESTAURANT_AGGREGATE = "Restaurant";
+    static final String DISH_AGGREGATE = "Dish";
     static final String RESTAURANT_EVENTS_TOPIC = "restaurant-events";
 
     /** Sinh trong ứng dụng; cũng là {@code payload.eventId}. */
@@ -82,9 +83,21 @@ public class OutboxEvent implements Persistable<UUID> {
      * @param now         thời điểm ghi
      */
     public static OutboxEvent pending(UUID id, String aggregateId, String eventType, String payloadJson, Instant now) {
+        return pending(id, RESTAURANT_AGGREGATE, aggregateId, eventType, payloadJson, now);
+    }
+
+    /**
+     * Sự kiện ở trạng thái chờ phát của một loại đối tượng bất kỳ của service (tính năng 005, research.md D26):
+     * {@code topic = restaurant-events}, {@code status = PENDING}, {@code retry_count = 0}.
+     *
+     * @param aggregateType {@code Restaurant} hoặc {@code Dish}
+     * @param aggregateId   mã đối tượng dạng chuỗi (khóa message Kafka sau này)
+     */
+    public static OutboxEvent pending(UUID id, String aggregateType, String aggregateId, String eventType,
+            String payloadJson, Instant now) {
         OutboxEvent event = new OutboxEvent();
         event.id = id;
-        event.aggregateType = RESTAURANT_AGGREGATE;
+        event.aggregateType = aggregateType;
         event.aggregateId = aggregateId;
         event.eventType = eventType;
         event.topic = RESTAURANT_EVENTS_TOPIC;

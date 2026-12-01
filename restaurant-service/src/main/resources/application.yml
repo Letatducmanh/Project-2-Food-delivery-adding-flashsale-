@@ -59,3 +59,9 @@ app:
     dir: ${RESTAURANT_DOCUMENTS_DIR:./data/restaurant-documents}
     # 10 MiB = 10 * 1048576 byte, khớp ck_restaurant_documents_size của V1
     max-file-bytes: 10485760
+  dish-images:
+    # Kho ảnh món (tính năng 005), tách khỏi kho giấy tờ. Trong Docker là /data/restaurant-images (volume restaurant_images);
+    # chạy từ IDE nên đặt RESTAURANT_IMAGES_DIR là đường dẫn tuyệt đối. Không đặt thì dùng ./data/restaurant-images.
+    dir: ${RESTAURANT_IMAGES_DIR:./data/restaurant-images}
+    # 5 MiB = 5 * 1048576 byte (spec C8). Vòng ngoài multipart giữ spring.servlet.multipart.max-request-size (21MB)
+    max-file-bytes: 5242880

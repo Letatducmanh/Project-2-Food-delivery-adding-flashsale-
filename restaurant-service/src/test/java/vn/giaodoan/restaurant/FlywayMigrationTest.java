@@ -28,8 +28,9 @@ import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
 
 /**
  * Ngữ cảnh khởi động được với {@code ddl-auto=validate} trên V1, V2 thật (PostgreSQL 16 thật) và dữ liệu khởi tạo
- * đúng; các ràng buộc mà tính năng 004 dựa vào hoạt động (Constitution IV: không sửa V1/V2, không V3). Maven đặt V1,
- * V2 từ {@code database/restaurant-service} vào {@code db/migration} (research.md D14). Phần cuối kiểm các thực thể
+ * đúng; các ràng buộc mà tính năng 004 dựa vào hoạt động (Constitution IV: V1, V2 không đổi; V3 là của tính năng 005,
+ * specs/005-thuc-don/data-model.md mục 3). Maven đặt V1, V2, V3 từ {@code database/restaurant-service} vào
+ * {@code db/migration} (research.md D14). Phần cuối kiểm các thực thể
  * ánh xạ đúng khi chạy thật (đọc, ghi, khóa dòng, đổi loại hình), việc mà {@code validate} một mình không bảo đảm.
  */
 class FlywayMigrationTest extends RestaurantIntegrationTest {
@@ -45,18 +46,60 @@ class FlywayMigrationTest extends RestaurantIntegrationTest {
     void migrationFilesAreOnTheClasspath() {
         assertThat(new ClassPathResource("db/migration/V1__init_schema.sql").exists()).isTrue();
         assertThat(new ClassPathResource("db/migration/V2__seed_cuisine_types.sql").exists()).isTrue();
-        assertThat(new ClassPathResource("db/migration/V3__anything.sql").exists()).isFalse();
+        // V3 của tính năng 005 (thực đơn): chỉ mục tên danh mục không phân biệt hoa thường, submitted_at, resubmitted
+        assertThat(new ClassPathResource("db/migration/V3__menu_categories_ci_and_dish_submission.sql").exists())
+                .isTrue();
     }
 
     @Test
-    void flywayAppliedExactlyV1AndV2SuccessfullyAndNoV3() {
+    void flywayAppliedV1V2AndV3Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank");
 
-        assertThat(rows).hasSize(2);
+        assertThat(rows).hasSize(3);
         assertThat(rows.get(0).get("version")).isEqualTo("1");
         assertThat(rows.get(1).get("version")).isEqualTo("2");
+        assertThat(rows.get(2).get("version")).isEqualTo("3");
         assertThat(rows).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
+    }
+
+    @Test
+    void v3AddsSubmittedAtAndResubmittedToDishes() {
+        Map<String, Object> submittedAt = column("dishes", "submitted_at");
+        assertThat(submittedAt.get("data_type")).isEqualTo("timestamp with time zone");
+        assertThat(submittedAt.get("is_nullable")).isEqualTo("NO");
+
+        Map<String, Object> resubmitted = column("dishes", "resubmitted");
+        assertThat(resubmitted.get("data_type")).isEqualTo("boolean");
+        assertThat(resubmitted.get("is_nullable")).isEqualTo("NO");
+        assertThat(String.valueOf(resubmitted.get("column_default"))).isEqualTo("false");
+    }
+
+    @Test
+    void v3AddsTheCaseInsensitiveCategoryNameIndexAndTheSubmissionQueueIndexAndDropsTheOldPendingIndex() {
+        String categoryIndex = indexDefinition("uq_menu_categories_name_ci");
+        assertThat(categoryIndex).contains("UNIQUE").contains("lower((name)::text)").contains("restaurant_id");
+
+        String queueIndex = indexDefinition("idx_dishes_pending_queue");
+        assertThat(queueIndex).contains("submitted_at").contains("id").contains("PENDING").contains("deleted_at IS NULL");
+
+        assertThat(jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' "
+                + "AND indexname = 'idx_dishes_pending'")).isEmpty();
+        // Ràng buộc của V1 vẫn còn: V3 không làm hỏng uq_menu_categories_name
+        assertThat(indexDefinition("uq_menu_categories_name")).contains("UNIQUE");
+    }
+
+    private Map<String, Object> column(String table, String column) {
+        return jdbc.queryForMap("SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                + "WHERE table_schema = 'public' AND table_name = ? AND column_name = ?", table, column);
+    }
+
+    private String indexDefinition(String indexName) {
+        List<String> definitions = jdbc.queryForList(
+                "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = ?", String.class,
+                indexName);
+        assertThat(definitions).as("chỉ mục " + indexName).hasSize(1);
+        return definitions.get(0);
     }
 
     @Test

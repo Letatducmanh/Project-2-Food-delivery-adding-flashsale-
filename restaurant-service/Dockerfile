@@ -23,6 +23,9 @@ COPY --from=build /build/restaurant-service/target/restaurant-service-*.jar app.
 # Kho tệp giấy tờ: tạo thư mục thuộc user app TRƯỚC khi đổi user, để Docker volume restaurant_documents
 # được khởi tạo với đúng chủ và user app ghi được.
 RUN mkdir -p /data/restaurant-documents && chown app:app /data/restaurant-documents
+# Kho ảnh món (tính năng 005): riêng với kho giấy tờ (ảnh món phục vụ công khai, giấy tờ thì riêng tư); cùng cách: tạo
+# thư mục thuộc user app TRƯỚC khi đổi user để Docker volume restaurant_images được khởi tạo với đúng chủ.
+RUN mkdir -p /data/restaurant-images && chown app:app /data/restaurant-images
 USER app
 # 8084: API nghiệp vụ (không publish ra máy host, chỉ Gateway trong mạng Docker nối tới).
 # 8085: cổng quản trị (actuator) cho healthcheck của Compose, cũng không publish.

@@ -225,7 +225,7 @@ Mọi service nhận ghi `processed_events` trong cùng giao dịch với thay �
 | `idx_restaurants_public`, `idx_dishes_public_menu` | có điều kiện (chỉ bản ghi đã duyệt) | UC01, UC03 – danh sách quán, thực đơn công khai |
 | `idx_restaurants_search_trgm`, `idx_dishes_search_trgm` | GIN trigram trên `search_text` | UC02 – tìm kiếm không dấu |
 | `idx_restaurant_cuisines_cuisine`, `idx_dishes_price` | B-tree | UC02.1, UC02.2 – lọc loại hình, khoảng giá |
-| `idx_dishes_pending`, `idx_restaurant_documents_pending`, `idx_restaurants_approval_created` | có điều kiện | UC31, UC32 – hàng chờ duyệt của Admin |
+| `idx_dishes_pending`, `idx_restaurant_documents_pending`, `idx_restaurants_approval_created` | có điều kiện | UC31, UC32 – hàng chờ duyệt của Admin. *Chú thích (005): `idx_dishes_pending` đã thay bằng `idx_dishes_pending_queue (submitted_at, id)` ở `V3`; `V3` thêm `uq_menu_categories_name_ci`, cột `submitted_at`, `resubmitted`.* |
 | `idx_orders_customer_created` | composite | UC19 – lịch sử đơn của khách |
 | `idx_orders_restaurant_status` | composite | UC25, UC26 – đơn của quán theo trạng thái |
 | `idx_orders_status_created` | composite | UC37 – Admin lọc đơn |
@@ -569,7 +569,7 @@ Ràng buộc và chỉ mục:
 - `ck_dishes_price`: CHECK ((price > 0))
 - `ck_dishes_rating`: CHECK ((((rating_avg >= 0) AND (rating_avg <= 5)) AND (rating_count >= 0)))
 - `ck_dishes_reason`: CHECK ((approval_status NOT IN ('REJECTED', 'REMOVED') OR (review_note IS NOT NULL)))
-- `idx_dishes_pending`: updated_at WHERE ((approval_status = 'PENDING') AND (deleted_at IS NULL))
+- `idx_dishes_pending`: updated_at WHERE ((approval_status = 'PENDING') AND (deleted_at IS NULL)) — *chú thích (005): đã thay bằng `idx_dishes_pending_queue (submitted_at, id)` ở `V3`; `V3` thêm `uq_menu_categories_name_ci`, cột `submitted_at`, `resubmitted`.*
 - `idx_dishes_price`: price WHERE ((approval_status = 'APPROVED') AND (deleted_at IS NULL))
 - `idx_dishes_public_menu`: (restaurant_id, category_id, display_order) WHERE ((approval_status = 'APPROVED') AND (deleted_at IS NULL))
 - `idx_dishes_search_trgm`: GIN (search_text gin_trgm_ops)

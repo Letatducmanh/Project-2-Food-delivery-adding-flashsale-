@@ -39,6 +39,33 @@ public record StoreState(Map<String, Long> rowCounts, List<String> files) {
         assertThat(state.files()).as("tệp trong thư mục lưu").isEmpty();
     }
 
+    /** Sáu bảng của hai tính năng (004 và 005) cho {@link #takeAll}. */
+    private static final List<String> ALL_TABLES = List.of("restaurants", "restaurant_cuisines", "restaurant_documents",
+            "outbox_events", "menu_categories", "dishes");
+
+    /**
+     * Như {@link #take} nhưng đếm thêm {@code menu_categories}, {@code dishes} và gộp tên tệp của cả kho ảnh món (có
+     * tiền tố {@code images/}) với kho giấy tờ (tiền tố {@code documents/}). Dùng cho test thực đơn (tính năng 005).
+     */
+    public static StoreState takeAll(JdbcTemplate jdbc, Path documentsDir, Path imagesDir) {
+        Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        for (String table : ALL_TABLES) {
+            counts.put(table, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class));
+        }
+        List<String> files = new java.util.ArrayList<>();
+        filesIn(documentsDir).forEach(name -> files.add("documents/" + name));
+        filesIn(imagesDir).forEach(name -> files.add("images/" + name));
+        return new StoreState(counts, files);
+    }
+
+    /** Không có dòng nào ở sáu bảng và không có tệp nào (kể cả {@code .part}) trong cả hai kho. */
+    public static void assertNothingPersisted(JdbcTemplate jdbc, Path documentsDir, Path imagesDir) {
+        StoreState state = takeAll(jdbc, documentsDir, imagesDir);
+        assertThat(state.rowCounts()).as("số dòng mỗi bảng").allSatisfy((table, count) -> assertThat(count)
+                .as(table).isZero());
+        assertThat(state.files()).as("tệp trong hai kho").isEmpty();
+    }
+
     /** Tên mọi tệp (đệ quy) trong thư mục, sắp theo tên; thư mục chưa có thì rỗng. */
     public static List<String> filesIn(Path dir) {
         if (!Files.isDirectory(dir)) {

@@ -176,3 +176,16 @@ Ngày tra cứu: **2026-11-22**. Lấy từ cây phụ thuộc Maven đã giải
 **Thuộc tính multipart (đã kiểm chứng ở Spring Boot 4.1.2):** đọc từ `META-INF/spring-configuration-metadata.json` trong `spring-boot-servlet-4.1.2.jar`, lớp `org.springframework.boot.servlet.autoconfigure.MultipartProperties`: `spring.servlet.multipart.max-file-size` (kiểu `DataSize`, mặc định `1MB`), `spring.servlet.multipart.max-request-size` (`DataSize`, mặc định `10MB`), cũng có `enabled`, `file-size-threshold`, `location`, `resolve-lazily`, `strict-servlet-compliance`. Đơn vị `MB` của `DataSize` là 1024 × 1024 byte, nên `21MB` là 21 MiB (22 020 096 byte). Service đặt cả hai ở `21MB`; giới hạn 10 MiB mỗi tệp do mã kiểm (`app.documents.max-file-bytes`).
 
 **Nguồn tra cứu:** MultipartProperties của Spring Boot 4.0.5 và trang Common Application Properties (tài liệu chính thức, đối chiếu tên thuộc tính); siêu dữ liệu cấu hình trong `spring-boot-servlet-4.1.2.jar` (xác nhận ở 4.1.2); cây phụ thuộc Maven của `restaurant-service` ngày 2026-11-22.
+
+## 8. Tính năng 005 (restaurant-service)
+
+Ngày tra cứu: **2026-12-01**. Lệnh: `.\mvnw -pl restaurant-service dependency:tree` (197 dòng, gồm cả phạm vi `test`).
+
+**Cây phụ thuộc không đổi so với mục 7:** cùng số dòng, mọi phiên bản ghi trong bảng ở mục 7 giữ nguyên, và `pom.xml` của gốc và của `restaurant-service` không khác nhánh `main`. Nền tảng vẫn là Java 21, Spring Boot 4.1.2, Spring Cloud 2025.1.4. Tính năng 005 không thêm dependency nào.
+
+**Xác nhận: cây không có** Apache Tika, `spring-kafka`, `spring-boot-starter-security`, `spring-boot-starter-data-redis` (và Lettuce), OpenFeign. Vẫn có `spring-security-crypto:7.1.2` kéo theo từ `spring-cloud-context` như đã ghi ở mục 7.
+
+**Quyết định D25 (ảnh món):** tự kiểm dấu hiệu đầu tệp cho JPEG (`FF D8 FF`) và PNG (8 byte `89 50 4E 47 0D 0A 1A 0A`), không thêm thư viện, không dùng `javax.imageio`.
+
+**Quyết định D19 (đã đo):** trên PostgreSQL **16.15** của dự án (locale `en_US.utf8`), `lower()` hạ đúng chữ hoa tiếng Việt có dấu, nên dùng chỉ mục duy nhất `(restaurant_id, lower(name))`; mã chuẩn hóa NFC vì `lower()` không gộp hai dạng Unicode.
+
