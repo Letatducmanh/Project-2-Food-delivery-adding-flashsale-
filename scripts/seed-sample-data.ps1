@@ -696,7 +696,7 @@ function Get-OwnDishes($Account) {
         $page++
         if ($page -ge [int]$r.Json.totalPages) { break }
     }
-    return @($all)
+    return ,$all.ToArray()
 }
 
 function New-DishFor($Account, $Spec, $CategoryIds, [string]$Label) {
@@ -802,7 +802,7 @@ try {
 
                 # Món
                 $specs = @($r.Dishes | ForEach-Object { Get-DishSpec $_ })
-                $existing = @(Get-OwnDishes $owner)
+                $existing = Get-OwnDishes $owner       # không bọc @(): hàm đã trả nguyên mảng, bọc thêm sẽ lồng mảng
                 $byName = @{}
                 foreach ($d in $existing) { $byName[([string]$d.name).Normalize()] = $d }
                 $made = 0; $skipped = 0; $touched = 0
@@ -831,7 +831,7 @@ try {
             $row.MaQuan = $final.id
             $row.TrangThai = "$($final.approvalStatus)/$($final.operatingStatus)"
             if ($final.approvalStatus -eq 'APPROVED') {
-                $dishes = @(Get-OwnDishes $owner)
+                $dishes = Get-OwnDishes $owner
                 foreach ($d in $dishes) {
                     $row[[string]$d.approvalStatus]++
                     if (-not $d.available) { $row.Het++ }
