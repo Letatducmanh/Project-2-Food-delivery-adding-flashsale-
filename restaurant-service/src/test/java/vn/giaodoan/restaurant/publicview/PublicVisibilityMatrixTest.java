@@ -2,14 +2,21 @@ package vn.giaodoan.restaurant.publicview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
+import vn.giaodoan.restaurant.menu.DishRepository;
+import vn.giaodoan.restaurant.menu.DishStatus;
+import vn.giaodoan.restaurant.menu.MenuCategory;
+import vn.giaodoan.restaurant.menu.MenuCategoryRepository;
 import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
 import vn.giaodoan.restaurant.restaurant.OperatingStatus;
+import vn.giaodoan.restaurant.support.DishFixtures;
 import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
 
 /**
@@ -63,5 +70,96 @@ class PublicVisibilityMatrixTest extends RestaurantIntegrationTest {
         }
 
         assertThat(ids).containsExactly(openId, pausedId);
+    }
+
+    // ===== chi tiết và thực đơn: trạng thái quán × trạng thái món × xóa mềm (Phase 4) =====
+
+    @Autowired
+    private DishRepository dishRepository;
+
+    @Autowired
+    private MenuCategoryRepository categoryRepository;
+
+    /** Một món của ma trận: tên và giá không trùng nhau giữa mọi món. */
+    private record Seeded(long restaurantId, long id, String name, long price, boolean visible) {
+    }
+
+    /** Mỗi quán có đủ mọi trạng thái món × xóa mềm, một nửa trong danh mục, một nửa không danh mục. */
+    private List<Seeded> seedDishes() {
+        DishFixtures fixtures = new DishFixtures(dishRepository, categoryRepository, dishImagesDir());
+        List<Seeded> seeded = new ArrayList<>();
+        long price = 10_000;
+        for (long restaurantId : List.of(pendingId, openId, rejectedId, pausedId)) {
+            MenuCategory category = fixtures.category(restaurantId, "Món chính", 0);
+            for (DishStatus status : DishStatus.values()) {
+                for (boolean deleted : new boolean[] {false, true}) {
+                    for (boolean categorized : new boolean[] {false, true}) {
+                        price += 1_000;
+                        String name = "Món q" + restaurantId + " " + status + (deleted ? " đã xóa" : "")
+                                + (categorized ? " có nhóm" : " lẻ");
+                        DishFixtures.Builder builder = fixtures.dish(restaurantId).name(name).price(price)
+                                .status(status);
+                        if (categorized) {
+                            builder.category(category);
+                        }
+                        if (deleted) {
+                            builder.deleted(Instant.now());
+                        }
+                        boolean visible = status == DishStatus.APPROVED && !deleted
+                                && (restaurantId == openId || restaurantId == pausedId);
+                        seeded.add(new Seeded(restaurantId, builder.create().getId(), name, price, visible));
+                    }
+                }
+            }
+        }
+        return seeded;
+    }
+
+    @Test
+    void theMenuShowsOnlyApprovedNotDeletedDishesOfApprovedRestaurants() {
+        List<Seeded> seeded = seedDishes();
+
+        for (long restaurantId : List.of(openId, pausedId)) {
+            Response response = get("/restaurants/" + restaurantId + "/menu", Identity.anonymous());
+            assertThat(response.status()).isEqualTo(200);
+            List<Long> ids = new ArrayList<>();
+            List<Long> prices = new ArrayList<>();
+            response.json().get("categories").forEach(group -> group.get("dishes").forEach(dish -> {
+                ids.add(dish.get("id").asLong());
+                prices.add(dish.get("price").asLong());
+            }));
+            List<Seeded> expected = seeded.stream()
+                    .filter(dish -> dish.restaurantId() == restaurantId && dish.visible()).toList();
+            assertThat(expected).hasSize(2);
+            assertThat(ids).containsExactlyInAnyOrderElementsOf(expected.stream().map(Seeded::id).toList());
+            assertThat(prices).containsExactlyInAnyOrderElementsOf(expected.stream().map(Seeded::price).toList());
+            assertThat(response.text()).doesNotContain(seeded.stream().filter(dish -> !expected.contains(dish))
+                    .map(dish -> "\"" + dish.name() + "\"").toArray(String[]::new));
+        }
+    }
+
+    @Test
+    void theDetailAndMenuOfHiddenRestaurantsAreNotFoundWhateverTheirDishes() {
+        seedDishes();
+
+        for (long restaurantId : List.of(pendingId, rejectedId)) {
+            for (String path : List.of("/restaurants/" + restaurantId, "/restaurants/" + restaurantId + "/menu")) {
+                Response response = get(path, Identity.anonymous());
+                assertThat(response.status()).as(path).isEqualTo(404);
+                assertThat(response.json().get("code").asString()).as(path).isEqualTo("RESTAURANT_NOT_FOUND");
+                assertThat(response.text()).as(path).doesNotContain("Món q", "Quán thử");
+            }
+        }
+    }
+
+    @Test
+    void theDetailOfAnApprovedRestaurantMentionsNoDish() {
+        seedDishes();
+
+        for (long restaurantId : List.of(openId, pausedId)) {
+            Response response = get("/restaurants/" + restaurantId, Identity.anonymous());
+            assertThat(response.status()).isEqualTo(200);
+            assertThat(response.text()).doesNotContain("Món q");
+        }
     }
 }
