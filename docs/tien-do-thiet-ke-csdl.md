@@ -8,7 +8,7 @@
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
 > **Claude / Claude Code:** đọc file này **sau** `ke-hoach-do-an-2.md` (phạm vi, use case, quy ước chung, nhật ký quyết định) và **trước** khi viết code liên quan đến database, entity JPA, Flyway, Kafka consumer/producer hoặc Docker Compose.
 > - Kế hoạch `ke-hoach-do-an-2.md` đã đồng bộ ngày 2026-10-28; nếu vẫn thấy lệch giữa hai file thì theo file này.
-> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (hiện không còn điểm nào): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
+> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (hiện còn một điểm, QĐ9: ảnh quán, mô tả quán, giờ mở cửa): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
 > - Cấu trúc bảng chính xác: **file SQL trong `database/`** (bản sao nguyên văn ở `docs/ma-sql-tao-database.md`). Giải thích, quan hệ, từ điển dữ liệu: `docs/thiet-ke-csdl.md`. Use case: `docs/use-case-tong-hop.md`.
 > - **Thứ tự ưu tiên khi lệch nhau:** file SQL > file này > `thiet-ke-csdl.md` > `ke-hoach-do-an-2.md`.
 > - Không tự sửa thiết kế đã chốt; nếu yêu cầu mới mâu thuẫn với file này, hỏi lại sinh viên trước.

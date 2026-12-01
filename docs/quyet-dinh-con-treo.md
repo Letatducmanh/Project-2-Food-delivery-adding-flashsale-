@@ -1,8 +1,9 @@
-# Các quyết định treo – Đồ án 2 (đã chốt hết ngày 2026-10-28)
+# Các quyết định treo – Đồ án 2 (các điểm cũ chốt ngày 2026-10-28; còn một điểm mở: QĐ9)
 
 > **Cập nhật:** 2026-10-28. Dành cho sinh viên đọc và chốt; Claude / Claude Code đọc để biết điểm nào **chưa được quyết, không tự chọn thay**.
 > Nguồn: mục 2.2 của `tien-do-thiet-ke-csdl.md`, mục 8 của `thiet-ke-csdl.md` và các điểm phát sinh khi rà soát tuần 3.
-> **Trạng thái 2026-10-28 (tối): đã chốt hết.** Sinh viên đồng tình các đề xuất nên QĐ2–QĐ8, 3A, 3B chốt theo đề xuất; giá trị thời hạn chốt X = 10, Y = 7, H = 5 phút; 3C chốt theo đề xuất. **Không còn điểm nào chờ sinh viên.** Giữ file này làm lịch sử lý do; Claude Code không cần hỏi lại các điểm trên.
+> **Trạng thái 2026-10-28 (tối): đã chốt hết.** Sinh viên đồng tình các đề xuất nên QĐ2–QĐ8, 3A, 3B chốt theo đề xuất; giá trị thời hạn chốt X = 10, Y = 7, H = 5 phút; 3C chốt theo đề xuất. Khi đó không còn điểm nào chờ sinh viên. Giữ các mục đã chốt làm lịch sử lý do; Claude Code không cần hỏi lại các điểm đó.
+> **Cập nhật 2026-12-01:** có **một điểm mở**, QĐ9 (mục 5). Không tự chọn thay sinh viên.
 
 ## 0. Cách đọc file này
 
@@ -223,4 +224,20 @@ Toàn bộ cột "Đề xuất của Claude" **đã được sinh viên chốt (
 | 3B Phí giao đơn Flash Sale | 1. Tính như đơn thường | Tuần 8 |
 | 3C Admin gỡ món khỏi phiên Flash Sale | Chặn lượt giữ mới, tôn trọng lượt đã giữ | Đã chốt |
 
-**Còn mở:** không còn quyết định nào chờ sinh viên.
+**Còn mở:** một điểm, QĐ9 (mục 5).
+
+## 5. Điểm mở phát sinh sau tính năng 005 (2026-12-01)
+
+### QĐ9. Ảnh quán (logo, ảnh bìa), mô tả quán, giờ mở cửa làm ở đâu?
+
+**Vấn đề.** Ảnh quán (logo, ảnh bìa), mô tả quán, giờ mở cửa: không làm ở 004 và 005; chưa chốt làm ở đâu (cần trước hoặc cùng lúc trang khách xem quán ở 006 nếu muốn hiển thị ảnh quán).
+
+**Đang chọn tạm.** Không làm ở 004 và 005. Hệ quả: các cột tương ứng của `restaurants` (`logo_url`, `cover_image_url`, `description`, `open_time`, `close_time`) giữ trống; trang khách xem quán ở 006 chưa có ảnh quán.
+
+| Hướng | Ưu | Nhược |
+| --- | --- | --- |
+| **A. Làm trước hoặc cùng lúc 006** | Trang khách xem quán hiển thị được ảnh quán | Thêm việc trước hoặc trong 006 |
+| **B. Chưa làm khi làm 006** | Không thêm việc cho 006 | Trang khách xem quán chưa có ảnh quán |
+
+**Mình đề xuất:** chưa đề xuất.
+**Chốt trước:** khi lập đặc tả tính năng 006.
