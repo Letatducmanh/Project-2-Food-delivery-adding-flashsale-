@@ -632,7 +632,7 @@ Tệp giấy tờ ở máy host 308 → 0; ở volume 44 → 2. Hai tệp còn s
 | Đối tượng | Số liệu |
 | --- | --- |
 | Tài khoản (`identity_db`) | 16: Admin seed, 3 tài khoản cũ được giữ, 12 chủ quán `mau.quan01` đến `mau.quan12@example.com` |
-| Quán | 12 (mã 132 đến 143): 10 `APPROVED`/`OPEN`, 1 `APPROVED`/`PAUSED` (quán 11), 1 `PENDING`/`PAUSED` (quán 12) |
+| Quán | 12 (mã 144 đến 155 sau lần dựng lại ở 15.3; mã đổi sau mỗi lần dựng lại): 10 `APPROVED`/`OPEN`, 1 `APPROVED`/`PAUSED` (quán 11), 1 `PENDING`/`PAUSED` (quán 12) |
 | Loại hình, giấy tờ, danh mục | 15 dòng `restaurant_cuisines`, 24 giấy tờ, 33 danh mục |
 | Món | 116 dòng: 100 `APPROVED`, 13 `PENDING`, 1 `REJECTED`, 1 `REMOVED` và 1 món đã xóa mềm (quán 6, trạng thái `PENDING`) |
 | Sự kiện outbox | `restaurant_db` 113, `identity_db` 15 |
@@ -661,7 +661,7 @@ $env:SMOKE_ADMIN_PASSWORD = '<mật khẩu Admin>'
 .\scripts\seed-sample-data.ps1
 ```
 
-`-IncludeSample` mới được chạy xem thử trên dữ liệu hiện tại (sẽ xóa 12 tài khoản, 12 quán, 140 tệp; giữ 4 tài khoản). Bản sao lưu trong `data/backup/` chứa dữ liệu tài khoản: `.gitignore` đã bỏ qua `data/`, không được commit.
+**Trạng thái chuỗi dựng lại: đã chạy thật ngày hôm nay (2026-12-01), đạt.** `clean-test-data.ps1 -IncludeSample -Apply`: hai bản sao lưu qua ba kiểm tra (tệp tồn tại, lớn hơn 0 byte, đọc được bằng `pg_restore --list`); xóa 12 tài khoản, 12 quán, 33 danh mục, 116 món, 140 tệp trong volume; giữ 4 tài khoản. `seed-sample-data.ps1` từ trạng thái không còn dữ liệu mẫu: mã thoát 0, 220 giây, số liệu trùng bảng ở 15.2, các ca (a) đến (i) đạt, ảnh công khai của món đã duyệt trả `200`, volume 0 tệp mồ côi và 0 tệp thiếu. Bản sao lưu trong `data/backup/` chứa dữ liệu tài khoản: `.gitignore` đã bỏ qua `data/`, không được commit.
 
 ### 15.4 Lưu ý
 

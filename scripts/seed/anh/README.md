@@ -36,4 +36,12 @@ Danh sách món và tên tệp tương ứng: chạy `.\scripts\seed-sample-data
 
 Script bỏ qua món đã có, nên đặt ảnh mới rồi chạy lại **không** đổi ảnh của món cũ. Muốn nạp lại ảnh: dọn dữ liệu mẫu cũ rồi chạy lại, hoặc đổi ảnh từng món bằng chức năng sửa món (món sẽ về `PENDING` chờ duyệt lại).
 
-Dọn dữ liệu mẫu (tài khoản `mau.`) chưa có trong `clean-test-data.ps1` vì script đó cố ý luôn giữ `mau.`; cần việc riêng nếu muốn xóa.
+Mặc định `scripts/clean-test-data.ps1` giữ tài khoản `mau.` và dữ liệu của chúng. Muốn dọn dữ liệu mẫu thì thêm `-IncludeSample`:
+
+```powershell
+.\scripts\clean-test-data.ps1 -IncludeSample          # xem thử, không xóa
+.\scripts\clean-test-data.ps1 -IncludeSample -Apply   # sao lưu rồi xóa
+.\scripts\seed-sample-data.ps1                        # tạo lại với ảnh mới
+```
+
+`-IncludeSample` vẫn dọn cả dữ liệu thử khớp mẫu như khi chạy không có nó.
