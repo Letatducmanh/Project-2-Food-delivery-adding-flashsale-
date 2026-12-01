@@ -57,6 +57,12 @@ Các điểm sinh viên đã chốt trong mô tả đầu vào (không hỏi l�
 - Q: Người đã đăng nhập thấy gì ở đường công khai (giả định G4)? → A: Giống khách chưa đăng nhập (xác nhận).
 - Q: Ngưỡng thời gian đọc (giả định G5)? → A: Dưới 1 giây trên máy phát triển với dữ liệu mẫu, khi Redis hoạt động (xác nhận).
 
+### Session 2026-12-01 (sửa tay sau `/speckit-plan`)
+
+- Q: Khi Redis dừng, "thao tác ghi vẫn thành công" (Story 6 kịch bản 9, SC-008) được hiểu ở mức nào? → A: Ở mức restaurant-service; qua Gateway, khi Redis dừng các đường cần đăng nhập vẫn trả `503` theo hành vi của tính năng 001.
+- Q: Service khởi động lúc Redis treo (chưa từng nối được) thì lượt đọc đồng thời có được chờ nối tiếp không (research D46)? → A: Chấp nhận (phương án B), ghi thành ngoại lệ đã biết của FR-022; không làm cổng lần đầu.
+- Q: Yêu cầu "lượt đọc đó chỉ chờ Redis một lần" ở Story 6 kịch bản 8 có chịu ngoại lệ của FR-022 không? → A: Có; kịch bản 8 ghi thêm "(trừ ngoại lệ ở FR-022)".
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Khách xem danh sách quán (Priority: P1)
@@ -177,8 +183,8 @@ Là khách, khi chủ quán đổi giá, đánh dấu hết món, sửa thực �
 5. **Given** khách vừa nhận "không tìm thấy" cho một quán chờ duyệt, **When** Admin duyệt quán, **Then** lần đọc kế tiếp thấy quán; **When** Admin từ chối một quán chờ duyệt, **Then** quán vẫn "không tìm thấy".
 6. **Given** thao tác ghi bị từ chối hoặc thất bại, **When** khách đọc lại, **Then** dữ liệu công khai không đổi.
 7. **Given** bản đệm còn hạn và không có thay đổi, **When** khách đọc, **Then** nhận kết quả giống hệt lần đọc từ cơ sở dữ liệu.
-8. **Given** Redis dừng hoặc không trả lời kịp, **When** khách xem chi tiết quán, thực đơn hoặc danh sách loại hình, **Then** vẫn nhận đúng dữ liệu từ cơ sở dữ liệu, không lỗi; lượt đọc đó chỉ chờ Redis một lần và không nạp lại bản đệm.
-9. **Given** Redis dừng, **When** chủ quán hoặc Admin thực hiện thao tác ghi, **Then** thao tác thành công với phản hồi như trước; lỗi xóa bản đệm được ghi log.
+8. **Given** Redis dừng hoặc không trả lời kịp, **When** khách xem chi tiết quán, thực đơn hoặc danh sách loại hình, **Then** vẫn nhận đúng dữ liệu từ cơ sở dữ liệu, không lỗi; lượt đọc đó chỉ chờ Redis một lần (trừ ngoại lệ ở FR-022) và không nạp lại bản đệm.
+9. **Given** Redis dừng, **When** chủ quán hoặc Admin thực hiện thao tác ghi, **Then** thao tác thành công với phản hồi như trước; lỗi xóa bản đệm được ghi log (ở mức restaurant-service; qua Gateway, khi Redis dừng các đường cần đăng nhập vẫn trả `503` theo hành vi của tính năng 001).
 10. **Given** một lượt đọc đang đọc cơ sở dữ liệu để nạp bản đệm và một thao tác ghi cùng quán hoàn tất trong lúc đó, **When** lượt đọc kết thúc, **Then** nó không nạp bản cũ vào bản đệm và lần đọc sau thấy dữ liệu mới.
 11. **Given** bản đệm bị hỏng, không đọc được, **When** khách đọc, **Then** bản hỏng bị xóa và khách nhận dữ liệu đúng từ cơ sở dữ liệu.
 12. **Given** quán thử còn bản đệm, **When** chạy script dọn dữ liệu thử với `-Apply`, **Then** quán và món đã dọn không còn hiện ở chi tiết, thực đơn; khóa số thế hệ, khóa thu hồi token và khóa giới hạn tần suất không bị script xóa.
@@ -188,6 +194,7 @@ Là khách, khi chủ quán đổi giá, đánh dấu hết món, sửa thực �
 ### Edge Cases
 
 - Từ khóa chứa ký tự có nghĩa đặc biệt trong tìm kiếm (`%`, `_`, `\`, dấu nháy) được coi là chữ thường, không gây lỗi và không khớp tất cả.
+- Ký tự U+0000 trong từ khóa bị bỏ khi chuẩn hóa, trước khi đếm 2–150 ký tự. Từ khóa chỉ gồm U+0000 thành rỗng, tức không có từ khóa: danh sách quán trả bình thường, `GET /dishes` báo `400` tại `q`. Giá trị loại hình chứa U+0000 được coi là `slug` không tồn tại: `400` tại `cuisine`, kiểm trước khi đọc cơ sở dữ liệu.
 - Từ khóa gõ bằng bộ gõ tổ hợp và dựng sẵn cho cùng kết quả; chữ "đ" tìm được bằng "d"; khoảng trắng hai đầu bị cắt, nhiều khoảng trắng liền nhau tính là một.
 - Quán hoặc món tên rất dài (gần 150 ký tự) vẫn trả đủ, không cắt.
 - Quán đã duyệt chưa có món đã duyệt: vẫn có trong danh sách, tìm theo tên và lọc loại hình; chi tiết có thực đơn rỗng; không khớp tìm theo món hay lọc khoảng giá.
@@ -246,8 +253,8 @@ Là khách, khi chủ quán đổi giá, đánh dấu hết món, sửa thực �
 - **FR-020**: Mỗi thao tác ghi sau, khi thành công, MUST làm mất hiệu lực bản đệm liên quan sau khi dữ liệu đã commit và trước khi trả phản hồi, sao cho khi Redis hoạt động, lần đọc bắt đầu sau phản hồi thấy dữ liệu mới:
   - của chủ quán: thêm món, sửa món (tên, mô tả, ảnh), đổi danh mục món, đổi giá, đánh dấu còn hoặc hết món, xóa món; tạo, đổi tên, sắp xếp, xóa danh mục; sửa thông tin quán (gồm loại hình, phí giao); bật hoặc tạm ngưng nhận đơn;
   - của Admin: duyệt, từ chối, gỡ món; duyệt hoặc từ chối quán.
-- **FR-021**: Bản đệm MUST chỉ bị làm mất hiệu lực theo thay đổi đã thật sự được lưu; thao tác bị từ chối hoặc rollback MUST NOT làm dữ liệu công khai đổi. Việc thêm lưu đệm MUST NOT đổi quy tắc, phản hồi hay mã lỗi của các thao tác 004 và 005. Redis lỗi hoặc chậm khi ghi MUST NOT làm thao tác ghi thất bại; lỗi khi làm mất hiệu lực bản đệm MUST được ghi log.
-- **FR-022**: Khi đọc mà Redis lỗi hoặc không trả lời trong 500 ms, hệ thống MUST đọc cơ sở dữ liệu, trả kết quả bình thường và ghi log cảnh báo. Nếu thao tác đọc Redis đã lỗi hoặc quá hạn, lượt đọc đó MUST bỏ qua bước nạp lại bản đệm, để một lượt đọc chỉ chịu một lần chờ. Bản đệm không đọc được MUST bị xóa và dữ liệu được đọc lại từ cơ sở dữ liệu.
+- **FR-021**: Bản đệm MUST chỉ bị làm mất hiệu lực theo thay đổi đã thật sự được lưu; thao tác bị từ chối hoặc rollback MUST NOT làm dữ liệu công khai đổi. Việc thêm lưu đệm MUST NOT đổi quy tắc, phản hồi hay mã lỗi của các thao tác 004 và 005. Redis lỗi hoặc chậm khi ghi MUST NOT làm thao tác ghi thất bại; lỗi khi làm mất hiệu lực bản đệm MUST được ghi log. Ngoại lệ và ranh giới theo D43: đổi tên danh mục thành tên y hệt và sắp xếp lại đúng thứ tự cũ vẫn làm mất hiệu lực bản đệm vì không so sánh trước khi lưu, còn các nhánh trả sớm "không đổi gì" (món `UNCHANGED`, đặt đúng tình trạng nhận đơn đang có) không làm mất hiệu lực bản đệm.
+- **FR-022**: Khi đọc mà Redis lỗi hoặc không trả lời trong 500 ms, hệ thống MUST đọc cơ sở dữ liệu, trả kết quả bình thường và ghi log cảnh báo. Nếu thao tác đọc Redis đã lỗi hoặc quá hạn, lượt đọc đó MUST bỏ qua bước nạp lại bản đệm, để một lượt đọc chỉ chịu một lần chờ. Bản đệm không đọc được MUST bị xóa và dữ liệu được đọc lại từ cơ sở dữ liệu. **Ngoại lệ đã biết** (chấp nhận): khi service khởi động lúc Redis treo (chưa từng nối được), các lượt đọc đồng thời có thể chờ nối tiếp.
 - **FR-022a**: Khi Redis hoạt động, lượt đọc chạy đồng thời với thao tác ghi MUST NOT nạp bản cũ vào bản đệm chi tiết quán hay thực đơn. Cơ chế: số thế hệ theo quán (khóa `restaurant:gen::{id}`) tăng ở mỗi thao tác ghi của FR-020; lượt đọc chỉ nạp bản đệm khi số này không đổi từ trước lúc nó đọc cơ sở dữ liệu, và việc kiểm cùng nạp là một thao tác nguyên tử.
 
 **Gateway, lỗi và kiểm thử**
@@ -278,8 +285,8 @@ Là khách, khi chủ quán đổi giá, đánh dấu hết món, sửa thực �
 - **SC-004**: 100% từ khóa thử gõ không dấu, có dấu, chữ hoa hoặc chữ thường của cùng một tên cho cùng tập kết quả.
 - **SC-005**: 100% kết quả khi kết hợp bộ lọc thỏa đồng thời mọi điều kiện đã chọn, và không quán hay món thỏa điều kiện nào bị thiếu.
 - **SC-006**: Khi Redis hoạt động, 100% loại thao tác ghi liệt kê ở FR-020 được phản ánh ở lần đọc kế tiếp, không phải chờ hết thời gian sống, kể cả khi có lượt đọc chạy đồng thời.
-- **SC-007**: Kiểm thử tự động và kịch bản qua Gateway bao phủ mọi Acceptance Scenario; tất cả đều đạt.
-- **SC-008**: Khi Redis dừng, 100% lượt xem chi tiết quán, thực đơn, loại hình trả đúng dữ liệu và 100% thao tác ghi hợp lệ vẫn thành công.
+- **SC-007**: Mọi Acceptance Scenario được bao phủ bằng kiểm thử tự động, kịch bản qua Gateway hoặc bước kiểm tay có ghi kết quả vào `specs/006-khach-xem-quan/ket-qua-smoke.md` (ngày, lệnh đã dùng, kết quả); tất cả đều đạt.
+- **SC-008**: Khi Redis dừng, 100% lượt xem chi tiết quán, thực đơn, loại hình trả đúng dữ liệu và 100% thao tác ghi hợp lệ vẫn thành công (ở mức restaurant-service; qua Gateway, khi Redis dừng các đường cần đăng nhập vẫn trả `503` theo hành vi của tính năng 001).
 
 ## Assumptions
 
