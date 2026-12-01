@@ -611,3 +611,60 @@ Chi tiết và phương án đã loại ở `specs/005-thuc-don/research.md`. **
 - Job phát outbox lên Kafka (dọn dữ liệu thử trước); quyết định `DishRemoved` (ĐM-03) trước khi làm flash sale.
 - Đường để service khác kiểm trạng thái món; đường cho Admin liệt kê mọi quán.
 - Dọn dữ liệu thử của smoke (14.3) và đổi mật khẩu dev trước khi demo.
+
+## 15. Dữ liệu mẫu cho môi trường dev (2026-12-01)
+
+Mục này thay tình trạng "dữ liệu thử còn trong database" ở gạch đầu dòng cuối mục 14.3 và việc "dọn dữ liệu thử" ở mục 14.4. Việc đổi mật khẩu dev trước khi demo vẫn còn.
+
+### 15.1 Đã dọn
+
+`scripts/clean-test-data.ps1 -Apply` (đã sao lưu hai database vào `data/backup/` trước khi xóa):
+
+| Database | Bảng: trước → sau |
+| --- | --- |
+| `identity_db` | `users` 205 → 4; `user_roles` 205 → 4; `refresh_tokens` 818 → 147; `outbox_events` 204 → 3 |
+| `restaurant_db` | `restaurants` 131 → 0; `restaurant_cuisines` 205 → 0; `restaurant_documents` 358 → 0; `menu_categories` 36 → 0; `outbox_events` 194 → 0 |
+
+Tệp giấy tờ ở máy host 308 → 0; ở volume 44 → 2. Hai tệp còn sót là do lỗi BOM và `\r` ở mục 15.4, đã sửa trong script. Sau khi tạo dữ liệu mẫu, volume không còn tệp mồ côi (xem 15.2).
+
+### 15.2 Số liệu sau khi tạo dữ liệu mẫu
+
+| Đối tượng | Số liệu |
+| --- | --- |
+| Tài khoản (`identity_db`) | 16: Admin seed, 3 tài khoản cũ được giữ, 12 chủ quán `mau.quan01` đến `mau.quan12@example.com` |
+| Quán | 12 (mã 144 đến 155 sau lần dựng lại ở 15.3; mã đổi sau mỗi lần dựng lại): 10 `APPROVED`/`OPEN`, 1 `APPROVED`/`PAUSED` (quán 11), 1 `PENDING`/`PAUSED` (quán 12) |
+| Loại hình, giấy tờ, danh mục | 15 dòng `restaurant_cuisines`, 24 giấy tờ, 33 danh mục |
+| Món | 116 dòng: 100 `APPROVED`, 13 `PENDING`, 1 `REJECTED`, 1 `REMOVED` và 1 món đã xóa mềm (quán 6, trạng thái `PENDING`) |
+| Sự kiện outbox | `restaurant_db` 113, `identity_db` 15 |
+| Tệp trong volume | 116 ảnh món (đều là ảnh giữ chỗ), 24 giấy tờ; chạy xem thử script dọn: 0 tệp mồ côi, 0 tệp thiếu |
+
+Các ca biên (a) đến (i) ghi ở đầu `scripts/seed-sample-data.ps1` đã kiểm qua API Admin và API chủ quán, đều đạt. Ảnh công khai của một món đã duyệt trả `200`, `image/jpeg`; của món chờ duyệt và món đã xóa mềm trả `404`. Chạy script tạo dữ liệu thêm một lần sau khi đã đủ: số dòng và mã băm nội dung các bảng quán, món, danh mục, giấy tờ, loại hình, outbox không đổi, số tệp không đổi, quán 6 vẫn đúng 1 món xóa mềm. Ở các bảng đã so, chỉ mã băm của `users` đổi, khớp với việc đăng nhập cập nhật `last_login_at`.
+
+### 15.3 Hai script và cách chạy lại
+
+Điều kiện: container PostgreSQL chạy; riêng script tạo dữ liệu cần thêm `api-gateway`, `identity-service`, `restaurant-service`.
+
+```powershell
+# Tạo dữ liệu mẫu (chạy lại được; phần đã có được bỏ qua)
+$env:SEED_PASSWORD = '<mật khẩu chủ quán mẫu, dùng lại đúng giá trị của lần trước>'
+$env:SMOKE_ADMIN_PASSWORD = '<mật khẩu Admin>'
+.\scripts\seed-sample-data.ps1 -WhatIf     # chỉ xem kế hoạch
+.\scripts\seed-sample-data.ps1
+
+# Dọn dữ liệu thử, giữ dữ liệu mẫu mau.*
+.\scripts\clean-test-data.ps1              # xem thử, không xóa
+.\scripts\clean-test-data.ps1 -Apply       # sao lưu rồi xóa
+
+# Dựng lại dữ liệu mẫu từ đầu: -IncludeSample xóa cả tài khoản mau.* và dữ liệu của chúng
+.\scripts\clean-test-data.ps1 -IncludeSample
+.\scripts\clean-test-data.ps1 -Apply -IncludeSample
+.\scripts\seed-sample-data.ps1
+```
+
+**Trạng thái chuỗi dựng lại: đã chạy thật ngày hôm nay (2026-12-01), đạt.** `clean-test-data.ps1 -IncludeSample -Apply`: hai bản sao lưu qua ba kiểm tra (tệp tồn tại, lớn hơn 0 byte, đọc được bằng `pg_restore --list`); xóa 12 tài khoản, 12 quán, 33 danh mục, 116 món, 140 tệp trong volume; giữ 4 tài khoản. `seed-sample-data.ps1` từ trạng thái không còn dữ liệu mẫu: mã thoát 0, 220 giây, số liệu trùng bảng ở 15.2, các ca (a) đến (i) đạt, ảnh công khai của món đã duyệt trả `200`, volume 0 tệp mồ côi và 0 tệp thiếu. Bản sao lưu trong `data/backup/` chứa dữ liệu tài khoản: `.gitignore` đã bỏ qua `data/`, không được commit.
+
+### 15.4 Lưu ý
+
+- **Mỗi lần chạy smoke sau này lại để lại dữ liệu thử mới**, nên phải chạy lại `clean-test-data.ps1` (trước demo, trước khi làm 006 và trước khi bật job phát outbox).
+- **PowerShell 5.1 chèn BOM vào đầu và `\r` vào cuối luồng đẩy qua stdin.** Khi đẩy danh sách tên tệp vào container, tên đầu và tên cuối bị hỏng. Script dọn lọc đúng mẫu `<UUID>.<đuôi>` bằng `grep -o` rồi kiểm lại tệp đã xóa.
+- **PowerShell 5.1 ném `Argument types do not match` khi bọc `@(...)` quanh `List[object]`.** Dùng `.ToArray()`. Hàm trả mảng bằng `return ,$list.ToArray()` thì nơi gọi không được bọc thêm `@(...)`, nếu không sẽ thành mảng lồng mảng.
