@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import java.io.IOException;
+import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import vn.giaodoan.restaurant.document.RestaurantDocument;
 import vn.giaodoan.restaurant.document.RestaurantDocumentRepository;
+import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
 import vn.giaodoan.restaurant.support.MerchantIntegrationTest;
 import vn.giaodoan.restaurant.support.RestaurantRequests;
 import vn.giaodoan.restaurant.support.RestaurantRequests.Multipart;
@@ -869,5 +871,236 @@ class RestaurantLogLeakTest extends MerchantIntegrationTest {
             assertThat(((Logger) LoggerFactory.getLogger(name)).getLevel()).as(name).isEqualTo(Level.DEBUG);
         }
         assertThat(originalLevels).as("mức cũ đã được ghi lại để khôi phục").containsKeys(WEB_LOGGER, APP_LOGGER);
+    }
+
+    // ===== thực đơn (tính năng 005, T088) =====
+    // Luồng món không được đưa vào log: nội dung ảnh, đường dẫn kho ảnh, khóa <UUID>.<jpg|png>, token Authorization hay
+    // thân yêu cầu (tên, mô tả, tên tệp gốc, lý do, phần multipart). ETag mang khóa tệp hợp lệ theo
+    // contracts/dish-image.md nên header phản hồi 200/304 không bị quét khóa.
+
+    private static final String DISH_CONTENT = "ZZ-NOI-DUNG-ANH-MON-KHONG-DUOC-LO-ZZ";
+    private static final String DISH_NAME = "Mon Rieng ZZQ-TEN-MON";
+    private static final String DISH_DESCRIPTION = "ZZQ-MO-TA-MON-KHONG-DUOC-GHI-LOG";
+    private static final String DISH_FILE_NAME = "anh-ZZQ-TEN-TEP-ANH.png";
+    private static final String DISH_REASON = "ZZQ-LY-DO-MON-KHONG-DUOC-GHI-LOG";
+    private static final String TOKEN = "ZZQ-TOKEN-KHONG-DUOC-GHI-LOG.abc.def";
+    private static final String MULTIPART_PART = "Content-Disposition: form-data";
+    private static final String ADMIN_DISH = "/admin/dishes/";
+
+    private static byte[] imageWithMarker(byte[] header, long size) {
+        byte[] marker = DISH_CONTENT.getBytes(StandardCharsets.US_ASCII);
+        byte[] data = TestFiles.padded(header, size);
+        System.arraycopy(marker, 0, data, header.length, marker.length);
+        return data;
+    }
+
+    private static byte[] dishPng() {
+        return imageWithMarker(TestFiles.PNG_HEADER, 200);
+    }
+
+    private static Multipart leakyDish(byte[] image) {
+        return new Multipart()
+                .field("name", DISH_NAME)
+                .field("description", DISH_DESCRIPTION)
+                .field("price", "55000")
+                .file("image", DISH_FILE_NAME, "image/png", image);
+    }
+
+    private static List<Needle> dishPathNeedles() {
+        String dir = dishImagesDir().toString();
+        List<Needle> needles = new ArrayList<>();
+        add(needles, "đường dẫn kho ảnh", dir, dir.replace('\\', '/'), dir.replace("\\", "\\\\"),
+                dishImagesDir().getFileName().toString());
+        return needles;
+    }
+
+    /** Quét một bản ghi log hoặc một thân lỗi của luồng thực đơn. */
+    private static List<String> dishLeaksInLog(String where, String text, List<String> keys) {
+        List<String> found = new ArrayList<>();
+        scan(found, where, text, dishPathNeedles());
+        scan(found, where, text, keyNeedles(keys));
+        byte[] marker = DISH_CONTENT.getBytes(StandardCharsets.US_ASCII);
+        List<Needle> needles = new ArrayList<>();
+        add(needles, "nội dung ảnh (chữ)", DISH_CONTENT);
+        add(needles, "nội dung ảnh (hex)", hex(marker, false), hex(marker, true));
+        add(needles, "nội dung ảnh (base64)", base64Forms(DISH_CONTENT).toArray(String[]::new));
+        add(needles, "token Authorization", TOKEN);
+        add(needles, "thân yêu cầu (tên món)", DISH_NAME);
+        add(needles, "thân yêu cầu (mô tả)", DISH_DESCRIPTION);
+        add(needles, "thân yêu cầu (tên tệp gốc)", DISH_FILE_NAME);
+        add(needles, "thân yêu cầu (lý do)", DISH_REASON);
+        add(needles, "thân yêu cầu (phần multipart)", MULTIPART_PART);
+        scan(found, where, text, needles);
+        return found;
+    }
+
+    /** Gom khóa của tệp đang có trong kho ảnh và mọi {@code image_url} đã lưu (gọi trước khi tệp cũ bị xóa). */
+    private void collectKeys(LinkedHashSet<String> keys) {
+        keys.addAll(StoreState.filesIn(dishImagesDir()));
+        keys.addAll(jdbc.queryForList("SELECT image_url FROM dishes WHERE image_url IS NOT NULL", String.class));
+    }
+
+    private void assertNoDishLeaks(LinkedHashSet<String> keys) {
+        assertCaptureIsLive();
+        assertThat(keys).as("có khóa ảnh để phép quét bắt được").isNotEmpty()
+                .allMatch(k -> k.matches("[0-9a-f-]{36}\\.(png|jpg)"));
+        List<String> problems = new ArrayList<>();
+        for (ILoggingEvent event : events()) {
+            problems.addAll(dishLeaksInLog("log " + event.getLevel() + " " + event.getLoggerName(), text(event),
+                    List.copyOf(keys)));
+        }
+        assertThat(problems).as("rò rỉ trong log của luồng thực đơn").isEmpty();
+    }
+
+    /** Gửi yêu cầu kèm header {@code Authorization} như Gateway chuyển tiếp. */
+    private Response sendWithToken(HttpRequest request) {
+        return send(HttpRequest.newBuilder(request, (name, value) -> true)
+                .header("Authorization", "Bearer " + TOKEN).build());
+    }
+
+    private Response dishUpload(String method, String path, Multipart body) {
+        return sendWithToken(multipartRequest(method, path, owner(), body, false));
+    }
+
+    private Response imageGet(String path, Identity who, String... extraHeaders) {
+        return getWith(path, who, Stream.concat(Stream.of("Authorization", "Bearer " + TOKEN),
+                Stream.of(extraHeaders)).toArray(String[]::new));
+    }
+
+    private Response adminDecision(String path, String json) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .header("X-User-Id", admin().userId().toString())
+                .header("X-User-Roles", admin().roles())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+        return sendWithToken(builder.build());
+    }
+
+    private void approvedShop() {
+        fixtures().restaurant(OWNER).approval(ApprovalStatus.APPROVED).create();
+    }
+
+    private long createLeakyDish() {
+        return expect("thêm món", 201, dishUpload("POST", RestaurantRequests.DISHES_PATH, leakyDish(dishPng())))
+                .json().get("id").asLong();
+    }
+
+    private long dishVersion(long dishId) {
+        return jdbc.queryForObject("SELECT version FROM dishes WHERE id = ?", Long.class, dishId);
+    }
+
+    @Test
+    void creatingEditingReviewingAndDownloadingADishLeaksNothingIntoTheLog() {
+        approvedShop();
+        LinkedHashSet<String> keys = new LinkedHashSet<>();
+        long id = createLeakyDish();
+        collectKeys(keys);
+        String ownerImage = RestaurantRequests.dishPath(id) + "/image";
+
+        assertThat(trackFile("chủ quán tải ảnh", imageGet(ownerImage, owner())).status()).isEqualTo(200);
+        assertThat(trackFile("Admin tải ảnh", imageGet(ADMIN_DISH + id + "/image", admin())).status()).isEqualTo(200);
+        expect("Admin từ chối món", 200, adminDecision(ADMIN_DISH + id + "/reject", reasonJson(DISH_REASON)));
+        expect("sửa món kèm ảnh mới", 200, dishUpload("PUT", RestaurantRequests.dishPath(id),
+                RestaurantRequests.validDishEdit(dishVersion(id))
+                        .replaceField("name", DISH_NAME + " 2")
+                        .replaceField("description", DISH_DESCRIPTION + " 2")
+                        .file("image", DISH_FILE_NAME, "image/jpeg", imageWithMarker(TestFiles.JPEG_HEADER, 300))));
+        collectKeys(keys);
+        Response approved = expect("Admin duyệt món", 200, adminDecision(ADMIN_DISH + id + "/approve", ""));
+        assertThat(approved.json().get("approvalStatus").asString()).isEqualTo("APPROVED");
+
+        Response publicImage = trackFile("ảnh công khai", imageGet("/dishes/" + id + "/image", Identity.anonymous()));
+        assertThat(publicImage.status()).isEqualTo(200);
+        assertThat(new String(publicImage.body(), StandardCharsets.ISO_8859_1)).contains(DISH_CONTENT);
+        Response notModified = trackFile("ảnh công khai 304",
+                imageGet("/dishes/" + id + "/image", Identity.anonymous(), "If-None-Match", publicImage.header("ETag")));
+        assertThat(notModified.status()).isEqualTo(304);
+
+        assertThat(keys).as("khóa của ảnh cũ và ảnh mới").hasSize(2);
+        assertNoDishLeaks(keys);
+    }
+
+    @Test
+    void rejectedDishUploadsLeakNothingIntoTheLog() {
+        approvedShop();
+        LinkedHashSet<String> keys = new LinkedHashSet<>();
+        long id = createLeakyDish();
+        collectKeys(keys);
+
+        expectError("ảnh không phải PNG", 400, "VALIDATION_ERROR", dishUpload("POST", RestaurantRequests.DISHES_PATH,
+                leakyDish(DISH_CONTENT.getBytes(StandardCharsets.US_ASCII))));
+        expectError("giá sai", 400, "VALIDATION_ERROR", dishUpload("POST", RestaurantRequests.DISHES_PATH,
+                leakyDish(dishPng()).replaceField("price", "-1")));
+        expectError("ảnh quá 5 MiB", 413, "PAYLOAD_TOO_LARGE", dishUpload("POST", RestaurantRequests.DISHES_PATH,
+                leakyDish(imageWithMarker(TestFiles.PNG_HEADER, 5 * TestFiles.MIB + 1))));
+        expectError("sửa món đang chờ duyệt", 409, "DISH_LOCKED", dishUpload("PUT", RestaurantRequests.dishPath(id),
+                RestaurantRequests.validDishEdit(dishVersion(id))
+                        .replaceField("description", DISH_DESCRIPTION)
+                        .file("image", DISH_FILE_NAME, "image/png", dishPng())));
+        collectKeys(keys);
+
+        assertNoDishLeaks(keys);
+    }
+
+    @Test
+    void aMissingDishImageLogsOnlyTheDishIdAndLeaksNothing() throws IOException {
+        approvedShop();
+        LinkedHashSet<String> keys = new LinkedHashSet<>();
+        long id = createLeakyDish();
+        expect("Admin duyệt món", 200, adminDecision(ADMIN_DISH + id + "/approve", ""));
+        collectKeys(keys);
+        Files.delete(dishImagesDir().resolve(keys.iterator().next()));
+
+        List<Response> failures = List.of(
+                expectError("chủ quán tải ảnh mất tệp", 500, "IMAGE_FILE_MISSING",
+                        imageGet(RestaurantRequests.dishPath(id) + "/image", owner())),
+                expectError("Admin tải ảnh mất tệp", 500, "IMAGE_FILE_MISSING",
+                        imageGet(ADMIN_DISH + id + "/image", admin())),
+                expectError("ảnh công khai mất tệp", 500, "IMAGE_FILE_MISSING",
+                        imageGet("/dishes/" + id + "/image", Identity.anonymous())));
+
+        for (Response failure : failures) {
+            assertThat(dishLeaksInLog("thân lỗi", headersText(failure) + bodyText(failure), List.copyOf(keys)))
+                    .isEmpty();
+        }
+        List<ILoggingEvent> errors = events().stream()
+                .filter(e -> e.getLoggerName().startsWith(APP_LOGGER) && e.getLevel() == Level.ERROR).toList();
+        assertThat(errors).as("mỗi lần tải một bản ghi ERROR").hasSize(3).allSatisfy(event -> {
+            assertThat(event.getFormattedMessage()).isEqualTo("Tệp ảnh của món " + id + " không còn trong kho");
+            assertThat(event.getArgumentArray()).containsExactly(id);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+        assertNoDishLeaks(keys);
+    }
+
+    static Stream<Arguments> dishLeaksTheCheckMustCatch() {
+        String dir = dishImagesDir().toString();
+        byte[] marker = DISH_CONTENT.getBytes(StandardCharsets.US_ASCII);
+        return Stream.of(
+                Arguments.of("đường dẫn kho ảnh", "Không mở được " + dir + "\\a.png"),
+                Arguments.of("tên thư mục tạm", "đọc " + dishImagesDir().getFileName() + " thất bại"),
+                Arguments.of("nội dung ảnh dạng chữ", "đầu tệp " + DISH_CONTENT),
+                Arguments.of("nội dung ảnh dạng hex", "byte " + hex(marker, false)),
+                Arguments.of("nội dung ảnh dạng base64", "data=" + Base64.getEncoder().encodeToString(marker)),
+                Arguments.of("token", "Authorization: Bearer " + TOKEN),
+                Arguments.of("tên món", "Read [name=" + DISH_NAME + "]"),
+                Arguments.of("mô tả", "Read [description=" + DISH_DESCRIPTION + "]"),
+                Arguments.of("tên tệp gốc", "tải lên " + DISH_FILE_NAME),
+                Arguments.of("lý do", "Read [ReviewRequest[reason=" + DISH_REASON + "]]"),
+                Arguments.of("phần multipart", MULTIPART_PART + "; name=\"price\""));
+    }
+
+    @ParameterizedTest(name = "bộ kiểm log thực đơn bắt được: {0}")
+    @MethodSource("dishLeaksTheCheckMustCatch")
+    void theDishLogCheckCatchesEachKindOfLeak(String kind, String leakyText) {
+        assertThat(dishLeaksInLog("log giả", leakyText, List.of())).as(kind).isNotEmpty();
+    }
+
+    @Test
+    void theDishLogCheckCatchesAStorageKeyAndAcceptsTheMissingFileMessage() {
+        String key = UUID.randomUUID() + ".jpg";
+
+        assertThat(dishLeaksInLog("log giả", "đã ghi " + key, List.of(key))).isNotEmpty();
+        assertThat(dishLeaksInLog("log sạch", "Tệp ảnh của món 12 không còn trong kho", List.of(key))).isEmpty();
     }
 }
