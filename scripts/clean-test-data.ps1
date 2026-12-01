@@ -8,18 +8,27 @@
   (đúng thứ tự khóa ngoại, mọi DELETE đều có điều kiện theo danh sách mã cụ thể), rồi xóa tệp của các quán đã xóa, rồi in số liệu trước và sau.
 
   Đối tượng bị xóa (chỉ những gì khớp mẫu dưới đây):
-    - Tài khoản có email khớp: smoke*@example.com, khach.thu*@example.com, chu.thu*@example.com, khoa.thu*@example.com, dk.*@example.com
+    - Tài khoản có email khớp: smoke*@example.com, khach.thu*@example.com, chu.thu*@example.com, khoa.thu*@example.com, dk.*@example.com,
+      t095-*@example.com, diag*@example.com
       (kèm refresh token, mã xác thực, địa chỉ, vai trò, sự kiện outbox User của các tài khoản đó).
     - Quán có tên chứa Smoke4, Smoke5, T095 (không phân biệt hoa thường) hoặc thuộc chủ quán thử bị xóa ở trên
       (kèm danh mục, món, giấy tờ, loại hình, sự kiện outbox của quán và món, tệp giấy tờ, tệp ảnh món).
-  Luôn giữ: Admin seed (admin@giaodoan.local), mọi email bắt đầu bằng "mau." (dữ liệu mẫu của seed-sample-data.ps1) và quán của họ,
-  mọi thứ không khớp mẫu. Tệp mồ côi (không có bản ghi) và tệp .part được liệt kê là nghi vấn, KHÔNG bị xóa.
+  Luôn giữ: Admin seed (admin@giaodoan.local), mọi email bắt đầu bằng "mau." (dữ liệu mẫu của seed-sample-data.ps1) và quán của họ
+  (trừ khi có -IncludeSample), mọi thứ không khớp mẫu (ví dụ ten.dai.thu, ducmanh, bogiaoduc).
+  Tệp mồ côi (không có bản ghi) và tệp .part được liệt kê là nghi vấn, KHÔNG bị xóa.
+
+  Khi -Apply: bản sao lưu phải qua kiểm tra (tệp dump tồn tại ở máy host, kích thước > 0, đọc được bằng pg_restore --list)
+  thì mới xóa; sai điều nào thì dừng, không xóa gì.
 
   Không bao giờ: docker compose down -v, xóa volume hay database, sửa schema, TRUNCATE, DELETE không có điều kiện.
   Điều kiện: container PostgreSQL đang chạy (mặc định food-delivery-postgres-1). Dùng docker exec, không cần cổng máy 5434.
 
 .PARAMETER Apply
   Thực sự sao lưu và xóa. Thiếu tham số này thì chỉ xem thử.
+
+.PARAMETER IncludeSample
+  Mặc định tắt. Bật thì xóa cả tài khoản mau.* và dữ liệu của chúng (quán, danh mục, món, ảnh, giấy tờ, sự kiện), dùng để
+  dựng lại dữ liệu mẫu từ seed-sample-data.ps1. Admin seed vẫn luôn được giữ.
 
 .PARAMETER PgContainer
   Tên container PostgreSQL. Mặc định food-delivery-postgres-1.
@@ -36,6 +45,7 @@
 [CmdletBinding()]
 param(
     [switch]$Apply,
+    [switch]$IncludeSample,
     [string]$PgContainer = 'food-delivery-postgres-1',
     [string]$DocumentsDir = $env:RESTAURANT_DOCUMENTS_DIR,
     [string]$ImagesDir = $env:RESTAURANT_IMAGES_DIR,
@@ -140,6 +150,7 @@ $volDocs = Get-VolumeName 'restaurant_documents'
 $volImgs = Get-VolumeName 'restaurant_images'
 
 $modeText = if ($Apply) { 'ÁP DỤNG (sẽ xóa thật)' } else { 'XEM THỬ (không xóa gì)' }
+if ($IncludeSample) { $modeText += ', KÈM DỮ LIỆU MẪU mau.*' }
 Write-Host "== clean-test-data.ps1 – chế độ: $modeText" -ForegroundColor Yellow
 Write-Host "   container: $script:Pg ($script:PgImage); thư mục giấy tờ: $DocumentsDir; thư mục ảnh: $ImagesDir"
 Write-Host "   volume giấy tờ: $(if ($volDocs) { $volDocs } else { '(không có)' }); volume ảnh: $(if ($volImgs) { $volImgs } else { '(không có)' })"
@@ -148,7 +159,10 @@ Write-Host "   volume giấy tờ: $(if ($volDocs) { $volDocs } else { '(không 
 # 1. identity_db: tài khoản
 # ---------------------------------------------------------------------------------------------------------------
 
-$testUserWhere = "(email like 'smoke%@example.com' or email like 'khach.thu%@example.com' or email like 'chu.thu%@example.com' or email like 'khoa.thu%@example.com' or email like 'dk.%@example.com') and email not like 'mau.%' and email <> 'admin@giaodoan.local'"
+$testUserWhere = "(email like 'smoke%@example.com' or email like 'khach.thu%@example.com' or email like 'chu.thu%@example.com' or email like 'khoa.thu%@example.com' or email like 'dk.%@example.com' or email like 't095-%@example.com' or email like 'diag%@example.com'"
+if ($IncludeSample) { $testUserWhere += " or email like 'mau.%'" }
+$testUserWhere += ") and email <> 'admin@giaodoan.local'"
+if (-not $IncludeSample) { $testUserWhere += " and email not like 'mau.%'" }
 
 $rows = Get-Rows 'identity_db' "select id, email, full_name, status, to_char(created_at at time zone 'UTC','YYYY-MM-DD HH24:MI') from users where $testUserWhere order by id"
 $delUsers = @($rows | ForEach-Object { [pscustomobject]@{ Ma = [long]$_[0]; Email = $_[1]; HoTen = $_[2]; TrangThai = $_[3]; Tao = $_[4] } })
@@ -311,12 +325,20 @@ foreach ($db in @('identity_db', 'restaurant_db')) {
     $target = Join-Path $BackupDir "$db-$stamp.dump"
     & docker cp "${script:Pg}:$inside" $target
     if ($LASTEXITCODE -ne 0) { throw "docker cp $db lỗi" }
-    $check = @(& docker exec $script:Pg pg_restore -l $inside)
-    if ($LASTEXITCODE -ne 0 -or $check.Count -lt 10) { throw "Bản sao lưu $db không đọc được; dừng, chưa xóa gì" }
     & docker exec $script:Pg rm -f $inside | Out-Null
+    # Kiểm bản sao lưu ở máy host TRƯỚC khi xóa bất cứ thứ gì: tồn tại, > 0 byte, đọc được bằng pg_restore --list
+    if (-not (Test-Path -LiteralPath $target)) { throw "Bản sao lưu $db không có ở $target; dừng, chưa xóa gì" }
     $size = (Get-Item -LiteralPath $target).Length
     if ($size -le 0) { throw "Bản sao lưu $db rỗng; dừng, chưa xóa gì" }
-    Write-Host ("Đã sao lưu {0}: {1} ({2:N0} byte)" -f $db, $target, $size) -ForegroundColor Green
+    $verify = "/tmp/verify-$db-$stamp.dump"
+    & docker cp $target "${script:Pg}:$verify"
+    if ($LASTEXITCODE -ne 0) { throw "Không đưa bản sao lưu $db vào container để kiểm; dừng, chưa xóa gì" }
+    $listing = @(& docker exec $script:Pg pg_restore --list $verify)
+    $listExit = $LASTEXITCODE
+    & docker exec $script:Pg rm -f $verify | Out-Null
+    $entries = @($listing | Where-Object { $_ -and -not $_.StartsWith(';') }).Count
+    if ($listExit -ne 0 -or $entries -lt 10) { throw "Bản sao lưu $db không đọc được bằng pg_restore --list (thoát $listExit, $entries mục); dừng, chưa xóa gì" }
+    Write-Host ("Đã sao lưu và kiểm {0}: {1} ({2:N0} byte, {3} mục pg_restore --list)" -f $db, $target, $size, $entries) -ForegroundColor Green
 }
 
 function Invoke-SqlFile([string]$Db, [string]$Name, [string]$Sql) {
@@ -381,9 +403,13 @@ Write-Host "Đã xóa $deletedHost tệp ở host."
 
 function Remove-VolumeFiles([string]$Volume, [string[]]$Names) {
     if ([string]::IsNullOrEmpty($Volume) -or @($Names).Count -eq 0) { return }
-    # tên tệp (UUID, an toàn) đi qua stdin; xargs xóa từng tệp trong /d
-    ($Names -join "`n") | & docker run --rm -i -v "${Volume}:/d" --entrypoint sh $script:PgImage -c 'cd /d && xargs -r rm -f --'
+    # Tên tệp (UUID) đi qua stdin. PowerShell 5.1 chèn BOM vào đầu và \r vào cuối luồng nên tên đầu và tên cuối hỏng;
+    # grep -o chỉ giữ đúng chuỗi <UUID>.<đuôi>, bỏ mọi ký tự thừa, rồi xargs xóa từng tệp trong /d.
+    ($Names -join "`n") | & docker run --rm -i -v "${Volume}:/d" --entrypoint sh $script:PgImage -c 'cd /d && grep -oE ''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|png|jpg|jpeg)'' | xargs -r rm -f --'
     if ($LASTEXITCODE -ne 0) { throw "Xóa tệp trong volume $Volume lỗi" }
+    # Kiểm lại: tệp vừa xóa không được còn trong volume
+    $left = @(Get-VolumeFiles $Volume | Where-Object { $Names -contains $_ })
+    if ($left.Count -gt 0) { throw "Volume $Volume còn $($left.Count) tệp lẽ ra đã xóa: $($left -join ', ')" }
 }
 $volDocNames = @($plannedVol | Where-Object { $_.Loai -eq 'giấy tờ' } | ForEach-Object { $_.Tep })
 $volImgNames = @($plannedVol | Where-Object { $_.Loai -eq 'ảnh món' } | ForEach-Object { $_.Tep })

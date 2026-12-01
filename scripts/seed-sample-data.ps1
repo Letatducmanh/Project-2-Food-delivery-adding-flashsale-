@@ -744,6 +744,13 @@ try {
     if ($null -eq $cuisines -or $cuisines.Count -ne 12) { throw "GET /cuisine-types không trả 12 loại hình (Gateway và restaurant-service đã chạy chưa?)." }
     $cuisineIds = @($cuisines | ForEach-Object { [long]$_.id })
 
+    # Dừng ngay nếu Admin không đăng nhập được, trước khi tạo bất cứ thứ gì
+    $adminCheck = Get-Login $adminEmail $AdminPassword
+    if ($adminCheck.Status -ne 200 -or -not $adminCheck.Json.accessToken) {
+        Write-Host "Không đăng nhập được Admin (mã $($adminCheck.Status)): AdminPassword/SMOKE_ADMIN_PASSWORD không khớp mật khẩu Admin trong identity_db. Chưa tạo gì." -ForegroundColor Red
+        exit 2
+    }
+
     foreach ($r in $Restaurants) {
         $label = "quán $($r.N) ($($r.Name))"
         Write-Host ''
@@ -849,9 +856,9 @@ finally {
 
 Write-Host ''
 Write-Host '== TÓM TẮT ==' -ForegroundColor Yellow
-Write-Grid $summary @("So", "MaQuan", "Quan", "TrangThai", "APPROVED", "PENDING", "REJECTED", "REMOVED", "Het", "KhongDM", "GhiChu")
+Write-Grid $summary.ToArray() @("So", "MaQuan", "Quan", "TrangThai", "APPROVED", "PENDING", "REJECTED", "REMOVED", "Het", "KhongDM", "GhiChu")
 Write-Host ""
-Write-Grid $summary @("So", "LoaiHinh")
+Write-Grid $summary.ToArray() @("So", "LoaiHinh")
 Write-Host ("Thời gian: {0:N0} giây" -f $clock.Elapsed.TotalSeconds)
 if ($failures.Count -gt 0) {
     Write-Host ''
