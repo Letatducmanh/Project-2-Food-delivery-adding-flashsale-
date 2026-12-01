@@ -13,7 +13,7 @@ import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
-/** Thuộc tính {@code app.public-cache.*} (tính năng 006, research.md D40): mặc định và TTL phải dương. */
+/** Thuộc tính {@code app.public-cache.*} (tính năng 006, research.md D40): mặc định và TTL từ 1 mili giây trở lên. */
 class PublicCachePropertiesTest {
 
     private static PublicCacheProperties bind(Map<String, String> source) {
@@ -45,6 +45,8 @@ class PublicCachePropertiesTest {
             "restaurant-ttl, -1s",
             "cuisine-types-ttl, 0s",
             "cuisine-types-ttl, -24h",
+            "restaurant-ttl, 500us",
+            "cuisine-types-ttl, 500us",
     })
     void aTtlThatIsNotPositiveStopsTheBinding(String name, String value) {
         assertThatThrownBy(() -> bind(Map.of("app.public-cache." + name, value)))

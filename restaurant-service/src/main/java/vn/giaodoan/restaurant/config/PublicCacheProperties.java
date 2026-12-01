@@ -11,8 +11,8 @@ import org.springframework.validation.annotation.Validated;
 /**
  * Thuộc tính {@code app.public-cache.*}: thời gian sống của đệm đường đọc công khai (research.md D40).
  *
- * @param restaurantTtl   thời gian sống của đệm chi tiết quán và thực đơn (mặc định 10 phút); phải dương
- * @param cuisineTypesTtl thời gian sống của đệm danh sách loại hình (mặc định 24 giờ); phải dương
+ * @param restaurantTtl   thời gian sống của đệm chi tiết quán và thực đơn (mặc định 10 phút); từ 1 mili giây trở lên
+ * @param cuisineTypesTtl thời gian sống của đệm danh sách loại hình (mặc định 24 giờ); từ 1 mili giây trở lên
  */
 @ConfigurationProperties("app.public-cache")
 @Validated
@@ -25,9 +25,10 @@ public record PublicCacheProperties(
         requirePositive(cuisineTypesTtl, "app.public-cache.cuisine-types-ttl");
     }
 
+    /** Redis nhận thời gian sống tính bằng mili giây, nên giá trị dưới 1 mili giây cũng bị từ chối. */
     private static void requirePositive(Duration ttl, String name) {
-        if (ttl != null && (ttl.isZero() || ttl.isNegative())) {
-            throw new IllegalArgumentException(name + " phải dương");
+        if (ttl != null && ttl.toMillis() < 1) {
+            throw new IllegalArgumentException(name + " phải từ 1 mili giây trở lên");
         }
     }
 }
