@@ -76,6 +76,7 @@ public abstract class RestaurantIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("app.documents.dir", () -> DOCUMENTS_DIR.toString());
         registry.add("app.dish-images.dir", () -> DISH_IMAGES_DIR.toString());
+        RedisTestSupport.register(registry);
     }
 
     @LocalServerPort
@@ -267,6 +268,9 @@ public abstract class RestaurantIntegrationTest {
         jdbc.update("DELETE FROM restaurants");
         emptyDir(DOCUMENTS_DIR);
         emptyDir(DISH_IMAGES_DIR);
+        // Đệm Redis (tính năng 006): gỡ tạm dừng còn sót của test trước rồi xóa mọi khóa
+        RedisTestSupport.unpause();
+        RedisTestSupport.flushAll();
     }
 
     private static void emptyDir(Path dir) {

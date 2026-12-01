@@ -223,7 +223,7 @@ class RestaurantRoutesTest extends GatewayIntegrationTest {
     }
 
     @ParameterizedTest(name = "CUSTOMER vào {0} (không có luật) → 200")
-    @ValueSource(strings = {"/restaurants/42", "/restaurants/mexico"})
+    @ValueSource(strings = {"/restaurants/42/orders", "/restaurants/mexico"})
     void aPathWithoutARuleOnlyNeedsLogin(String path) {
         as("5", "CUSTOMER").get().uri(BASE + path)
                 .exchange()

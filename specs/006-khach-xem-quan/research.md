@@ -88,7 +88,7 @@ Chưa đo: Redis dừng trong mạng Docker Compose (phân giải tên `redis` k
 | `role-rules` | `/restaurants/me`, `/restaurants/me/**` → `MERCHANT`; `/admin/**` → `ADMIN`. Chuỗi công khai có thứ tự cao hơn chuỗi mặc định, nên mẫu công khai **không được** khớp `me` |
 | Giới hạn tần suất | Route chung `restaurant-service` có `RequestSize` 1MB và `RequestRateLimiter` 10/20, khóa `PrincipalOrIpKeyResolver`. Đường công khai không có danh tính nên khóa theo địa chỉ (`ip:`) kể cả khi người gọi đã đăng nhập |
 | Route mới cần? | Không: bốn đường đọc rơi vào route chung |
-| Test hiện có dùng bốn đường sắp công khai làm "đường cần đăng nhập" | Không thấy (tìm trong test của ba module, `scripts/`, `frontend/src`) |
+| Test hiện có dùng bốn đường sắp công khai làm "đường cần đăng nhập" | Có một chỗ: `api-gateway/src/test/java/vn/giaodoan/gateway/security/RestaurantRoutesTest.java:226` (`aPathWithoutARuleOnlyNeedsLogin`) dùng `/restaurants/42`; phát hiện khi chạy test ở T025 (lần tìm trước ghi nhầm là không có), đổi thành `/restaurants/42/orders` (sinh viên duyệt, 2026-12-01). `scripts/`, `frontend/src`: không thấy |
 | Redis dừng (hành vi 001) | Đường cần đăng nhập trả **503**; đường công khai vẫn chạy, chậm thêm khoảng 0,5 giây, không giới hạn tần suất (`docs/tien-do-thiet-ke-csdl.md` mục 10, `specs/001-nen-tang-he-thong/doi-chieu.md`) |
 
 Hệ quả cho spec: **thao tác ghi của chủ quán và Admin không đi qua được Gateway khi Redis dừng** (503 ở Gateway). Story 6 kịch bản 9 và vế "ghi vẫn thành công" của SC-008 chỉ kiểm được ở mức service (test tự động và gọi thẳng cổng 8084 ở chế độ máy host). Spec đã ghi rõ (sửa tay 2026-12-01).

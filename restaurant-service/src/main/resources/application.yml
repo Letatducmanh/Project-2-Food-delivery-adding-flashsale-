@@ -19,6 +19,18 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  # Redis chỉ là đệm của đường đọc công khai (tính năng 006, research.md D40). Cổng 6380 là cổng host của Redis trong
+  # Docker Compose; Compose đặt lại host và cổng cho container
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      # Thời hạn chờ áp cho cả lượt đọc và lượt ghi (spec FR-022)
+      timeout: 500ms
+      connect-timeout: 500ms
+      # Không dùng kho Redis (repository); tắt để Spring Data không quét cạnh JPA
+      repositories:
+        enabled: false
   servlet:
     multipart:
       # Vòng ngoài cho hai tệp giấy tờ mỗi lần nộp hồ sơ (research.md D8). "21MB" là kiểu DataSize của Spring,
@@ -43,6 +55,11 @@ server:
 management:
   server:
     port: 8085
+  # Redis hỏng không làm service hỏng: đường đọc quay về database (research.md D47), nên không đưa Redis vào
+  # /actuator/health, nếu không container bị đánh dấu unhealthy khi Redis dừng
+  health:
+    redis:
+      enabled: false
 
 eureka:
   client:
@@ -53,6 +70,11 @@ eureka:
     prefer-ip-address: true
 
 app:
+  public-cache:
+    # Thời gian sống của đệm đường đọc công khai (tính năng 006, research.md D40); phải dương, sai thì không khởi động.
+    # restaurant-ttl áp cho chi tiết quán và thực đơn
+    restaurant-ttl: 10m
+    cuisine-types-ttl: 24h
   documents:
     # Kho tệp giấy tờ. Trong Docker là /data/restaurant-documents (volume restaurant_documents); chạy từ IDE nên đặt
     # RESTAURANT_DOCUMENTS_DIR là đường dẫn tuyệt đối. Không đặt biến này thì dùng ./data/restaurant-documents (bị .gitignore).

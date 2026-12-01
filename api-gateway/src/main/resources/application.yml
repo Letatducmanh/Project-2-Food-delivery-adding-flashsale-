@@ -171,6 +171,14 @@ app:
     # Ảnh món công khai (tính năng 005, chỉ món đã duyệt; service tự kiểm): đường CHÍNH XÁC theo mẫu một món, một biến chỉ
     # nhận chữ số, không ký tự đại diện. Công khai cho mọi phương thức; restaurant-service tự trả 405 cho phương thức khác GET
       - /api/restaurant-service/dishes/{dishId:[0-9]+}/image
+    # Bốn đường đọc công khai của restaurant-service (tính năng 006): danh sách quán, tìm món, chi tiết quán, thực đơn.
+    # Đường CHÍNH XÁC, mã quán chỉ nhận chữ số nên /restaurants/me và /restaurants/me/** vẫn theo luật MERCHANT bên dưới.
+    # CẢNH BÁO: mẫu công khai khớp MỌI PHƯƠNG THỨC. Đường ghi có đường dẫn trùng một mẫu ở đây sẽ thành công khai, không
+    # cần token; restaurant-service hiện chỉ có GET ở bốn đường này (phương thức khác trả 405)
+      - /api/restaurant-service/restaurants
+      - /api/restaurant-service/dishes
+      - /api/restaurant-service/restaurants/{id:[0-9]+}
+      - /api/restaurant-service/restaurants/{id:[0-9]+}/menu
     # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
     denied-paths:
       - /api/*/actuator
