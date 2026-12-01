@@ -1,6 +1,6 @@
 # Quickstart: kiểm chứng tính năng 005 (Thực đơn và kiểm duyệt món)
 
-Hướng dẫn chạy và kiểm tra từng user story. Hợp đồng chi tiết: [contracts/menu-api.md](contracts/menu-api.md), [contracts/admin-dish-api.md](contracts/admin-dish-api.md), [contracts/dish-image.md](contracts/dish-image.md), [contracts/restaurant-events.md](contracts/restaurant-events.md), [contracts/gateway-delta.md](contracts/gateway-delta.md); dữ liệu: [data-model.md](data-model.md); quyết định: [research.md](research.md). Lệnh viết cho PowerShell trên Windows; dùng `curl.exe` (không phải alias `curl`). Chạy tự động các kịch bản ở mục 3 bằng `scripts/smoke-005.ps1` (mục 4: **kế hoạch**, script viết ở bước thực hiện sau khi bạn duyệt `tasks.md`).
+Hướng dẫn chạy và kiểm tra từng user story. Hợp đồng chi tiết: [contracts/menu-api.md](contracts/menu-api.md), [contracts/admin-dish-api.md](contracts/admin-dish-api.md), [contracts/dish-image.md](contracts/dish-image.md), [contracts/restaurant-events.md](contracts/restaurant-events.md), [contracts/gateway-delta.md](contracts/gateway-delta.md); dữ liệu: [data-model.md](data-model.md); quyết định: [research.md](research.md). Lệnh viết cho PowerShell trên Windows; dùng `curl.exe` (không phải alias `curl`). Chạy tự động các kịch bản ở mục 3 bằng `scripts/smoke-005.ps1` (mục 4).
 
 ## 1. Điều kiện
 
@@ -148,24 +148,67 @@ Mỗi dòng là một kịch bản của smoke (mục 4). `->` là điều mong 
 - Chủ quán đặt `PAUSED` (hoặc để mặc định `PAUSED` sau duyệt) rồi thêm món, đổi giá, tạo danh mục → vẫn thành công.
 - Sau các kịch bản lỗi: so `Get-ChildItem $env:RESTAURANT_IMAGES_DIR` với `select image_url from dishes`; không có tệp thừa và không có `.part` (trừ sau `kill -9` giữa lúc ghi, hạn chế như D2 của 004). Ảnh cũ sau khi thay phải đã bị xóa.
 
-## 4. Kế hoạch kịch bản `scripts/smoke-005.ps1` (chưa viết)
+## 4. Kịch bản `scripts/smoke-005.ps1`
 
-Theo mẫu `scripts/smoke-004.ps1`: tham số `-Gateway`, `-MarkdownOut`; thư mục tạm riêng; `curl.exe -F "tên=@tệp"` cho tệp và `--data-binary "@tệp"` cho JSON (UTF-8 không BOM); dữ liệu có hậu tố ngẫu nhiên (chạy lặp được); bảng kết quả "Kịch bản | Mong đợi | Thực tế | Kết quả"; thoát mã 0 (đạt hết), 1 (có kịch bản không đạt), 2 (điều kiện tiên quyết sai); kịch bản kiểm kho tệp ghi "không kiểm được" khi kho nằm trong volume Docker.
+Gọi qua Gateway thật bằng `curl.exe`, theo mẫu `scripts/smoke-004.ps1`. Script **không tự khởi động service**.
 
-| Khối | Nội dung | Số kịch bản dự kiến |
-|------|----------|---------------------|
-| Nền | Tạo hai chủ quán đã duyệt, một chủ quán chờ duyệt, một bị từ chối, một chưa nộp hồ sơ, một khách hàng; Admin có sẵn; tệp thử | khoảng 25 |
-| US5 danh mục | Mục US5 ở trên | khoảng 25 |
-| US1 thêm món, ảnh, quyền | Mục US1 | khoảng 35 |
-| US2 Admin duyệt, từ chối, sự kiện | Mục US2; kiểm `outbox_events` bằng `docker compose exec postgres psql` | khoảng 30 |
-| US3 sửa, gửi lại, ba vòng | Mục US3 | khoảng 30 |
-| US4 giá, còn/hết, xóa | Mục US4 | khoảng 30 |
-| US6 gỡ món, danh sách theo quán | Mục US6 | khoảng 20 |
-| Ảnh món | Mục "Ảnh món": công khai, chủ quán, Admin, bộ nhớ đệm, ETag, 30 yêu cầu liên tiếp, tệp mất | khoảng 30 |
-| Bảo mật qua Gateway | Header giả, JWT bị sửa, sai vai trò, không token | khoảng 10 |
-| Ngoài | Tạm ngưng nhận đơn, hai `curl.exe` song song duyệt cùng món, đo thời gian SC-001 (thêm món kèm ảnh 5 MiB, ngưỡng 5 giây) và SC-002 (3 lời gọi) | khoảng 10 |
+| Mục | Mô tả |
+|-----|-------|
+| Tham số | `-Gateway` (mặc định `http://localhost:8080`); `-MarkdownOut <tệp>` ghi bảng tổng theo khối, số đo, tài khoản thử và bảng "Khối, Kịch bản, Mong đợi, Thực tế, Kết quả" (ghi đè cả tệp) |
+| Mã thoát | `0` mọi kịch bản đạt (kịch bản "không kiểm được" không tính là trượt); `1` có kịch bản không đạt; `2` điều kiện tiên quyết hoặc tệp thử sai (gồm `flyway_schema_history` của `restaurant_db` khác `1,2,3`) |
+| Điều kiện | Hạ tầng Compose đang chạy (script đọc DB bằng `docker compose exec postgres psql`); ba service đã đăng ký Eureka; Admin dev có sẵn (script không tạo Admin) |
+| Dữ liệu | Hậu tố ngẫu nhiên (`smoke5<hậu tố>...`, tên quán và món chứa `Smoke5 <hậu tố>`), chạy lặp được. Mỗi lượt tạo 5 chủ quán, 1 khách hàng, 4 hồ sơ quán và **không xóa** dữ liệu; cuối lượt Admin từ chối hồ sơ quán còn chờ. Dọn theo mục 5 |
 
-Tổng dự kiến khoảng 245 kịch bản. Số liệu thật ghi vào `specs/005-thuc-don/ket-qua-smoke.md` khi chạy (theo mẫu `specs/004-nha-hang/ket-qua-smoke.md`).
+| Khối | Nội dung | Máy host | Docker |
+|------|----------|----------|--------|
+| Nền | Hai chủ quán đã duyệt, một chờ duyệt, một bị từ chối, một chưa nộp hồ sơ, một khách hàng; Admin; tệp thử | 26 | 26 |
+| US5 | Danh mục (mục US5), gồm chữ hoa có dấu và NFD | 41 | 41 |
+| US1 | Thêm món, ảnh, quyền (mục US1) | 54 | 54 (3 không kiểm được) |
+| US2 | Admin duyệt, từ chối, sự kiện `outbox_events` | 35 | 35 |
+| US3 | Sửa, gửi lại, ba vòng | 44 | 44 (3 không kiểm được) |
+| US4 | Giá, còn/hết, xóa | 50 | 50 (1 không kiểm được) |
+| US6 | Gỡ món, danh sách theo quán | 42 | 42 |
+| Ảnh món | Công khai, chủ quán, Admin, `Cache-Control`, `ETag`/`304`, 30 yêu cầu liên tiếp, tệp mất | 42 | 39 (3 không kiểm được) |
+| Bảo mật | Header giả, JWT bị sửa, sai vai trò, không token | 12 | 12 |
+| Ngoài | Tạm ngưng nhận đơn, hai `curl.exe` song song duyệt cùng món, SC-001, SC-002 | 10 | 10 |
+| **Tổng** | | **356** (356 đạt) | **353** (343 đạt, 0 không đạt, 10 không kiểm được) |
+
+Kết quả chạy thật: [ket-qua-smoke.md](ket-qua-smoke.md) (máy host, 2026-11-30) và [ket-qua-smoke-docker.md](ket-qua-smoke-docker.md) (Docker, 2026-12-01).
+
+### 4.1 Chế độ chạy từ máy host (kiểm được kho ảnh)
+
+Ba service chạy từ máy host, hạ tầng ở Compose. Container ứng dụng đang chạy thì dừng trước (cổng 8080 đang bị chiếm): `docker compose --profile gateway stop api-gateway identity-service restaurant-service`. Chạy ba service như `specs/004-nha-hang/quickstart.md` mục 2 (bắt buộc `-Duser.timezone=UTC`), đặt `RESTAURANT_IMAGES_DIR` là đường dẫn tuyệt đối cho restaurant-service, rồi chạy script **trong phiên PowerShell có cùng biến đó**:
+
+```powershell
+$env:RESTAURANT_IMAGES_DIR = "$PWD\data\restaurant-images"
+.\scripts\smoke-005.ps1 -MarkdownOut <tệp kết quả>
+```
+
+### 4.2 Chế độ Docker (service trong container)
+
+```powershell
+docker compose --profile gateway up -d --build      # chờ container healthy
+Remove-Item Env:RESTAURANT_IMAGES_DIR -ErrorAction SilentlyContinue
+.\scripts\smoke-005.ps1 -MarkdownOut specs\005-thuc-don\ket-qua-smoke-docker.md
+```
+
+Script chỉ đọc kho ảnh khi thư mục dùng chung với máy host. Trong Docker, kho nằm ở volume `restaurant_images` nên 10 kịch bản ghi "không kiểm được"; ca tệp mất không sinh ba dòng phụ (đối chiếu kho trước khi xóa, xóa tay tệp, trạng thái món sau đó) nên tổng ít hơn 3.
+
+| Bị bỏ qua | Số | Cách kiểm thay (làm tay sau khi chạy script) |
+|-----------|----|----------------------------------------------|
+| US1: tệp của món vừa thêm có trong kho; byte đúng ảnh đã gửi | 2 | `docker compose exec restaurant-service ls /data/restaurant-images` trước và sau một lần thêm món; tệp mới trùng `dishes.image_url`; `sha256sum` trong container bằng tệp đã gửi |
+| US1, US3: không có tệp mồ côi hay `.part` sau các ca lỗi | 2 | Đối chiếu danh sách tệp của volume với `select image_url from dishes`: khớp hai chiều, không `.part` (một lần ở cuối, không sau từng nhóm ca lỗi) |
+| US3: ảnh cũ đã bị xóa; ảnh mới có trong kho | 2 | Suy từ phép đối chiếu trên |
+| US4: giữ tệp của món xóa mềm | 1 | `image_url` của món có `deleted_at` còn trong volume |
+| Ảnh món: tệp mất trả `500 IMAGE_FILE_MISSING` qua ba đường | 3 | **Chưa có cách kiểm thay đã chạy**; ca này chỉ được kiểm ở chế độ máy host (và ở test tự động) |
+
+Kiểm ảnh còn sau khi khởi động lại: thêm một món kèm ảnh, `docker compose restart restaurant-service`, chờ `healthy`, tải lại ảnh và so byte (đã làm 2026-12-01: `200` đúng byte).
+
+### 4.3 Lưu ý khi viết script trên Windows PowerShell 5.1
+
+- **Dấu nháy kép bị mất khi truyền đối số cho chương trình ngoài.** `-H "If-None-Match: $etag"` (với `$etag` có nháy) tới `curl.exe` thành giá trị không nháy: service trả `200` thay vì `304`, và các kịch bản kiểu "không bao giờ `304`" đạt mà không chứng minh gì. Ghi header ra tệp UTF-8 không BOM rồi truyền `-H "@tệp"`; ca phủ định phải có ca đối chứng dương (`304`) đi trước.
+- Chuỗi tiếng Việt qua đối số dòng lệnh bị hỏng: trường chữ của biểu mẫu gửi bằng `-F "tên=<tệp"`, JSON bằng `--data-binary "@tệp"` (tệp UTF-8 không BOM); SQL truyền cho `psql` chỉ dùng dấu nháy đơn và ASCII.
+- Tệp `.ps1` chứa tiếng Việt phải lưu **UTF-8 có BOM**.
 
 ## 5. Dọn dẹp
 

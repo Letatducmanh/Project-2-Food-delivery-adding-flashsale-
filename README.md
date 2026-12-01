@@ -59,7 +59,7 @@ $env:EUREKA_URL = 'http://localhost:8761/eureka'
 
 Gateway trong container (profile `gateway`) không tới được identity-service chạy ở máy host (IP đăng ký Eureka không đi được từ container): chạy cả hai từ máy host, hoặc cả hai trong Compose. Biến mẫu cho identity-service nằm ở `.env.example`.
 
-Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md). Với `restaurant-service` (cần chạy thêm restaurant-service): `.\scripts\smoke-004.ps1` (299/299 kịch bản trên máy host, 2026-11-25). Hướng dẫn từng bước: [specs/004-nha-hang/quickstart.md](specs/004-nha-hang/quickstart.md).
+Kịch bản kiểm chứng đầu-cuối qua Gateway thật (gateway và identity-service đang chạy): `.\scripts\smoke-002.ps1` (in bảng kết quả từng kịch bản, thoát mã 1 nếu có kịch bản không đạt; tạo tài khoản thử `smoke<hậu tố>...`). Hướng dẫn từng bước: [specs/002-tai-khoan/quickstart.md](specs/002-tai-khoan/quickstart.md). Với `restaurant-service` (cần chạy thêm restaurant-service): `.\scripts\smoke-004.ps1` (299/299 kịch bản trên máy host, 2026-11-25). Hướng dẫn từng bước: [specs/004-nha-hang/quickstart.md](specs/004-nha-hang/quickstart.md). Thực đơn và kiểm duyệt món (005): `.\scripts\smoke-005.ps1` (356/356 kịch bản khi chạy từ máy host; 353 kịch bản ở chế độ Docker: 343 đạt, 0 không đạt, 10 không kiểm được; 2026-11-30 và 2026-12-01). Hai chế độ chạy và hướng dẫn từng bước: [specs/005-thuc-don/quickstart.md](specs/005-thuc-don/quickstart.md).
 
 **Chạy từ IDE trên Windows:** luôn thêm VM option `-Duser.timezone=UTC` (tránh lỗi múi giờ `Asia/Saigon` với PostgreSQL 16).
 
@@ -97,5 +97,7 @@ Dữ liệu PostgreSQL, Redis và Kafka nằm trong volume Docker của dự án
 docker compose --profile gateway down -v     # profile gateway để dọn cả container api-gateway nếu đã dựng
 docker compose up -d --build
 ```
+
+Tệp của restaurant-service nằm ở hai volume `restaurant_documents` (giấy tờ cơ sở) và `restaurant_images` (ảnh món), nên `down -v` cũng xóa cả hai. Chạy service từ máy host thì tệp nằm ở thư mục `RESTAURANT_DOCUMENTS_DIR` và `RESTAURANT_IMAGES_DIR` (mặc định dưới `./data/`, bị `.gitignore`), không bị `down -v` đụng tới.
 
 `down -v` là **bắt buộc sau khi sửa script khởi tạo database** (`database/postgres-init/`), vì script chỉ chạy ở lần khởi tạo đầu tiên của volume PostgreSQL. Lệnh chỉ tác động tới dự án Compose `food-delivery` ở thư mục này; không chạy `docker system prune` hay `down -v` ở dự án khác.

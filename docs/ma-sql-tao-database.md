@@ -589,6 +589,8 @@ CREATE TABLE dishes (
 CREATE INDEX idx_dishes_public_menu ON dishes (restaurant_id, category_id, display_order)
     WHERE approval_status = 'APPROVED' AND deleted_at IS NULL;
 -- Hàng chờ duyệt của Admin
+-- Chú thích (005, không có trong V1): đã thay bằng idx_dishes_pending_queue (submitted_at, id) ở V3;
+-- V3 thêm uq_menu_categories_name_ci, cột submitted_at, resubmitted.
 CREATE INDEX idx_dishes_pending ON dishes (updated_at) WHERE approval_status = 'PENDING' AND deleted_at IS NULL;
 -- Lọc theo khoảng giá (UC02.2)
 CREATE INDEX idx_dishes_price ON dishes (price) WHERE approval_status = 'APPROVED' AND deleted_at IS NULL;

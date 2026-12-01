@@ -173,7 +173,9 @@ Giá bằng giá hiện tại: `200` giữ nguyên (D32). Lỗi: `400 VALIDATION
 
 ## 6. Đổi danh mục của món (đường 11, FR-020)
 
-`PUT .../dishes/{dishId}/category`, JSON `{ "version": 2, "categoryId": 4 }`; `categoryId` là `null` để bỏ danh mục. Danh mục phải thuộc chính quán.
+`PUT .../dishes/{dishId}/category`, JSON `{ "version": 2, "categoryId": 4 }`; `categoryId` là `null` **hoặc vắng khỏi thân** đều nghĩa là bỏ danh mục (thân `{ "version": 2 }` cũng bỏ danh mục). Danh mục phải thuộc chính quán.
+
+> **Ghi chú cho frontend:** luôn gửi `categoryId` tường minh (mã danh mục, hoặc `null` khi muốn bỏ). Thân thiếu trường này vẫn được chấp nhận và làm món mất danh mục, nên quên gửi sẽ không báo lỗi.
 
 | Trạng thái hiện tại | Kết quả |
 |---------------------|---------|

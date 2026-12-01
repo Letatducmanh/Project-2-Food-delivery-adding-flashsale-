@@ -25,6 +25,8 @@ import vn.giaodoan.restaurant.web.ErrorCode;
  *
  * <p>Việc xóa tệp khi rollback được đăng ký ở bên trong giao dịch, TRƯỚC mọi thao tác DB: bất kỳ lỗi nào trong giao dịch
  * kết thúc bằng việc xóa tệp MỚI của lần này (không bao giờ xóa tệp của món khác).
+ *
+ * <p>Giấy tờ của món (UC24.5) hoãn khỏi 005 nên lớp này không có thao tác nào cho giấy tờ.
  */
 @Component
 public class DishWriter {
@@ -137,7 +139,7 @@ public class DishWriter {
     }
 
     /**
-     * Đổi giá (UC24.4, FR-023): cùng cách khóa và kiểm {@code version}, trạng thái. Món {@code APPROVED} đổi giá ngay và
+     * Đổi giá (UC24.3, FR-023):cùng cách khóa và kiểm {@code version}, trạng thái. Món {@code APPROVED} đổi giá ngay và
      * giữ trạng thái; món {@code REJECTED} được gửi lại ({@link Dish#resubmit}); giá bằng giá hiện tại thì không đổi gì.
      * Không ghi sự kiện.
      */
@@ -179,7 +181,7 @@ public class DishWriter {
     }
 
     /**
-     * Xóa mềm (UC24.5, FR-025): khóa dòng món nên xếp hàng với quyết định của Admin và lần xóa khác; áp dụng cho mọi
+     * Xóa mềm (UC24.4, FR-025):khóa dòng món nên xếp hàng với quyết định của Admin và lần xóa khác; áp dụng cho mọi
      * trạng thái, không đòi {@code version}. Giữ bản ghi và tệp ảnh; không ghi sự kiện.
      */
     @Transactional
