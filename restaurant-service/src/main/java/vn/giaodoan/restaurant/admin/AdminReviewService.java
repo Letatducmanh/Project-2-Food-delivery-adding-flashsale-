@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.giaodoan.restaurant.admin.PendingRestaurantItem.DocumentCounts;
+import vn.giaodoan.restaurant.cache.PublicCacheInvalidator;
 import vn.giaodoan.restaurant.document.DocumentRules;
 import vn.giaodoan.restaurant.document.DocumentStatus;
 import vn.giaodoan.restaurant.document.DocumentStatusCount;
@@ -47,13 +48,15 @@ public class AdminReviewService {
     private final RestaurantDocumentRepository documents;
     private final RestaurantViewMapper mapper;
     private final RestaurantEventWriter events;
+    private final PublicCacheInvalidator cacheInvalidator;
 
     public AdminReviewService(RestaurantRepository restaurants, RestaurantDocumentRepository documents,
-            RestaurantViewMapper mapper, RestaurantEventWriter events) {
+            RestaurantViewMapper mapper, RestaurantEventWriter events, PublicCacheInvalidator cacheInvalidator) {
         this.restaurants = restaurants;
         this.documents = documents;
         this.mapper = mapper;
         this.events = events;
+        this.cacheInvalidator = cacheInvalidator;
     }
 
     private static Instant now() {
@@ -211,7 +214,9 @@ public class AdminReviewService {
         restaurant.setReviewedAt(reviewedAt);
         // operatingStatus giữ nguyên PAUSED: chủ quán tự bật nhận đơn sau khi được duyệt
         events.writeApproved(restaurant, reviewedAt);
-        return mapper.toView(restaurants.saveAndFlush(restaurant));
+        Restaurant saved = restaurants.saveAndFlush(restaurant);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return mapper.toView(saved);
     }
 
     /**
@@ -228,7 +233,9 @@ public class AdminReviewService {
         restaurant.setReviewedBy(adminId);
         restaurant.setReviewedAt(reviewedAt);
         events.writeRejected(restaurant, reason, reviewedAt);
-        return mapper.toView(restaurants.saveAndFlush(restaurant));
+        Restaurant saved = restaurants.saveAndFlush(restaurant);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return mapper.toView(saved);
     }
 
     private static void requirePending(Restaurant restaurant) {

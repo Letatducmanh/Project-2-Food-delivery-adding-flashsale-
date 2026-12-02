@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
 import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
 import vn.giaodoan.restaurant.support.RedisTestSupport;
 import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
@@ -13,6 +14,7 @@ import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
  * Lớp riêng vì cần ngữ cảnh Spring với cấu hình khác; mặc định 10 phút được kiểm ở {@link PublicCacheTest}.
  */
 @TestPropertySource(properties = "app.public-cache.restaurant-ttl=90s")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PublicCacheTtlTest extends RestaurantIntegrationTest {
 
     @Test

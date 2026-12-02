@@ -27,6 +27,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import vn.giaodoan.restaurant.cache.PublicCacheInvalidator;
 import vn.giaodoan.restaurant.menu.Dish;
 import vn.giaodoan.restaurant.menu.DishStatus;
@@ -43,6 +44,7 @@ import vn.giaodoan.restaurant.support.RedisTestSupport;
  * database) rồi dừng ở một chốt cho tới khi test thả. Trong lúc đó test đổi dữ liệu và làm mất hiệu lực đệm trong một
  * giao dịch.
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class CacheConcurrencyTest extends MenuIntegrationTest {
 
     @MockitoSpyBean
@@ -139,6 +141,56 @@ class CacheConcurrencyTest extends MenuIntegrationTest {
 
         assertStaleReadIsNotCached(gate, "/restaurants/" + id + "/menu", menuKey, "40000", "45000",
                 () -> jdbc.update("UPDATE dishes SET price = 45000 WHERE id = ?", dish.getId()));
+    }
+
+    // ===== lượt đọc chậm đua với thao tác ghi thật qua HTTP (T094) =====
+
+    /** Thao tác ghi thật: gọi đường HTTP của chủ quán hoặc Admin và khẳng định thành công; đệm do đường đó làm mất hiệu lực. */
+    private Runnable httpWrite(java.util.function.Supplier<Response> call) {
+        return () -> assertThat(call.get().status()).isEqualTo(200);
+    }
+
+    private void assertRealWriteRace(Gate gate, String path, String key, String oldText, String newText,
+            java.util.function.Supplier<Response> write) throws Exception {
+        CompletableFuture<String> slow = CompletableFuture.supplyAsync(() -> ok(path));
+        assertThat(gate.databaseRead().await(20, TimeUnit.SECONDS)).as("lượt đọc đã đọc database").isTrue();
+        httpWrite(write).run();
+        gate.release().countDown();
+
+        assertThat(slow.get(20, TimeUnit.SECONDS)).contains(oldText);
+        assertThat(RedisTestSupport.keys(key)).as("bản cũ không được nạp").isEmpty();
+        assertThat(RedisTestSupport.get(generationKey)).as("đúng một lần làm mất hiệu lực").isEqualTo("1");
+        assertThat(ok(path)).contains(newText).doesNotContain(oldText);
+    }
+
+    @Test
+    void aSlowMenuReadRacingARealPriceChangeDoesNotCacheTheOldPrice() throws Exception {
+        Gate gate = new Gate();
+        doAnswer(gate.answer()).doCallRealMethod().when(query).menu(id);
+        long version = ((Number) dishRow(dish.getId()).get("version")).longValue();
+
+        assertRealWriteRace(gate, "/restaurants/" + id + "/menu", menuKey, "40000", "45000",
+                () -> putJson(dishUrl(dish.getId()) + "/price", owner(),
+                        "{\"version\":" + version + ",\"price\":45000}"));
+    }
+
+    @Test
+    void aSlowDetailReadRacingARealRestaurantUpdateDoesNotCacheTheOldName() throws Exception {
+        Gate gate = new Gate();
+        doAnswer(gate.answer()).doCallRealMethod().when(query).detail(id);
+        long version = ((Number) restaurantRow(id).get("version")).longValue();
+
+        assertRealWriteRace(gate, "/restaurants/" + id, detailKey, "Tên cũ", "Tên mới",
+                () -> put(owner(), updateBody(version, "Tên mới")));
+    }
+
+    @Test
+    void aSlowMenuReadRacingAnAdminRemovalDoesNotCacheTheRemovedDish() throws Exception {
+        Gate gate = new Gate();
+        doAnswer(gate.answer()).doCallRealMethod().when(query).menu(id);
+
+        assertRealWriteRace(gate, "/restaurants/" + id + "/menu", menuKey, "Cơm tấm", "\"categories\":[]",
+                () -> removeDish(dish.getId(), "Món vi phạm quy định", admin()));
     }
 
     // ===== làm mất hiệu lực =====

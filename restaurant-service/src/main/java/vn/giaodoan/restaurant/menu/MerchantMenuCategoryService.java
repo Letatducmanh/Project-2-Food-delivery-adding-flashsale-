@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.giaodoan.restaurant.cache.PublicCacheInvalidator;
 import vn.giaodoan.restaurant.restaurant.Restaurant;
 import vn.giaodoan.restaurant.security.CurrentUser;
 import vn.giaodoan.restaurant.web.ApiException;
@@ -29,10 +30,13 @@ public class MerchantMenuCategoryService {
 
     private final MerchantMenuGuard guard;
     private final MenuCategoryRepository categories;
+    private final PublicCacheInvalidator cacheInvalidator;
 
-    public MerchantMenuCategoryService(MerchantMenuGuard guard, MenuCategoryRepository categories) {
+    public MerchantMenuCategoryService(MerchantMenuGuard guard, MenuCategoryRepository categories,
+            PublicCacheInvalidator cacheInvalidator) {
         this.guard = guard;
         this.categories = categories;
+        this.cacheInvalidator = cacheInvalidator;
     }
 
     /** Đường 1: mọi danh mục theo thứ tự hiển thị rồi {@code id}; không phân trang. */
@@ -54,7 +58,9 @@ public class MerchantMenuCategoryService {
         Short max = categories.findMaxDisplayOrder(restaurantId);
         short order = (short) (max == null ? 0 : max + 1);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        return save(MenuCategory.create(restaurantId, name, order, now));
+        CategoryView created = save(MenuCategory.create(restaurantId, name, order, now));
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return created;
     }
 
     /** Đường 3: đổi tên, giữ thứ tự; đổi chữ hoa thường của chính nó được phép. */
@@ -68,7 +74,9 @@ public class MerchantMenuCategoryService {
             throw nameTaken();
         }
         category.setName(name);
-        return save(category);
+        CategoryView renamed = save(category);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return renamed;
     }
 
     /**
@@ -89,6 +97,7 @@ public class MerchantMenuCategoryService {
         for (int i = 0; i < ordered.size(); i++) {
             ordered.get(i).setDisplayOrder((short) i);
         }
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
         return ordered.stream().map(CategoryView::of).toList();
     }
 
@@ -99,6 +108,7 @@ public class MerchantMenuCategoryService {
         if (categories.deleteByIdAndRestaurantId(requiredId(rawCategoryId), restaurantId) == 0) {
             throw categoryNotFound();
         }
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
     }
 
     /** Ghi ngay để vi phạm chỉ mục duy nhất lộ ra tại đây. */
