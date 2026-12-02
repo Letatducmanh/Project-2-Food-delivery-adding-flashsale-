@@ -196,7 +196,8 @@ class PublicCuisineFilterTest extends RestaurantIntegrationTest {
         JsonNode error = badRequest("?cuisine=" + value);
 
         assertThat(errorFields(error)).containsExactly("cuisine");
-        assertThat(error.get("errors").get(0).get("message").asString()).isNotBlank();
+        assertThat(error.get("errors").get(0).get("message").asString())
+                .isEqualTo("Loại hình không tồn tại hoặc đã ngừng dùng");
     }
 
     @Test
@@ -219,7 +220,9 @@ class PublicCuisineFilterTest extends RestaurantIntegrationTest {
         approved(2);
         approved(3);
 
-        assertThat(errorFields(badRequest("?cuisine=bun-pho-mien&cuisine=banh-mi-xoi"))).containsExactly("cuisine");
+        JsonNode error = badRequest("?cuisine=bun-pho-mien&cuisine=banh-mi-xoi");
+        assertThat(errorFields(error)).containsExactly("cuisine");
+        assertThat(error.get("errors").get(0).get("message").asString()).isEqualTo("Chỉ được chọn một loại hình");
         assertThat(errorFields(badRequest("?cuisine=bun-pho-mien&cuisine=bun-pho-mien"))).containsExactly("cuisine");
     }
 

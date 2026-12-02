@@ -162,4 +162,80 @@ class PublicVisibilityMatrixTest extends RestaurantIntegrationTest {
             assertThat(response.text()).doesNotContain("Món q");
         }
     }
+
+    // ===== tìm kiếm: chỉ cái khách được thấy mới xuất hiện và được đếm (Phase 7) =====
+
+    private JsonNode search(String path) {
+        Response response = get(path, Identity.anonymous());
+        assertThat(response.status()).as(path).isEqualTo(200);
+        return response.json();
+    }
+
+    private static List<Long> idsOf(JsonNode json) {
+        List<Long> ids = new ArrayList<>();
+        json.get("content").forEach(item -> ids.add(item.get("id").asLong()));
+        return ids;
+    }
+
+    @Test
+    void searchShowsOnlyVisibleDishesAndCountsOnlyThem() {
+        List<Seeded> seeded = seedDishes();
+        List<Long> visible = seeded.stream().filter(Seeded::visible).map(Seeded::id).toList();
+        assertThat(visible).hasSize(4);
+
+        JsonNode json = search("/dishes?q=mon%20q&size=100");
+
+        assertThat(idsOf(json)).containsExactlyInAnyOrderElementsOf(visible);
+        assertThat(json.get("totalElements").asLong()).isEqualTo(4);
+        // Từng trang một: tổng số không bao giờ đếm món ẩn
+        List<Long> walked = new ArrayList<>();
+        for (int page = 0; page < 5; page++) {
+            JsonNode one = search("/dishes?q=mon%20q&size=1&page=" + page);
+            assertThat(one.get("totalElements").asLong()).isEqualTo(4);
+            assertThat(one.get("totalPages").asInt()).isEqualTo(4);
+            walked.addAll(idsOf(one));
+        }
+        assertThat(walked).containsExactlyInAnyOrderElementsOf(visible);
+    }
+
+    @Test
+    void searchingTheExactNameOfAHiddenDishFindsNothing() {
+        List<Seeded> seeded = seedDishes();
+
+        for (Seeded dish : seeded) {
+            JsonNode json = search("/dishes?q=" + java.net.URLEncoder.encode(dish.name(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            if (dish.visible()) {
+                assertThat(idsOf(json)).as(dish.name()).containsExactly(dish.id());
+            } else {
+                assertThat(json.get("content").size()).as(dish.name()).isZero();
+                assertThat(json.get("totalElements").asLong()).as(dish.name()).isZero();
+            }
+        }
+    }
+
+    @Test
+    void searchShowsOnlyApprovedRestaurantsAndCountsOnlyThem() {
+        seedDishes();
+
+        JsonNode json = search("/restaurants?q=quan%20thu");
+
+        assertThat(idsOf(json)).containsExactly(openId, pausedId).doesNotContain(pendingId, rejectedId);
+        assertThat(json.get("totalElements").asLong()).isEqualTo(2);
+        assertThat(search("/restaurants?q=quan%20thu%2011").get("totalElements").asLong()).as("quán chờ duyệt").isZero();
+        assertThat(search("/restaurants?q=quan%20thu%2013").get("totalElements").asLong()).as("quán bị từ chối").isZero();
+        assertThat(search("/restaurants?q=quan%20thu%2012").get("totalElements").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void aVisibleDishOfAHiddenRestaurantIsNeverFound() {
+        Seeded ofPending = seedDishes().stream()
+                .filter(dish -> dish.restaurantId() == pendingId && dish.name().endsWith("APPROVED lẻ")).findFirst()
+                .orElseThrow();
+
+        assertThat(search("/dishes?q=" + java.net.URLEncoder.encode(ofPending.name(),
+                java.nio.charset.StandardCharsets.UTF_8)).get("totalElements").asLong()).isZero();
+        assertThat(search("/dishes?q=mon%20q" + pendingId).get("totalElements").asLong()).isZero();
+        assertThat(search("/dishes?q=mon%20q" + rejectedId).get("totalElements").asLong()).isZero();
+    }
 }

@@ -22,9 +22,12 @@ class PublicRestaurantQuery {
 
     private static final String FROM_VISIBLE = " FROM restaurants r WHERE " + PublicSql.RESTAURANT_VISIBLE;
 
-    /** Quán có loại hình đã chọn, loại chính hay phụ; {@code EXISTS} nên mỗi quán xuất hiện đúng một lần (D49). */
-    private static final String CUISINE_FILTER = " AND EXISTS (SELECT 1 FROM restaurant_cuisines rc"
-            + " WHERE rc.restaurant_id = r.id AND rc.cuisine_type_id = :cuisineId)";
+    private static final String KEYWORD_FILTER = " AND r.search_text LIKE :like";
+
+    /** Bậc khớp: tên trùng khít từ khóa, bắt đầu bằng, chứa (data-model.md mục 5.1). */
+    private static final String RANK_ORDER = " ORDER BY CASE WHEN r.search_text = :key THEN 0"
+            + " WHEN r.search_text LIKE :prefix THEN 1 ELSE 2 END, " + PublicSql.OPEN_FIRST
+            + ", r.rating_avg DESC, r.rating_count DESC, r.id LIMIT :size OFFSET :offset";
 
     private static final String ACTIVE_CUISINE = "SELECT id FROM cuisine_types WHERE slug = :slug AND is_active";
 
@@ -79,20 +82,34 @@ class PublicRestaurantQuery {
     }
 
     /**
-     * Danh sách quán theo thứ tự mặc định (FR-007). Ba câu lệnh với trang có dữ liệu (đếm, lấy trang, loại hình của cả
-     * trang), hai câu với trang rỗng.
+     * Danh sách quán theo thứ tự mặc định (FR-007), hoặc theo bậc khớp rồi thứ tự mặc định khi có từ khóa. Ba câu lệnh
+     * với trang có dữ liệu (đếm, lấy trang, loại hình của cả trang), hai câu với trang rỗng; từ khóa thêm một câu chuẩn
+     * hóa. Từ khóa rỗng sau khi database chuẩn hóa thì trả trang rỗng, không chạy truy vấn nào nữa.
      */
     Slice list(PublicSearchParams params) {
         MapSqlParameterSource values = new MapSqlParameterSource()
                 .addValue("size", params.size())
                 .addValue("offset", params.offset());
         String where = FROM_VISIBLE;
+        String order = ORDER_AND_PAGE;
+        if (params.keyword() != null) {
+            Optional<SearchKeyword.MatchPattern> pattern = SearchKeyword.pattern(params.keyword(),
+                    text -> PublicSql.searchText(jdbc, text));
+            if (pattern.isEmpty()) {
+                return new Slice(List.of(), 0);
+            }
+            values.addValue("like", pattern.get().like())
+                    .addValue("key", pattern.get().key())
+                    .addValue("prefix", pattern.get().prefix());
+            where += KEYWORD_FILTER;
+            order = RANK_ORDER;
+        }
         if (params.cuisineId() != null) {
             values.addValue("cuisineId", params.cuisineId());
-            where += CUISINE_FILTER;
+            where += PublicSql.CUISINE_FILTER;
         }
         long total = jdbc.queryForObject("SELECT count(*)" + where, values, Long.class);
-        List<Row> rows = jdbc.query(PAGE_COLUMNS + where + ORDER_AND_PAGE, values,
+        List<Row> rows = jdbc.query(PAGE_COLUMNS + where + order, values,
                 (row, number) -> new Row(row.getLong("id"), row.getString("name"), row.getBigDecimal("rating_avg"),
                         row.getInt("rating_count"), row.getLong("delivery_fee"),
                         OperatingStatus.valueOf(row.getString("operating_status"))));

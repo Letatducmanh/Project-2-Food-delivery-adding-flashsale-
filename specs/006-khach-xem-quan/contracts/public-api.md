@@ -35,8 +35,10 @@ Mọi lỗi dữ liệu của `q`, `cuisine`, `minPrice`, `maxPrice`, `page`, `s
 
 | `field` | Khi nào |
 |---------|---------|
-| `q` | P2 thiếu hoặc rỗng; ngắn hơn 2 hoặc dài hơn 150 |
-| `cuisine` | slug không tồn tại, đã ngừng dùng, hoặc gửi nhiều giá trị |
+| `q` | P2 thiếu hoặc rỗng sau chuẩn hóa (kể cả chỉ gồm khoảng trắng hoặc U+0000): thông điệp "Từ khóa là bắt buộc" |
+| `q` | ngắn hơn 2 hoặc dài hơn 150 ký tự sau chuẩn hóa (ở cả P1 và P2): thông điệp "Từ khóa phải từ 2 đến 150 ký tự" |
+| `cuisine` | slug không tồn tại, sai định dạng, đã ngừng dùng hoặc chứa U+0000: thông điệp "Loại hình không tồn tại hoặc đã ngừng dùng" |
+| `cuisine` | gửi nhiều giá trị (kể cả khi tất cả hợp lệ): thông điệp "Chỉ được chọn một loại hình" |
 | `minPrice`, `maxPrice` | không phải chữ số, âm, quá 18 chữ số |
 | `maxPrice` | nhỏ hơn `minPrice` |
 | `page`, `size` | ngoài khoảng ("Số trang phải từ 0 trở lên", "Kích thước trang phải từ 1 đến 100"); không phải số nguyên cũng là lỗi nhưng được báo riêng, như 004 |

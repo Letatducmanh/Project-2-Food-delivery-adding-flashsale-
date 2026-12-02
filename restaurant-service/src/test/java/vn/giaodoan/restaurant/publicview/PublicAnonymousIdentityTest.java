@@ -8,8 +8,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import vn.giaodoan.restaurant.menu.Dish;
+import vn.giaodoan.restaurant.menu.DishRepository;
+import vn.giaodoan.restaurant.menu.DishStatus;
+import vn.giaodoan.restaurant.menu.MenuCategoryRepository;
 import vn.giaodoan.restaurant.restaurant.ApprovalStatus;
 import vn.giaodoan.restaurant.restaurant.OperatingStatus;
+import vn.giaodoan.restaurant.support.DishFixtures;
 import vn.giaodoan.restaurant.support.RedisTestSupport;
 import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
 
@@ -20,6 +26,16 @@ import vn.giaodoan.restaurant.support.RestaurantIntegrationTest;
 class PublicAnonymousIdentityTest extends RestaurantIntegrationTest {
 
     private static final long OWNER = 42;
+
+    @Autowired
+    private DishRepository dishRepository;
+
+    @Autowired
+    private MenuCategoryRepository categoryRepository;
+
+    private DishFixtures dishes() {
+        return new DishFixtures(dishRepository, categoryRepository, dishImagesDir());
+    }
 
     @BeforeEach
     void restaurants() {
@@ -89,6 +105,43 @@ class PublicAnonymousIdentityTest extends RestaurantIntegrationTest {
 
     private long restaurantIdOf(long ownerId) {
         return jdbc.queryForObject("SELECT id FROM restaurants WHERE owner_id = ?", Long.class, ownerId);
+    }
+
+    @ParameterizedTest(name = "tìm món: X-User-Id={0}, X-User-Roles={1}")
+    @CsvSource({
+            "42, MERCHANT",
+            "43, MERCHANT",
+            "1, ADMIN",
+            "abc, MERCHANT",
+            "-1, ADMIN",
+            "99999999999999999999, CUSTOMER",
+            "42, 'garbage,,;'",
+            "'', ''",
+    })
+    void anyIdentityHeadersLeaveTheDishSearchUnchanged(String userId, String roles) {
+        long approvedId = restaurantIdOf(OWNER);
+        Dish dish = dishes().dish(approvedId).name("Phở bò")
+                .status(DishStatus.APPROVED).create();
+        String anonymous = get("/dishes?q=pho", Identity.anonymous()).text();
+        assertThat(anonymous).contains("\"id\":" + dish.getId());
+
+        Response response = getWith("/dishes?q=pho", Identity.anonymous(), "X-User-Id", userId, "X-User-Roles", roles);
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.text()).isEqualTo(anonymous);
+        Response searchRestaurants = getWith("/restaurants?q=quan", Identity.anonymous(), "X-User-Id", userId,
+                "X-User-Roles", roles);
+        assertThat(searchRestaurants.text()).isEqualTo(get("/restaurants?q=quan", Identity.anonymous()).text());
+    }
+
+    @Test
+    void onlyOneOfTheTwoHeadersAlsoLeavesTheDishSearchUnchanged() {
+        dishes().dish(restaurantIdOf(OWNER)).name("Phở bò").status(DishStatus.APPROVED)
+                .create();
+        String anonymous = get("/dishes?q=pho", Identity.anonymous()).text();
+
+        assertThat(getWith("/dishes?q=pho", Identity.anonymous(), "X-User-Id", "abc").text()).isEqualTo(anonymous);
+        assertThat(getWith("/dishes?q=pho", Identity.anonymous(), "X-User-Roles", "ADMIN").text()).isEqualTo(anonymous);
     }
 
     @Test

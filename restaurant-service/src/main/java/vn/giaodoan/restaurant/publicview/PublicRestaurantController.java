@@ -44,16 +44,17 @@ public class PublicRestaurantController {
 
     /**
      * {@code GET /restaurants}: danh sách quán đã duyệt, quán đang mở đứng trước; lọc theo một loại hình khi có
-     * {@code cuisine}. Tham số {@code cuisine} đọc bằng {@code getParameterValues} để dấu phẩy không bị tách thành nhiều
-     * giá trị (research.md D53).
+     * {@code cuisine}, lọc theo từ khóa khi có {@code q} (tùy chọn ở đường này). Tham số {@code cuisine} đọc bằng
+     * {@code getParameterValues} để dấu phẩy không bị tách thành nhiều giá trị (research.md D53).
      */
     @GetMapping("/restaurants")
     public PageResponse<PublicRestaurantItem> list(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "" + PageResponse.DEFAULT_SIZE) int size,
+            @RequestParam(name = "q", required = false) String q,
             HttpServletRequest request) {
         PublicSearchParams params = PublicSearchParams.of(page, size, request.getParameterValues("cuisine"),
-                restaurants::activeCuisineId);
+                restaurants::activeCuisineId, q, false);
         PublicRestaurantQuery.Slice slice = restaurants.list(params);
         return new PageResponse<>(slice.items(), params.page(), params.size(), slice.totalElements(),
                 params.totalPages(slice.totalElements()));

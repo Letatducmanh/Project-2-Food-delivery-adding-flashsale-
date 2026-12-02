@@ -26,6 +26,12 @@ final class PublicSql {
     /** Khóa sắp xếp: quán đang mở đứng trước quán tạm ngưng (FR-007). */
     static final String OPEN_FIRST = "CASE WHEN r.operating_status = 'OPEN' THEN 0 ELSE 1 END";
 
+    /** Quán có loại hình đã chọn, loại chính hay phụ; {@code EXISTS} nên mỗi quán xuất hiện đúng một lần (D49). */
+    static final String CUISINE_FILTER = " AND EXISTS (SELECT 1 FROM restaurant_cuisines rc"
+            + " WHERE rc.restaurant_id = r.id AND rc.cuisine_type_id = :cuisineId)";
+
+    private static final String SEARCH_TEXT = "SELECT fn_search_text(:text)";
+
     private static final String CUISINES_OF_RESTAURANTS = """
             SELECT rc.restaurant_id, ct.id, ct.name, ct.slug, ct.icon, rc.position
             FROM restaurant_cuisines rc JOIN cuisine_types ct ON ct.id = rc.cuisine_type_id
@@ -34,6 +40,11 @@ final class PublicSql {
             """;
 
     private PublicSql() {
+    }
+
+    /** Khóa so sánh do database tính, giống hệt trigger điền {@code search_text} (research.md D50). */
+    static String searchText(NamedParameterJdbcTemplate jdbc, String text) {
+        return jdbc.queryForObject(SEARCH_TEXT, new MapSqlParameterSource("text", text), String.class);
     }
 
     /**
