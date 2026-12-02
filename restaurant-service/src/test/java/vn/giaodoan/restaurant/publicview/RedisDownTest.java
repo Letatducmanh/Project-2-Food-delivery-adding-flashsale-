@@ -194,6 +194,87 @@ class RedisDownTest extends PublicWriteTestBase {
         assertThat(REDIS.get(menuKey)).contains("45000");
     }
 
+    // ===== danh sách loại hình khi Redis treo hoặc dừng (Story 3 kịch bản 4, T105) =====
+
+    private static final String CUISINE_KEY = "cuisine-types::all";
+
+    /**
+     * Một lượt đọc {@code GET /cuisine-types} trong lúc Redis lỗi: trả đúng dữ liệu của database (11 loại vì một loại đã
+     * ngừng dùng), ghi đúng một dòng WARN không có nội dung đệm; trả thời gian tính bằng mili giây.
+     */
+    private long readCuisineTypesOnce(String state) {
+        serviceLog.list.clear();
+        long start = System.nanoTime();
+        Response response = get("/cuisine-types", Identity.anonymous());
+        long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
+        List<String> warnings = List.copyOf(serviceLog.list).stream()
+                .filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+        System.out.println("RedisDownTest " + state + " /cuisine-types = " + millis + " ms, WARN: " + warnings);
+
+        assertThat(response.status()).as(response.text()).isEqualTo(200);
+        assertThat(response.json()).as("dữ liệu đúng từ database").hasSize(11);
+        assertThat(response.text()).doesNotContain("mon-chay");
+        assertThat(warnings).as("đúng một dòng WARN cho một lượt đọc").hasSize(1);
+        assertThat(warnings.get(0)).startsWith("Redis lỗi: thao tác=read, khóa=cuisine-types, quán=-, lỗi=")
+                .doesNotContain("{\"v\":1", "Cơm", "/icons/");
+        return millis;
+    }
+
+    /** Đọc làm ấm rồi xóa khóa, để sau đó chỉ database mới trả được dữ liệu; đổi một loại thành ngừng dùng. */
+    private void warmThenDropCuisineKeyAndDeactivateOneType() {
+        assertThat(get("/cuisine-types", Identity.anonymous()).json()).hasSize(12);
+        assertThat(REDIS.keys("cuisine-types::*")).containsExactly(CUISINE_KEY);
+        REDIS.del(CUISINE_KEY);
+        assertThat(REDIS.keys("cuisine-types::*")).isEmpty();
+        jdbc.update("UPDATE cuisine_types SET is_active = FALSE WHERE slug = 'mon-chay'");
+    }
+
+    @Test
+    void cuisineTypesWhileRedisHangsWaitOnceAndDoNotRefill() throws Exception {
+        warmThenDropCuisineKeyAndDeactivateOneType();
+        try {
+            REDIS.pause();
+
+            long millis = readCuisineTypesOnce("treo");
+
+            assertThat(millis).as("một lần chờ 500 ms").isLessThan(1000);
+            assertHealthIsUp();
+            REDIS.unpause();
+            Thread.sleep(1000);
+            assertThat(REDIS.keys("cuisine-types::*")).as("không nạp lại sau lỗi").isEmpty();
+        } finally {
+            jdbc.update("UPDATE cuisine_types SET is_active = TRUE WHERE slug = 'mon-chay'");
+        }
+    }
+
+    @Test
+    void cuisineTypesWhileRedisIsStoppedDoNotWaitAndTheCacheComesBack() throws Exception {
+        warmThenDropCuisineKeyAndDeactivateOneType();
+        try {
+            REDIS.stop();
+
+            long millis = readCuisineTypesOnce("dừng hẳn");
+
+            assertThat(millis).as("lệnh bị từ chối ngay").isLessThan(500);
+            assertHealthIsUp();
+
+            REDIS.restore();
+            assertThat(REDIS.keys("cuisine-types::*")).isEmpty();
+        } finally {
+            jdbc.update("UPDATE cuisine_types SET is_active = TRUE WHERE slug = 'mon-chay'");
+        }
+        // Bật lại cùng cổng: service tự nối lại và đệm lại danh sách
+        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        while (REDIS.keys("cuisine-types::*").isEmpty()) {
+            assertThat(get("/cuisine-types", Identity.anonymous()).status()).isEqualTo(200);
+            assertThat(System.nanoTime()).as("service nối lại Redis trong 60 giây").isLessThan(deadline);
+            Thread.sleep(200);
+        }
+        assertThat(REDIS.get(CUISINE_KEY)).startsWith("{\"v\":1,\"data\":[");
+    }
+
     // ===== ghi khi Redis treo hoặc dừng (Story 6 kịch bản 9, SC-008, ở mức restaurant-service) =====
 
     /** Phản hồi rút gọn để so sánh hai lần chạy: mã HTTP và tên các trường ở tầng đầu. */

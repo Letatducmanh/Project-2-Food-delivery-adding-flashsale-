@@ -22,12 +22,17 @@ class PublicRestaurantQuery {
 
     private static final String FROM_VISIBLE = " FROM restaurants r WHERE " + PublicSql.RESTAURANT_VISIBLE;
 
-    private static final String COUNT = "SELECT count(*)" + FROM_VISIBLE;
+    /** Quán có loại hình đã chọn, loại chính hay phụ; {@code EXISTS} nên mỗi quán xuất hiện đúng một lần (D49). */
+    private static final String CUISINE_FILTER = " AND EXISTS (SELECT 1 FROM restaurant_cuisines rc"
+            + " WHERE rc.restaurant_id = r.id AND rc.cuisine_type_id = :cuisineId)";
 
-    private static final String PAGE =
-            "SELECT r.id, r.name, r.rating_avg, r.rating_count, r.delivery_fee, r.operating_status" + FROM_VISIBLE
-                    + " ORDER BY " + PublicSql.OPEN_FIRST + ", r.rating_avg DESC, r.rating_count DESC, r.id"
-                    + " LIMIT :size OFFSET :offset";
+    private static final String ACTIVE_CUISINE = "SELECT id FROM cuisine_types WHERE slug = :slug AND is_active";
+
+    private static final String PAGE_COLUMNS =
+            "SELECT r.id, r.name, r.rating_avg, r.rating_count, r.delivery_fee, r.operating_status";
+
+    private static final String ORDER_AND_PAGE = " ORDER BY " + PublicSql.OPEN_FIRST
+            + ", r.rating_avg DESC, r.rating_count DESC, r.id LIMIT :size OFFSET :offset";
 
     private static final String DETAIL =
             "SELECT r.id, r.name, r.street, r.ward, r.province, r.rating_avg, r.rating_count, r.delivery_fee,"
@@ -59,6 +64,12 @@ class PublicRestaurantQuery {
         this.jdbc = jdbc;
     }
 
+    /** Mã của loại hình đang dùng có {@code slug} này; rỗng khi không có hoặc đã ngừng dùng. */
+    Optional<Short> activeCuisineId(String slug) {
+        return jdbc.query(ACTIVE_CUISINE, new MapSqlParameterSource("slug", slug),
+                (row, number) -> row.getShort("id")).stream().findFirst();
+    }
+
     /** Một trang quán và tổng số quán khớp. */
     record Slice(List<PublicRestaurantItem> items, long totalElements) {
     }
@@ -75,10 +86,16 @@ class PublicRestaurantQuery {
         MapSqlParameterSource values = new MapSqlParameterSource()
                 .addValue("size", params.size())
                 .addValue("offset", params.offset());
-        long total = jdbc.queryForObject(COUNT, values, Long.class);
-        List<Row> rows = jdbc.query(PAGE, values, (row, number) -> new Row(row.getLong("id"), row.getString("name"),
-                row.getBigDecimal("rating_avg"), row.getInt("rating_count"), row.getLong("delivery_fee"),
-                OperatingStatus.valueOf(row.getString("operating_status"))));
+        String where = FROM_VISIBLE;
+        if (params.cuisineId() != null) {
+            values.addValue("cuisineId", params.cuisineId());
+            where += CUISINE_FILTER;
+        }
+        long total = jdbc.queryForObject("SELECT count(*)" + where, values, Long.class);
+        List<Row> rows = jdbc.query(PAGE_COLUMNS + where + ORDER_AND_PAGE, values,
+                (row, number) -> new Row(row.getLong("id"), row.getString("name"), row.getBigDecimal("rating_avg"),
+                        row.getInt("rating_count"), row.getLong("delivery_fee"),
+                        OperatingStatus.valueOf(row.getString("operating_status"))));
         Map<Long, List<CuisineView>> cuisines = PublicSql.cuisinesOf(jdbc, rows.stream().map(Row::id).toList());
         List<PublicRestaurantItem> items = rows.stream()
                 .map(row -> new PublicRestaurantItem(row.id(), row.name(),

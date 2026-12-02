@@ -2,6 +2,7 @@ package vn.giaodoan.restaurant.publicview;
 
 import java.util.regex.Pattern;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,12 +42,18 @@ public class PublicRestaurantController {
         this.cacheProperties = cacheProperties;
     }
 
-    /** {@code GET /restaurants}: danh sách quán đã duyệt, quán đang mở đứng trước. */
+    /**
+     * {@code GET /restaurants}: danh sách quán đã duyệt, quán đang mở đứng trước; lọc theo một loại hình khi có
+     * {@code cuisine}. Tham số {@code cuisine} đọc bằng {@code getParameterValues} để dấu phẩy không bị tách thành nhiều
+     * giá trị (research.md D53).
+     */
     @GetMapping("/restaurants")
     public PageResponse<PublicRestaurantItem> list(
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "" + PageResponse.DEFAULT_SIZE) int size) {
-        PublicSearchParams params = PublicSearchParams.of(page, size);
+            @RequestParam(name = "size", defaultValue = "" + PageResponse.DEFAULT_SIZE) int size,
+            HttpServletRequest request) {
+        PublicSearchParams params = PublicSearchParams.of(page, size, request.getParameterValues("cuisine"),
+                restaurants::activeCuisineId);
         PublicRestaurantQuery.Slice slice = restaurants.list(params);
         return new PageResponse<>(slice.items(), params.page(), params.size(), slice.totalElements(),
                 params.totalPages(slice.totalElements()));

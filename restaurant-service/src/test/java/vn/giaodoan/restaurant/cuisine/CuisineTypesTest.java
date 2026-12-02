@@ -73,6 +73,7 @@ class CuisineTypesTest extends RestaurantIntegrationTest {
             jdbc.update("UPDATE cuisine_types SET is_active = TRUE WHERE id = ?", id);
         }
 
+        vn.giaodoan.restaurant.support.RedisTestSupport.del("cuisine-types::all");
         assertThat(get(PATH, Identity.anonymous()).json()).hasSize(12);
     }
 
