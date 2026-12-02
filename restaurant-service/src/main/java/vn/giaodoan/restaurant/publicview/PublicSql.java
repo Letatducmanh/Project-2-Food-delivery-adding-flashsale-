@@ -30,6 +30,13 @@ final class PublicSql {
     static final String CUISINE_FILTER = " AND EXISTS (SELECT 1 FROM restaurant_cuisines rc"
             + " WHERE rc.restaurant_id = r.id AND rc.cuisine_type_id = :cuisineId)";
 
+    /** Giá món trong khoảng; luôn gắn cả hai đầu để {@code idx_dishes_price} được dùng (research.md 0.3). */
+    static final String PRICE_RANGE = " AND d.price >= :minPrice AND d.price <= :maxPrice";
+
+    /** Quán có ít nhất một món công khai trong khoảng giá (món hết vẫn tính). */
+    static final String RESTAURANT_PRICE_FILTER =
+            " AND EXISTS (SELECT 1 FROM dishes d WHERE d.restaurant_id = r.id AND " + DISH_VISIBLE + PRICE_RANGE + ")";
+
     private static final String SEARCH_TEXT = "SELECT fn_search_text(:text)";
 
     private static final String CUISINES_OF_RESTAURANTS = """
@@ -40,6 +47,11 @@ final class PublicSql {
             """;
 
     private PublicSql() {
+    }
+
+    /** Gắn hai đầu của khoảng giá (đầu vắng lấy mặc định). */
+    static void addPriceValues(MapSqlParameterSource values, PublicSearchParams params) {
+        values.addValue("minPrice", params.effectiveMin()).addValue("maxPrice", params.effectiveMax());
     }
 
     /** Khóa so sánh do database tính, giống hệt trigger điền {@code search_text} (research.md D50). */

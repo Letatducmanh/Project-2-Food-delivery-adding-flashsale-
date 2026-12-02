@@ -238,4 +238,42 @@ class PublicVisibilityMatrixTest extends RestaurantIntegrationTest {
         assertThat(search("/dishes?q=mon%20q" + pendingId).get("totalElements").asLong()).isZero();
         assertThat(search("/dishes?q=mon%20q" + rejectedId).get("totalElements").asLong()).isZero();
     }
+
+    // ===== lọc giá: món không công khai trong khoảng không làm quán khớp, không vào danh sách món (Phase 8) =====
+
+    @Test
+    void aHiddenDishInsideThePriceRangeNeverMakesARestaurantMatchOrAppearsInTheDishList() {
+        List<Seeded> seeded = seedDishes();
+
+        for (Seeded dish : seeded) {
+            // Giá của mọi món trong ma trận khác nhau, nên khoảng một giá chỉ khớp đúng món đó
+            String range = "minPrice=" + dish.price() + "&maxPrice=" + dish.price();
+            JsonNode restaurants = search("/restaurants?" + range);
+            JsonNode dishes = search("/dishes?q=mon%20q&" + range);
+            if (dish.visible()) {
+                assertThat(idsOf(restaurants)).as(dish.name()).containsExactly(dish.restaurantId());
+                assertThat(idsOf(dishes)).as(dish.name()).containsExactly(dish.id());
+            } else {
+                assertThat(restaurants.get("totalElements").asLong()).as(dish.name()).isZero();
+                assertThat(dishes.get("totalElements").asLong()).as(dish.name()).isZero();
+            }
+        }
+    }
+
+    @Test
+    void theWholePriceRangeShowsOnlyRestaurantsAndDishesThatAreVisible() {
+        List<Seeded> seeded = seedDishes();
+        long lowest = seeded.stream().mapToLong(Seeded::price).min().orElseThrow();
+        long highest = seeded.stream().mapToLong(Seeded::price).max().orElseThrow();
+        String range = "minPrice=" + lowest + "&maxPrice=" + highest + "&size=100";
+
+        JsonNode restaurants = search("/restaurants?" + range);
+        JsonNode dishes = search("/dishes?q=mon%20q&" + range);
+
+        assertThat(idsOf(restaurants)).containsExactly(openId, pausedId);
+        assertThat(restaurants.get("totalElements").asLong()).isEqualTo(2);
+        assertThat(idsOf(dishes)).containsExactlyInAnyOrderElementsOf(
+                seeded.stream().filter(Seeded::visible).map(Seeded::id).toList());
+        assertThat(dishes.get("totalElements").asLong()).isEqualTo(4);
+    }
 }

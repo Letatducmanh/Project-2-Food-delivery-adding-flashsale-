@@ -52,9 +52,11 @@ public class PublicRestaurantController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "" + PageResponse.DEFAULT_SIZE) int size,
             @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "minPrice", required = false) String minPrice,
+            @RequestParam(name = "maxPrice", required = false) String maxPrice,
             HttpServletRequest request) {
         PublicSearchParams params = PublicSearchParams.of(page, size, request.getParameterValues("cuisine"),
-                restaurants::activeCuisineId, q, false);
+                restaurants::activeCuisineId, q, false, minPrice, maxPrice);
         PublicRestaurantQuery.Slice slice = restaurants.list(params);
         return new PageResponse<>(slice.items(), params.page(), params.size(), slice.totalElements(),
                 params.totalPages(slice.totalElements()));

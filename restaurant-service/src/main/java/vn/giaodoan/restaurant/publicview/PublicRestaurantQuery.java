@@ -108,6 +108,10 @@ class PublicRestaurantQuery {
             values.addValue("cuisineId", params.cuisineId());
             where += PublicSql.CUISINE_FILTER;
         }
+        if (params.hasPriceFilter()) {
+            PublicSql.addPriceValues(values, params);
+            where += PublicSql.RESTAURANT_PRICE_FILTER;
+        }
         long total = jdbc.queryForObject("SELECT count(*)" + where, values, Long.class);
         List<Row> rows = jdbc.query(PAGE_COLUMNS + where + order, values,
                 (row, number) -> new Row(row.getLong("id"), row.getString("name"), row.getBigDecimal("rating_avg"),

@@ -39,8 +39,9 @@ Mọi lỗi dữ liệu của `q`, `cuisine`, `minPrice`, `maxPrice`, `page`, `s
 | `q` | ngắn hơn 2 hoặc dài hơn 150 ký tự sau chuẩn hóa (ở cả P1 và P2): thông điệp "Từ khóa phải từ 2 đến 150 ký tự" |
 | `cuisine` | slug không tồn tại, sai định dạng, đã ngừng dùng hoặc chứa U+0000: thông điệp "Loại hình không tồn tại hoặc đã ngừng dùng" |
 | `cuisine` | gửi nhiều giá trị (kể cả khi tất cả hợp lệ): thông điệp "Chỉ được chọn một loại hình" |
-| `minPrice`, `maxPrice` | không phải chữ số, âm, quá 18 chữ số |
-| `maxPrice` | nhỏ hơn `minPrice` |
+| `minPrice` | không phải chữ số (âm, thập phân, dấu cộng, chữ, khoảng trắng), quá 18 chữ số: thông điệp "Giá thấp nhất phải là số nguyên từ 0, tối đa 18 chữ số" |
+| `maxPrice` | như trên: thông điệp "Giá cao nhất phải là số nguyên từ 0, tối đa 18 chữ số" |
+| `maxPrice` | nhỏ hơn `minPrice` (chỉ so khi cả hai đầu hợp lệ): thông điệp "Giá cao nhất không được nhỏ hơn giá thấp nhất" |
 | `page`, `size` | ngoài khoảng ("Số trang phải từ 0 trở lên", "Kích thước trang phải từ 1 đến 100"); không phải số nguyên cũng là lỗi nhưng được báo riêng, như 004 |
 
 ## 2. P1 – danh sách quán

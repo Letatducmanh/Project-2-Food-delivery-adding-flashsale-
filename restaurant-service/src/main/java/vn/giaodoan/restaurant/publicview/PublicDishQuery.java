@@ -59,6 +59,10 @@ class PublicDishQuery {
             values.addValue("cuisineId", params.cuisineId());
             where += PublicSql.CUISINE_FILTER;
         }
+        if (params.hasPriceFilter()) {
+            PublicSql.addPriceValues(values, params);
+            where += PublicSql.PRICE_RANGE;
+        }
         long total = jdbc.queryForObject("SELECT count(*)" + where, values, Long.class);
         List<PublicDishItem> items = jdbc.query(PAGE_COLUMNS + where + ORDER_AND_PAGE, values,
                 (row, number) -> new PublicDishItem(row.getLong("id"), row.getString("name"), row.getLong("price"),
