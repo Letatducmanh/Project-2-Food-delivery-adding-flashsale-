@@ -1,9 +1,10 @@
-# Các quyết định treo – Đồ án 2 (các điểm cũ chốt ngày 2026-10-28; còn một điểm mở: QĐ9)
+# Các quyết định treo – Đồ án 2 (các điểm cũ chốt ngày 2026-10-28; QĐ9 đã chốt hướng, chưa chốt chi tiết)
 
 > **Cập nhật:** 2026-10-28. Dành cho sinh viên đọc và chốt; Claude / Claude Code đọc để biết điểm nào **chưa được quyết, không tự chọn thay**.
 > Nguồn: mục 2.2 của `tien-do-thiet-ke-csdl.md`, mục 8 của `thiet-ke-csdl.md` và các điểm phát sinh khi rà soát tuần 3.
 > **Trạng thái 2026-10-28 (tối): đã chốt hết.** Sinh viên đồng tình các đề xuất nên QĐ2–QĐ8, 3A, 3B chốt theo đề xuất; giá trị thời hạn chốt X = 10, Y = 7, H = 5 phút; 3C chốt theo đề xuất. Khi đó không còn điểm nào chờ sinh viên. Giữ các mục đã chốt làm lịch sử lý do; Claude Code không cần hỏi lại các điểm đó.
 > **Cập nhật 2026-12-01:** có **một điểm mở**, QĐ9 (mục 5). Không tự chọn thay sinh viên.
+> **Cập nhật 2026-12-02 (sau tính năng 006):** QĐ9 đã **chốt hướng**: giờ mở cửa để sau; ảnh quán và mô tả quán làm ở một tính năng riêng sau 006. **Chưa chốt chi tiết** (xem mục 5). Không tự chốt thêm điểm nào.
 
 ## 0. Cách đọc file này
 
@@ -224,7 +225,7 @@ Toàn bộ cột "Đề xuất của Claude" **đã được sinh viên chốt (
 | 3B Phí giao đơn Flash Sale | 1. Tính như đơn thường | Tuần 8 |
 | 3C Admin gỡ món khỏi phiên Flash Sale | Chặn lượt giữ mới, tôn trọng lượt đã giữ | Đã chốt |
 
-**Còn mở:** một điểm, QĐ9 (mục 5).
+**Còn mở:** một điểm, QĐ9 (mục 5): đã chốt hướng (2026-12-01, 2026-12-02), chưa chốt chi tiết.
 
 ## 5. Điểm mở phát sinh sau tính năng 005 (2026-12-01)
 
@@ -241,3 +242,11 @@ Toàn bộ cột "Đề xuất của Claude" **đã được sinh viên chốt (
 
 **Mình đề xuất:** chưa đề xuất.
 **Chốt trước:** khi lập đặc tả tính năng 006.
+
+**Đã chốt hướng (sinh viên, 2026-12-01 và khi duyệt 006):**
+
+- **Giờ mở cửa** (`open_time`, `close_time`): **để sau**, không làm ở 006. Trang khách chỉ hiển thị tình trạng nhận đơn (`OPEN`, `PAUSED`) đã có.
+- **Ảnh quán** (logo, ảnh bìa) và **mô tả quán**: làm ở một **tính năng riêng, nhỏ**, sau 006 và trước giao diện khách 007. **Chưa đặt số** cho tính năng đó. Tính năng này cần thêm một **trường báo quán có ảnh hay không** vào phản hồi công khai (hợp đồng `specs/006-khach-xem-quan/contracts/public-api.md` mục 6 đã chừa chỗ: chỉ thêm trường, khi thêm vào chi tiết quán và thực đơn phải tăng `v` của giá trị đệm).
+- 006 **không** làm các việc trên: các cột `logo_url`, `cover_image_url`, `description`, `open_time`, `close_time` của `restaurants` vẫn trống; trang khách xem quán ở 006 chưa có ảnh quán, mô tả quán và giờ mở cửa; phản hồi công khai không có các trường này.
+
+**Chưa chốt (không tự chọn):** số hiệu và tên của tính năng ảnh quán, cách lưu và phục vụ ảnh quán (theo mẫu ảnh món của 005 hay khác), kích thước và định dạng cho phép, quy tắc kiểm duyệt ảnh quán, và có làm cùng lúc giờ mở cửa hay không khi đã có tính năng riêng.

@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-04:** tính năng `006-khach-xem-quan` (khách xem quán, đọc công khai và đệm Redis của restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 16**.
 > **Cập nhật 2026-12-01:** tính năng `005-thuc-don` (thực đơn và kiểm duyệt món, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 14**.
 > **Cập nhật 2026-11-25:** tính năng `004-nha-hang` (restaurant-service) đã làm xong (1180 test, smoke 299/299); kết quả, quyết định mới và hạn chế đã biết ở **mục 13**.
 > **Cập nhật 2026-11-19:** tính năng `003-giao-dien-xac-thuc` (frontend: đăng ký, đăng nhập, đăng xuất, giữ phiên, chặn trang) đã xong; kết quả, quyết định mới (kể cả **ĐM-08 đã chốt**) và hạn chế đã biết ở **mục 12**.
@@ -8,7 +9,7 @@
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
 > **Claude / Claude Code:** đọc file này **sau** `ke-hoach-do-an-2.md` (phạm vi, use case, quy ước chung, nhật ký quyết định) và **trước** khi viết code liên quan đến database, entity JPA, Flyway, Kafka consumer/producer hoặc Docker Compose.
 > - Kế hoạch `ke-hoach-do-an-2.md` đã đồng bộ ngày 2026-10-28; nếu vẫn thấy lệch giữa hai file thì theo file này.
-> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (hiện còn một điểm, QĐ9: ảnh quán, mô tả quán, giờ mở cửa): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
+> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (QĐ9: ảnh quán, mô tả quán, giờ mở cửa; đã chốt hướng ở 006, chưa chốt chi tiết): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
 > - Cấu trúc bảng chính xác: **file SQL trong `database/`** (bản sao nguyên văn ở `docs/ma-sql-tao-database.md`). Giải thích, quan hệ, từ điển dữ liệu: `docs/thiet-ke-csdl.md`. Use case: `docs/use-case-tong-hop.md`.
 > - **Thứ tự ưu tiên khi lệch nhau:** file SQL > file này > `thiet-ke-csdl.md` > `ke-hoach-do-an-2.md`.
 > - Không tự sửa thiết kế đã chốt; nếu yêu cầu mới mâu thuẫn với file này, hỏi lại sinh viên trước.
@@ -51,7 +52,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13) và 005 (mục 14) đã xong (003: T001–T106; 005: T001–T101). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13), 005 (mục 14) và 006 (mục 16) đã xong (003: T001–T106; 005: T001–T101; 006: T001–T156). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
 
 ### 1.3 Thời gian biểu
 
@@ -668,3 +669,71 @@ $env:SMOKE_ADMIN_PASSWORD = '<mật khẩu Admin>'
 - **Mỗi lần chạy smoke sau này lại để lại dữ liệu thử mới**, nên phải chạy lại `clean-test-data.ps1` (trước demo, trước khi làm 006 và trước khi bật job phát outbox).
 - **PowerShell 5.1 chèn BOM vào đầu và `\r` vào cuối luồng đẩy qua stdin.** Khi đẩy danh sách tên tệp vào container, tên đầu và tên cuối bị hỏng. Script dọn lọc đúng mẫu `<UUID>.<đuôi>` bằng `grep -o` rồi kiểm lại tệp đã xóa.
 - **PowerShell 5.1 ném `Argument types do not match` khi bọc `@(...)` quanh `List[object]`.** Dùng `.ToArray()`. Hàm trả mảng bằng `return ,$list.ToArray()` thì nơi gọi không được bọc thêm `@(...)`, nếu không sẽ thành mảng lồng mảng.
+
+## 16. Tính năng 006-khach-xem-quan: đã xong (2026-12-04)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/006-khach-xem-quan/`. Hợp đồng HTTP công khai: `contracts/public-api.md`; thay đổi Gateway: `contracts/gateway-delta.md` (đã chép vào `specs/001-nen-tang-he-thong/contracts/gateway-http.md` mục 2 và 5). Bảng điểm xóa đệm W01–W17: `data-model.md` mục 4. Bảng từng kịch bản smoke: `ket-qua-smoke.md` (máy host, kèm kết quả kiểm tay của script dọn và quickstart) và `ket-qua-smoke-docker.md` (Docker). Phiên bản thư viện: `docs/phien-ban-cong-nghe.md` mục 9. QĐ9 (ảnh quán, mô tả quán, giờ mở cửa): đã chốt hướng, chưa chốt chi tiết (`docs/quyet-dinh-con-treo.md` mục 5). Còn lại: sinh viên duyệt và chạy `/speckit-converge`.
+
+### 16.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| `restaurant-service`, đường công khai | Gói mới `vn.giaodoan.restaurant.publicview`. Bốn đường `GET`, không cần đăng nhập: `/restaurants` (danh sách quán đã duyệt; `q`, `cuisine`, `minPrice`, `maxPrice`, `page`, `size`), `/dishes` (tìm món, `q` bắt buộc), `/restaurants/{id}` (chi tiết quán), `/restaurants/{id}/menu` (thực đơn theo danh mục, món không danh mục ở nhóm cuối). Đọc bằng `NamedParameterJdbcTemplate`; phản hồi không có số điện thoại, đường ảnh, giờ mở cửa hay trường nội bộ. Lỗi theo định dạng chuẩn, gom theo thứ tự `q`, `cuisine`, `minPrice`, `maxPrice`, `page`, `size` |
+| `restaurant-service`, đệm | Gói mới `vn.giaodoan.restaurant.cache`. Cache-Aside với `restaurant:detail::{id}`, `restaurant:menu::{id}` (10 phút) và `cuisine-types::all` (24 giờ). Giá trị là phong bì `{"v":1,"data":...}`. Số thế hệ `restaurant:gen::{id}` (không thời gian sống): ghi thì tăng số thế hệ rồi xóa bản đệm trong một script Lua sau khi commit; đọc thì lấy số thế hệ trước khi đọc database và chỉ nạp khi số này không đổi (script Lua). Redis lỗi hoặc quá 500 ms thì đọc database, bỏ bước nạp, một `WARN` |
+| Xóa đệm ở 004 và 005 | 15 lời gọi `invalidateAfterCommit` cho 17 thao tác ghi W01–W17 (W13–W15 dùng chung một hàm quyết định), gắn sau mọi nhánh trả sớm "không đổi gì". Không đổi quy tắc, phản hồi, mã lỗi hay giao dịch của 004, 005 |
+| Cấu trúc bảng | Không có `V4`; `V1` đến `V3` không sửa. Tìm kiếm dùng `search_text` và `fn_search_text` có sẵn (khóa so sánh do database tính) |
+| `api-gateway` | Bốn mẫu mới trong `app.gateway.public-paths` (cả `application.yml` và `application-test.yml`), `{id}` chỉ nhận chữ số. Luật vai trò, route và giới hạn tần suất không đổi; chỉ đổi cấu hình và thêm test, không đổi mã Java |
+| Thư viện, Docker | Thêm đúng `spring-boot-starter-data-redis` (Lettuce 7.5.2.RELEASE, `REJECT_COMMANDS`). Kiểm sức khỏe Redis của `restaurant-service` tắt (container không thành `unhealthy` khi Redis dừng). Compose: `restaurant-service` có `REDIS_HOST`, `REDIS_PORT` và chờ `redis` |
+| Script | `scripts/smoke-006.ps1` (mới: `-IncludeRedisDown`, `-ServiceUrl`, đo SC-002); `scripts/clean-test-data.ps1` thêm `-RedisContainer` và xóa khóa chi tiết, thực đơn, loại hình (không xóa `restaurant:gen::*`, `auth:*`, `request_rate_limiter.*`, không `FLUSHDB`) |
+| Kiểm thử tự động | `.\mvnw test`, 2026-12-04: **2516 test, 0 lỗi, 0 bỏ qua** (11 phút 59 giây): `discovery-server` 2, `api-gateway` 358 (300 trước 006), `identity-service` 174 (không đổi), `restaurant-service` 1982 (1570 trước 006). PostgreSQL 16 và Redis 8 thật qua Testcontainers. Kiểm đột biến sau mỗi Phase theo bảng ở `plan.md` (kể cả 15 lần bỏ từng lời gọi xóa đệm): mọi đột biến làm test đỏ; mã băm trước và sau ghi ở `tasks.md` |
+| Smoke từ máy host (2026-12-04) | `scripts/smoke-006.ps1 -IncludeRedisDown` qua Gateway thật, lượt 5 (lượt cuối, sau khi sửa kỳ vọng ca `%ZZ`): **188 kịch bản, 187 đạt, 0 không đạt, 1 không kiểm được** (ảnh món mẫu, xem 16.3), 200 giây, mã thoát 0. 17 thao tác W01–W17 qua Gateway: đệm bị xóa ngay sau khi ghi, số thế hệ tăng đúng 1, đọc lại thấy thay đổi. Lượt 1 đến 4 hỏng hoặc có kỳ vọng cũ do lỗi của script, không do mã; trong lượt 3 Redis dev bị dừng khoảng 2 phút ngoài ý muốn, đã bật lại (`ket-qua-smoke.md`, mục "Lưu ý"). Kiểm tay script dọn (T138) và quickstart (T147) đạt, ghi cuối cùng tệp |
+| Smoke chế độ Docker (2026-12-04) | **188 kịch bản, 187 đạt, 0 không đạt, 1 không kiểm được** (ghi gọi thẳng cổng 8084, không publish ở Docker; ca này đạt ở máy host), 198 giây, mã thoát 0. Ảnh món mẫu đạt `200`. Redis dừng khoảng 6 giây: đọc công khai `200`, đường cần đăng nhập `503`; container `restaurant-service` giữ `healthy`, healthcheck chạy đúng lúc Redis dừng trả `exit=0` |
+| Đo hiệu năng (SC-002, D57) | `curl.exe` qua Gateway, làm nóng 1 lượt, đo 20 lượt mỗi loại, ngưỡng là **lượt lớn nhất** dưới 1,0 giây. Lượt lớn nhất, máy host / Docker (giây): danh sách 0,044 / 0,050; lọc loại hình 0,059 / 0,056; tìm món 0,038 / 0,051; chi tiết trúng đệm 0,027 / 0,043, trượt đệm 0,054 / 0,053; thực đơn trúng đệm 0,039 / 0,053, trượt đệm 0,046 / 0,044. Mọi loại đạt. Khi Redis dừng (chỉ đọc database): mỗi lượt đọc công khai chậm thêm khoảng 0,5 giây (máy host: danh sách 0,555, chi tiết 0,596, thực đơn 0,551, tìm món 0,574 giây, ghi đổi giá gọi thẳng service 0,025 giây; Docker: 0,626, 0,562, 0,596, 0,595 giây). Máy phát triển, `localhost`, dữ liệu mẫu |
+
+### 16.2 Quyết định mới
+
+Chi tiết và phương án đã loại ở `specs/006-khach-xem-quan/research.md` và bảng quyết định của `plan.md`. Sinh viên duyệt D37 đến D61 ngày 2026-12-01; **D46 chọn B**. Điểm spec đã làm rõ: `spec.md` mục Clarifications (C1 đến C21, G1 đến G5).
+
+| Chủ đề | Quyết định |
+| --- | --- |
+| Phạm vi (C1, C19, QĐ9) | Không ảnh quán, mô tả quán, giờ mở cửa, số điện thoại quán; phản hồi công khai chỉ được thêm trường về sau (thêm vào bản đệm thì tăng `v`) |
+| Danh sách quán (C2, C3, G1) | Quán `APPROVED` kể cả chưa có món duyệt; đang mở trước, tạm ngưng sau, rồi điểm, số lượt đánh giá, mã quán |
+| Tìm kiếm (C4 đến C6, D50 đến D52) | Hai danh sách riêng: quán (`q` của `/restaurants`) và món (`/dishes`). Từ khóa 2 đến 150 ký tự sau khi bỏ U+0000, NFC, gộp khoảng trắng; khóa do `fn_search_text` của database tính; khớp "chứa nguyên cụm", xếp trùng khít, bắt đầu bằng, rồi chứa; không tìm sai chính tả |
+| Lọc (C7, C11, G3, D53) | Một loại hình theo `slug`; khoảng giá gồm hai đầu, tính cả món hết; giá 0 trở lên, tối đa 18 chữ số; khoảng ngược báo lỗi tại `maxPrice` |
+| Thực đơn (C9, C10, C12, C13) | Danh mục và món theo `display_order` rồi mã; ẩn danh mục rỗng; món không danh mục ở nhóm không mã, không tên, cuối cùng; món hết vẫn hiện; không phân trang; không trả đường ảnh (giao diện ghép từ mã món theo đường ảnh công khai của 005) |
+| Phân trang (C17) | 20 mặc định, tối đa 100, trang từ 0 |
+| D37, D38, D39 | `spring-boot-starter-data-redis`, `StringRedisTemplate` cộng Lua và JSON, phong bì có phiên bản; test dùng `GenericContainer redis:8` |
+| D40, D41, D42 | Thời gian sống cấu hình được (`app.public-cache.restaurant-ttl` 10m, `cuisine-types-ttl` 24h); thời hạn 500 ms cho đọc và ghi; số thế hệ không thời gian sống; mỗi lần ghi xóa cả chi tiết và thực đơn |
+| D43, D44 | Thao tác trả sớm "không đổi gì" không xóa đệm; xóa sau commit bằng `TransactionSynchronization` |
+| D45, **D46 (chọn B)**, D47, D48 | Lettuce `REJECT_COMMANDS`; một kết nối dùng chung, không connection pool, chấp nhận ngoại lệ ở 16.3; tắt kiểm sức khỏe Redis; một `WARN` mỗi thao tác lỗi |
+| D53 đến D56 | Tên tham số; hình dạng phản hồi theo `contracts/public-api.md`; không tìm thấy là `404 RESTAURANT_NOT_FOUND`; không đặt `Cache-Control` cho JSON công khai |
+| D57 đến D61 | Đo SC-002 bằng lượt lớn nhất; `smoke-006` với `-IncludeRedisDown`, `-ServiceUrl`; script dọn có `-RedisContainer`; test Redis một container dùng chung cộng một container riêng cho `RedisDownTest`; kiểm đột biến sau mỗi Phase |
+| Gateway (C16) | Bốn đường công khai, `{id}` chỉ chữ số (mã không phải số và chưa đăng nhập thì `401`); giới hạn tần suất chung 10 yêu cầu/giây, dồn 20, theo địa chỉ |
+| Mức "ghi vẫn thành công khi Redis dừng" | Ở mức `restaurant-service`; qua Gateway, đường cần đăng nhập trả `503` khi Redis dừng (hành vi của 001) |
+| **`%ZZ` (sinh viên chọn hướng A, 2026-12-04)** | Không sửa mã ở 006; ghi hạn chế ở 16.3; ca smoke kỳ vọng `400` thân rỗng của Gateway |
+
+### 16.3 Hạn chế đã biết
+
+- **(a) Lỗi sẵn có của 004, 005: `search_text VARCHAR(255)` có thể bị vượt.** `unaccent` kéo dài một số ký tự (ví dụ `…` thành `...`, `½` thành `1/2`), nên tên 255 ký tự chứa nhiều ký tự như vậy (ví dụ 100 dấu `…`) làm trigger `trg_fill_search_text` ghi chuỗi dài hơn 255 và thao tác ghi tên quán, tên món lỗi ở database. Mới đo bằng SQL (`specs/006-khach-xem-quan/research.md` mục 0.2); mã HTTP qua API chưa thử, nhiều khả năng `500`. 006 không sửa (sửa cần `V4`, cần spec riêng).
+- **(b) Ngoại lệ D46 của FR-022 (chọn B):** service **khởi động lúc Redis treo và chưa từng kết nối được** thì kết nối dùng chung được tạo dưới khóa, các lượt đọc đồng thời chờ nối tiếp thay vì mỗi lượt chỉ chờ một lần 500 ms. Đo 8 lượt đồng thời: lượt cuối tới 4,8 giây (research mục 0.4). Hết khi Redis trả lời lần đầu. Không thêm connection pool, không có test riêng.
+- **(c) Redis dừng:** đường công khai vẫn chạy (chậm thêm khoảng 0,5 giây mỗi lượt) nhưng không bị giới hạn tần suất; mọi đường cần đăng nhập qua Gateway trả `503` (giới hạn tần suất của Gateway cần Redis, hành vi của 001). Ghi gọi thẳng `restaurant-service` vẫn thành công, bản đệm không được xóa.
+- **(d) Xóa đệm lỗi:** Redis lỗi đúng lúc xóa thì bản cũ còn tới hết thời gian sống (10 phút). Thao tác trả sớm "không đổi gì" không xóa đệm nên cũng không làm mới bản cũ đó (D43). Chỉ ghi `WARN`.
+- **(e) Tìm kiếm `LIKE '%x%'`:** từ khóa 2 ký tự không lợi từ chỉ mục trigram (D52): chỉ mục được chọn nhưng quét cả 100 000 dòng chỉ mục rồi kiểm lại, **88 đến 122 ms ở 100 000 món tổng hợp** (research mục 0.3, container tạm). **Chưa kiểm kế hoạch truy vấn và thời gian ở dữ liệu thật lớn**; dữ liệu mẫu chỉ 116 món. Tên đã lưu có khoảng trắng thừa ở giữa không khớp từ khóa đã gộp khoảng trắng (D51; dữ liệu hiện có: 0 dòng).
+- **(f) Đệm loại hình 24 giờ:** `cuisine-types::all` sống 24 giờ và không có thao tác ghi nào xóa (chưa có màn quản lý loại hình, UC33). **Sửa loại hình thẳng trong database hoặc bằng migration thì khách thấy danh sách cũ tới 24 giờ**, trừ khi xóa khóa bằng tay hoặc chạy `clean-test-data.ps1 -Apply`. Tương tự, sửa quán, món thẳng trong database không qua API thì chi tiết và thực đơn cũ còn tới 10 phút.
+- **(f, tiếp) Khác:** mỗi yêu cầu ảnh món vẫn đọc database một lần (ảnh không đệm). Phân trang theo vị trí: quán đổi tình trạng nhận đơn hoặc dữ liệu đổi giữa hai lần chuyển trang có thể làm lặp hoặc sót một dòng. `public-paths` của Gateway khớp mọi phương thức (cảnh báo ở `gateway-http.md` mục 2).
+- **(g) Mới phát hiện khi làm: chuỗi truy vấn mã hóa phần trăm sai (`%ZZ`).**
+  - Qua Gateway: `GET /api/restaurant-service/restaurants?q=%ZZ`, `/dishes?q=%ZZ`, `/restaurants?cuisine=%ZZ` nhận **`400`, thân rỗng, không `Content-Type`**, không theo định dạng lỗi chuẩn của `gateway-http.md` mục 4. Gateway không ghi log nào cho các yêu cầu này: yêu cầu bị từ chối ở một tầng HTTP trước ứng dụng; **chưa xác định lớp cụ thể**.
+  - Gọi thẳng `restaurant-service` (máy host, cổng 8084): **`500 INTERNAL_ERROR`**. Tomcat ném `InvalidParameterException` (nguyên nhân gốc `DecodeException`) khi đọc tham số, `GlobalExceptionHandler` bắt chung `Exception` thành `500`. Có sẵn từ 004: **mọi đường có đọc tham số đều bị**, ví dụ `GET /admin/restaurants/pending?x=%ZZ`; đường không đọc tham số trả bình thường. Không tới được qua Gateway; ở chế độ Docker cổng 8084 không mở ra ngoài.
+  - **Hướng sửa sau, KHÔNG làm trong 006:** spec riêng đổi `InvalidParameterException` thành `400 VALIDATION_ERROR` ở handler dùng chung (đụng 004, 005 và FR-021). Test đơn vị của 006 vẫn là bảo đảm chính cho các ca ký tự lạ; `%00` qua Gateway đúng mong đợi.
+- **(g, tiếp) Ảnh món mẫu ở chế độ máy host:** ảnh của dữ liệu mẫu nằm trong volume `restaurant_images`; `restaurant-service` chạy từ máy host đọc `data/restaurant-images` nên trả `500 IMAGE_FILE_MISSING` cho ảnh món mẫu. Smoke host ghi ca này là "không kiểm được"; ảnh món do smoke tạo đạt `200`. Ở chế độ Docker ca này đạt `200`.
+- **Dữ liệu thử của smoke 006:** mỗi lượt smoke tạo 4 tài khoản `smoke6*@example.com` và 3 quán "Quan Smoke6 ..." kèm danh mục, món, sự kiện. **Đã dọn hết** bằng `clean-test-data.ps1 -Apply` ngày 2026-12-04 (T138, T147; sao lưu trong `data/backup/`): còn 16 tài khoản, 12 quán mẫu, 116 món, volume ảnh 116 và giấy tờ 24 tệp. Mỗi lượt smoke sau lại để dữ liệu mới, phải dọn lại.
+
+### 16.4 Việc kế tiếp
+
+- 007: giao diện khách xem quán (thông báo rỗng và gợi ý bỏ bớt bộ lọc thuộc 007, C20).
+- Tính năng ảnh quán và mô tả quán (QĐ9, chưa đặt số), trước 007; cần trường báo quán có ảnh.
+- Spec riêng: `InvalidParameterException` thành `400 VALIDATION_ERROR` ở handler dùng chung (16.3 g).
+- Spec riêng: sửa lỗi độ dài `search_text` (16.3 a), cần `V4`.
+- Kiểm chỉ mục và thời gian tìm kiếm ở dữ liệu lớn trước khi demo với dữ liệu thật (16.3 e).
+- Job phát outbox lên Kafka; quyết định `DishRemoved` (ĐM-03) trước khi làm flash sale.
+- Dọn dữ liệu thử của smoke và đổi mật khẩu dev trước khi demo.

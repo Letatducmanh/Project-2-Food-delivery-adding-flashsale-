@@ -51,7 +51,7 @@ Xem đệm:
 
 ```powershell
 docker compose exec -T redis redis-cli --scan --pattern 'restaurant:*'
-docker compose exec -T redis redis-cli GET cuisine-types::all
+docker compose exec -T redis redis-cli GET cuisine-types::all          # rỗng nếu chưa ai đọc /cuisine-types từ lần dọn gần nhất: Get-Pub '/cuisine-types' trước
 docker compose exec -T redis redis-cli TTL 'restaurant:menu::<mã>'    # <= 600
 ```
 
@@ -83,7 +83,7 @@ $env:SMOKE_ADMIN_PASSWORD = '<mật khẩu Admin>'
 
 Mã thoát: 0 đạt hết, 1 có ca không đạt, 2 điều kiện không đủ. Ca đua đọc, ghi (Story 6 kịch bản 10) **chỉ** kiểm bằng test tự động.
 
-**Chế độ máy host**: đủ mọi khối. **Chế độ Docker**: ghi thẳng cổng 8084 không được (không publish) → phần ghi của khối Redis dừng ghi "không kiểm được"; ghi lại hành vi đọc khi container `redis` dừng (chưa đo ở bước plan). Kết quả: `ket-qua-smoke-docker.md`.
+**Chế độ máy host**: đủ mọi khối. **Chế độ Docker**: ghi thẳng cổng 8084 không được (không publish) → phần ghi của khối Redis dừng ghi "không kiểm được"; ghi lại hành vi đọc khi container `redis` dừng (đo ngày 2026-12-04: đọc công khai `200` trong 0,56–0,63 giây, `restaurant-service` vẫn `healthy`). Kết quả: `ket-qua-smoke-docker.md`.
 
 **PowerShell 5.1**: không bọc `@(...)` quanh `List[object]` (dùng `.ToArray()`); hàm trả `return ,$mảng` thì nơi gọi không bọc thêm; không đẩy dữ liệu qua stdin vào container (BOM và `\r`), truyền bằng đối số hoặc tệp; JSON gửi bằng tệp UTF-8 không BOM; từ khóa có dấu dùng `[uri]::EscapeDataString`; giãn 130 ms giữa các lời gọi.
 

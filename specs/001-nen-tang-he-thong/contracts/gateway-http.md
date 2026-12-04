@@ -78,6 +78,12 @@ Mọi lỗi do cổng sinh ra có `Content-Type: application/json` và thân:
 
 Lỗi do chính service phía sau sinh ra (nghiệp vụ) được chuyển nguyên vẹn; định dạng của chúng do từng tính năng quy định và nên theo cùng bốn trường trên.
 
+**Bổ sung ở tính năng 006 (khách xem quán; chi tiết ở `specs/006-khach-xem-quan/contracts/gateway-delta.md`):**
+
+- Bốn đường công khai thêm vào `app.gateway.public-paths` (cả `api-gateway/src/main/resources/application.yml` và `api-gateway/src/test/resources/application-test.yml`): `/api/restaurant-service/restaurants`, `/api/restaurant-service/dishes`, `/api/restaurant-service/restaurants/{id:[0-9]+}`, `/api/restaurant-service/restaurants/{id:[0-9]+}/menu`. Biến `{id}` chỉ nhận chữ số: mã không phải số (`abc`, `1a`, `-1`) không khớp mẫu nên là đường cần đăng nhập và nhận `401` khi chưa đăng nhập; `/restaurants/me`, `/restaurants/me/menu`, `/restaurants/me/dishes` cũng không khớp (chỉ chữ số) nên vẫn theo luật `MERCHANT`. Không token, token sai hoặc hết hạn đều vẫn `200`; không có `X-User-Id`, `X-User-Roles` xuống service, header giả bị xóa.
+- Luật vai trò **không đổi**. Không đổi mã Java của Gateway.
+- **Cảnh báo:** mẫu trong `app.gateway.public-paths` khớp **mọi phương thức**. Đường **ghi** (`POST`, `PUT`, `PATCH`, `DELETE`) có đường dẫn trùng một mẫu công khai sẽ thành công khai, không cần token; hiện bốn đường trên chỉ có `GET` ở restaurant-service (phương thức khác nhận `405`) và không có đường ghi nào trùng mẫu (`POST /restaurants/me` không khớp). Ai thêm một đường ghi hoặc một mẫu công khai phải kiểm điều này.
+
 ## 5. Giới hạn
 
 | Mục | Giá trị | Ghi chú |
@@ -93,6 +99,8 @@ Route upload `10MB` ghi ở bảng trên là route mẫu của 001 (`/api/upload
 
 - `restaurant-service-dish-upload`: phương thức `POST,PUT` tới `/api/restaurant-service/restaurants/me/dishes` và `/api/restaurant-service/restaurants/me/dishes/*` (thêm món, sửa món). `RequestSize` `6MB` (6 MiB = 6 291 456 byte: ảnh tối đa 5 MiB cộng phần biểu mẫu); **có** `RequestRateLimiter`. `*` chỉ khớp một đoạn sau `dishes`, nên `.../price`, `.../category`, `.../availability`, `.../image` giữ route chung `1MB`. Thân chunked vẫn không bị `RequestSize` đo; restaurant-service tự giới hạn 5 MiB mỗi ảnh. `response-timeout: 10s` giữ nguyên.
 - `restaurant-service-dish-image`: `GET /api/restaurant-service/dishes/{dishId:[0-9]+}/image`. `RequestSize` `1MB`; **không có** `RequestRateLimiter` (ngoại lệ so với dòng "Tần suất" ở bảng trên, cùng với hai route VNPay). Lý do: một trang thực đơn có hơn 20 ảnh sẽ nhận `429` ngay lần tải đầu (`burstCapacity: 20`). Rủi ro đã chấp nhận: tải lặp ảnh tối đa 5 MiB không bị giới hạn ở Gateway; giảm nhờ `Cache-Control: public, max-age=60` và `ETag`, và Nginx ở tuần 11 sẽ giới hạn. Route này chỉ nhận `GET`: `HEAD` tới cùng đường đi route chung và chịu `RequestRateLimiter`.
+
+**Bổ sung ở tính năng 006 (route và tần suất):** không có route mới; bốn đường công khai của 006 đi route chung `restaurant-service` (`StripPrefix=2`, `RequestSize` `1MB`) và chịu `RequestRateLimiter` `10` yêu cầu/giây, dồn `20`, **khóa theo địa chỉ** (đường công khai không có danh tính, kể cả khi người gọi gửi token; mọi khách sau cùng một địa chỉ dùng chung hạn mức). Khi Redis dừng: bốn đường công khai vẫn chạy (chậm thêm khoảng 0,5 giây, không giới hạn tần suất), mọi đường cần đăng nhập trả `503`.
 
 **Đường dẫn VNPay nằm ở hai nơi** trong `api-gateway/src/main/resources/application.yml`: route `payment-service-vnpay` (không có `RequestRateLimiter`) và `app.gateway.public-paths` (không cần token). Khi tính năng thanh toán chốt đường dẫn thật, MUST sửa cả hai chỗ cùng lúc; sửa một chỗ thì route hoặc bị đòi token hoặc bị giới hạn tần suất nhầm.
 
