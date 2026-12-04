@@ -230,6 +230,31 @@ function Invoke-Db([string]$Sql) {
 function Get-DbValue([string]$Sql) {
     try { return (Invoke-Db $Sql) } catch { return "LỖI-DB: $($_.Exception.Message)" }
 }
+# Như Invoke-Db nhưng ở identity_db (chỉ đọc; T157 lấy mã chủ quán mau.*).
+function Invoke-IdentityDb([string]$Sql) {
+    $out = & docker compose exec -T postgres psql -U identity_svc -d identity_db -t -A -c $Sql
+    if ($LASTEXITCODE -ne 0) { throw "psql lỗi (identity_db): $Sql" }
+    return (($out | Out-String).Trim())
+}
+# Các dòng kết quả của Invoke-Db (cột cách nhau bằng '|'); trả mảng chuỗi, nơi gọi không bọc thêm @(...).
+function Get-DbRows([string]$Sql) {
+    $v = Invoke-Db $Sql
+    if ([string]::IsNullOrEmpty($v)) { return , ([string[]]@()) }
+    return , ([string[]]@($v -split "`r?`n" | Where-Object { $_ -ne '' }))
+}
+# Chữ tiếng Việt lấy từ database dạng hex (encode(convert_to(x, 'UTF8'), 'hex')): PowerShell 5.1 làm hỏng tiếng Việt
+# trong đầu ra của lệnh ngoài; hex không có ký tự xuống dòng như base64.
+function ConvertFrom-Hex([string]$Hex) {
+    $bytes = New-Object byte[] ($Hex.Length / 2)
+    for ($i = 0; $i -lt $bytes.Length; $i++) { $bytes[$i] = [System.Convert]::ToByte($Hex.Substring($i * 2, 2), 16) }
+    return [System.Text.Encoding]::UTF8.GetString($bytes)
+}
+# Từ khóa tìm kiếm từ một tên: cắt 150 ký tự, mã hóa phần trăm.
+function Get-Query([string]$Name) {
+    $cut = $Name
+    if ($cut.Length -gt 150) { $cut = $cut.Substring(0, 150) }
+    return [uri]::EscapeDataString($cut)
+}
 
 # redis-cli trong container redis; đối số truyền riêng từng cái (không qua stdin). Trả chuỗi đã cắt khoảng trắng.
 function Invoke-Redis([string[]]$RedisArgs) {
@@ -610,6 +635,69 @@ Add-Result 'Giá sai: GET /restaurants?minPrice=5&maxPrice=1 (khoảng ngược)
 $r8 = Get-Pub '/restaurants?q=a&cuisine=khong-co&minPrice=-1&maxPrice=abc&page=-1&size=0'
 Add-Result 'Gom lỗi: q, cuisine, minPrice, maxPrice, page, size cùng sai' '400, đúng 6 lỗi theo thứ tự q, cuisine, minPrice, maxPrice, page, size' "mã $($r8.Status); lỗi tại $(@($r8.Json.errors | ForEach-Object { $_.field }) -join ',')" `
     (($r8.Status -eq 400) -and ((@($r8.Json.errors | ForEach-Object { $_.field }) -join ',') -eq 'q,cuisine,minPrice,maxPrice,page,size'))
+
+# --- SC-003 trên dữ liệu mẫu (T157, chỉ đọc): quán mẫu và món mẫu không công khai không lộ ở bất kỳ đâu ---
+# Quán mẫu là quán của chủ quán mau.quan*@example.com (mã chủ lấy ở identity_db). SQL chỉ dùng chữ ASCII, dấu nháy đơn.
+$mauOwners = Invoke-IdentityDb "select coalesce(string_agg(id::text, ',' order by id), '') from users where email like 'mau.quan%@example.com'"
+if ($mauOwners -notmatch '^\d+(,\d+)*$') { throw "Không lấy được mã chủ quán mau.*: '$mauOwners'" }
+$sampleRows = Get-DbRows "select id, approval_status, encode(convert_to(name, 'UTF8'), 'hex') from restaurants where owner_id in ($mauOwners) order by id"
+$sampleRest = @($sampleRows | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ Id = [long]$p[0]; Status = $p[1]; Name = (ConvertFrom-Hex $p[2]) } })
+$publicRest = @($sampleRest | Where-Object { $_.Status -eq 'APPROVED' })
+$hiddenRest = @($sampleRest | Where-Object { $_.Status -ne 'APPROVED' })
+Add-Result 'SC-003: quán mẫu (chủ mau.quan*) trong restaurant_db' '12 quán: 11 APPROVED (công khai), 1 không công khai' `
+    "$($sampleRest.Count) quán: $($publicRest.Count) APPROVED, $($hiddenRest.Count) không công khai ($(($hiddenRest | ForEach-Object { "$($_.Id) $($_.Status)" }) -join '; '))" `
+    (($sampleRest.Count -eq 12) -and ($publicRest.Count -eq 11) -and ($hiddenRest.Count -eq 1))
+$allIds = @($all | ForEach-Object { [long]$_.id })
+foreach ($hr in $hiddenRest) {
+    $label = "quán ẩn ""$($hr.Name)"" (mã $($hr.Id), $($hr.Status))"
+    Add-Result "SC-003: $label không có trong GET /restaurants (mọi trang)" 'không có' "$(@($allIds | Where-Object { $_ -eq $hr.Id }).Count) lần, $($all.Count) quán đã duyệt; $script:pageError" `
+        ((@($allIds | Where-Object { $_ -eq $hr.Id }).Count -eq 0) -and ($script:pageError -eq ''))
+    $byQ = Get-AllPages "/restaurants?q=$(Get-Query $hr.Name)" 100
+    Add-Result "SC-003: $label không có khi tìm q=<tên quán>" 'không có (mọi trang)' "$($byQ.Count) quán trả về: $((Get-Names $byQ) -join '; '); $script:pageError" `
+        ((@($byQ | Where-Object { [long]$_.id -eq $hr.Id }).Count -eq 0) -and ($script:pageError -eq ''))
+    Check-Error "SC-003: chi tiết $label" (Get-Pub "/restaurants/$($hr.Id)") 404 'RESTAURANT_NOT_FOUND'
+    Check-Error "SC-003: thực đơn $label" (Get-Pub "/restaurants/$($hr.Id)/menu") 404 'RESTAURANT_NOT_FOUND'
+}
+$publicIdList = ($publicRest | ForEach-Object { $_.Id }) -join ','
+$hiddenRows = Get-DbRows ("select d.id, d.restaurant_id, d.price, d.approval_status, (d.deleted_at is not null), encode(convert_to(d.name, 'UTF8'), 'hex')" +
+    " from dishes d join restaurants r on r.id = d.restaurant_id where r.owner_id in ($mauOwners)" +
+    " and (d.approval_status <> 'APPROVED' or d.deleted_at is not null) order by d.id")
+$hiddenDish = @($hiddenRows | ForEach-Object { $p = $_.Split('|')
+        [pscustomobject]@{ Id = [long]$p[0]; RestaurantId = [long]$p[1]; Price = [long]$p[2]; Status = $p[3]; Deleted = ($p[4] -eq 't'); Name = (ConvertFrom-Hex $p[5]) } })
+$kinds = "$(@($hiddenDish | Where-Object { -not $_.Deleted -and $_.Status -eq 'PENDING' }).Count) PENDING, " +
+    "$(@($hiddenDish | Where-Object { -not $_.Deleted -and $_.Status -eq 'REJECTED' }).Count) REJECTED, " +
+    "$(@($hiddenDish | Where-Object { -not $_.Deleted -and $_.Status -eq 'REMOVED' }).Count) REMOVED, " +
+    "$(@($hiddenDish | Where-Object { $_.Deleted }).Count) xóa mềm"
+Add-Result 'SC-003: món mẫu không công khai trong restaurant_db' '16: 13 PENDING, 1 REJECTED, 1 REMOVED, 1 xóa mềm' "$($hiddenDish.Count): $kinds" `
+    (($hiddenDish.Count -eq 16) -and ($kinds -eq '13 PENDING, 1 REJECTED, 1 REMOVED, 1 xóa mềm'))
+# Thực đơn của mọi quán mẫu công khai: không có mã món ẩn nào; tổng số món bằng số món công khai đếm ở database
+$menuIds = New-Object System.Collections.Generic.List[long]
+$menuErrors = New-Object System.Collections.Generic.List[string]
+foreach ($pr in $publicRest) {
+    $mm = Get-Pub "/restaurants/$($pr.Id)/menu"
+    if ($mm.Status -ne 200) { $menuErrors.Add("$($pr.Id): $($mm.Status)"); continue }
+    foreach ($g in @($mm.Json.categories)) { foreach ($dd in @($g.dishes)) { $menuIds.Add([long]$dd.id) } }
+}
+$dbVisible = [long](Invoke-Db "select count(*) from dishes where restaurant_id in ($publicIdList) and approval_status = 'APPROVED' and deleted_at is null")
+$leaked = @($hiddenDish | Where-Object { $menuIds.Contains($_.Id) })
+Add-Result "SC-003: thực đơn của $($publicRest.Count) quán mẫu công khai không có món ẩn nào" "0 món ẩn; tổng số món bằng database ($dbVisible)" `
+    "$($leaked.Count) món ẩn ($(($leaked | ForEach-Object { $_.Id }) -join ',')); $($menuIds.Count) món trong thực đơn; lỗi: $($menuErrors -join '; ')" `
+    (($leaked.Count -eq 0) -and ($menuIds.Count -eq $dbVisible) -and ($menuErrors.Count -eq 0))
+foreach ($hd in $hiddenDish) {
+    $label = "món ẩn mã $($hd.Id) ($(if ($hd.Deleted) { 'xóa mềm' } else { $hd.Status }), quán $($hd.RestaurantId), giá $($hd.Price))"
+    $found = Get-AllPages "/dishes?q=$(Get-Query $hd.Name)" 100
+    Add-Result "SC-003: $label không có khi tìm GET /dishes?q=<tên món>" 'không có (mọi trang)' "$($found.Count) món trả về, có món ẩn: $(@($found | Where-Object { [long]$_.id -eq $hd.Id }).Count -gt 0); $script:pageError" `
+        ((@($found | Where-Object { [long]$_.id -eq $hd.Id }).Count -eq 0) -and ($script:pageError -eq ''))
+    # Lọc đúng giá của món ẩn: tập quán trả về phải bằng tập tính độc lập ở database chỉ từ món công khai
+    $byPriceHidden = Get-AllPages "/restaurants?minPrice=$($hd.Price)&maxPrice=$($hd.Price)" 100
+    $apiSet = (@($byPriceHidden | ForEach-Object { [long]$_.id } | Sort-Object) -join ',')
+    $dbSet = Invoke-Db ("select coalesce(string_agg(distinct r.id::text, ','), '') from restaurants r join dishes d on d.restaurant_id = r.id" +
+        " where r.approval_status = 'APPROVED' and d.approval_status = 'APPROVED' and d.deleted_at is null and d.price = $($hd.Price)")
+    $dbSet = (@($dbSet.Split(',') | Where-Object { $_ -ne '' } | ForEach-Object { [long]$_ } | Sort-Object) -join ',')
+    $inApi = @($byPriceHidden | Where-Object { [long]$_.id -eq $hd.RestaurantId }).Count -gt 0
+    Add-Result "SC-003: lọc minPrice=maxPrice=$($hd.Price) không làm quán $($hd.RestaurantId) khớp vì $label" "tập quán bằng tập tính từ món công khai: [$dbSet]" `
+        "[$apiSet]; quán $($hd.RestaurantId) có trong kết quả: $inApi; $script:pageError" (($apiSet -eq $dbSet) -and ($script:pageError -eq ''))
+}
 } catch { Add-Crash 'Khối Đọc' $_ }
 
 # ===============================================================================================================
@@ -788,6 +876,21 @@ Measure-View 'chi tiết quán, trúng đệm' "/restaurants/$rest1"
 Measure-View 'chi tiết quán, trượt đệm' "/restaurants/$rest1" { Invoke-Redis @('DEL', $dk) | Out-Null }
 Measure-View 'thực đơn, trúng đệm' "/restaurants/$rest1/menu"
 Measure-View 'thực đơn, trượt đệm' "/restaurants/$rest1/menu" { Invoke-Redis @('DEL', $mk) | Out-Null }
+# T158 (SC-002): thêm lọc khoảng giá, tìm quán, kết hợp bộ lọc, và chi tiết, thực đơn của một QUÁN MẪU
+Measure-View 'lọc khoảng giá' '/restaurants?minPrice=20000&maxPrice=60000&size=20'
+Measure-View 'tìm quán' '/restaurants?q=pho&size=20'
+Measure-View 'kết hợp bộ lọc' '/restaurants?q=com&cuisine=com&maxPrice=50000'
+$samplePho = Get-DbValue "select r.id from restaurants r where r.approval_status = 'APPROVED' and r.search_text = 'pho bat da ong tu' limit 1"
+if ($samplePho -match '^\d+$') {
+    $sdk = "restaurant:detail::$samplePho"
+    $smk = "restaurant:menu::$samplePho"
+    Measure-View 'chi tiết quán mẫu, trúng đệm' "/restaurants/$samplePho"
+    Measure-View 'chi tiết quán mẫu, trượt đệm' "/restaurants/$samplePho" { Invoke-Redis @('DEL', $sdk) | Out-Null }
+    Measure-View 'thực đơn quán mẫu, trúng đệm' "/restaurants/$samplePho/menu"
+    Measure-View 'thực đơn quán mẫu, trượt đệm' "/restaurants/$samplePho/menu" { Invoke-Redis @('DEL', $smk) | Out-Null }
+} else {
+    Add-Result 'Hiệu năng: tìm quán mẫu "Phở Bát Đá Ông Tư" để đo' 'có mã quán' "không thấy ($samplePho)" $false
+}
 } catch { Add-Crash 'Khối Hiệu năng' $_ }
 
 # ===============================================================================================================

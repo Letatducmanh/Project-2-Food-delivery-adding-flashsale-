@@ -183,7 +183,7 @@ Làm khi triển khai 006; bước này chưa sửa tệp nào ngoài `specs/006
 3. **D47**: `identity-service` và `api-gateway` vẫn kiểm sức khỏe Redis; không đổi (ngoài phạm vi).
 4. **Từ khóa 2 ký tự** quét cả chỉ mục (D52); chấp nhận ở quy mô đồ án.
 5. **Khi một lần xóa đệm lỗi**, bản cũ còn tới 10 phút, kể cả món Admin vừa gỡ (spec đã chấp nhận); theo D43 chủ quán không ép làm mới được bằng thao tác không đổi gì.
-6. **Chưa đo**: hành vi khi container `redis` dừng trong mạng Docker (phân giải tên); đo ở smoke Docker.
+6. **Đã đo ở T146** (2026-12-04): hành vi khi container `redis` dừng trong mạng Docker; kết quả ở [ket-qua-smoke-docker.md](ket-qua-smoke-docker.md).
 
 ## Complexity Tracking
 
