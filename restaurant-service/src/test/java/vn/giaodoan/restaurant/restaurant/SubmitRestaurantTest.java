@@ -46,7 +46,7 @@ class SubmitRestaurantTest extends RestaurantIntegrationTest {
 
     private static final Set<String> RESTAURANT_VIEW_FIELDS = Set.of("id", "version", "ownerId", "name", "phone",
             "street", "ward", "province", "deliveryFee", "approvalStatus", "reviewNote", "reviewedBy", "reviewedAt",
-            "operatingStatus", "submittedAt", "cuisines", "documents");
+            "operatingStatus", "submittedAt", "cuisines", "documents", "description", "hasLogo", "hasCover");
     private static final Set<String> DOCUMENT_VIEW_FIELDS = Set.of("id", "docType", "fileName", "contentType",
             "fileSizeBytes", "status", "reviewNote", "reviewedBy", "reviewedAt", "uploadedAt");
     private static final Set<String> CUISINE_VIEW_FIELDS = Set.of("id", "name", "slug", "icon", "position");

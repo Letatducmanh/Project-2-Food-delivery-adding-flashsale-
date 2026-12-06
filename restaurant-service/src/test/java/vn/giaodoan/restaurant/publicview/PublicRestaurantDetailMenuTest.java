@@ -87,7 +87,7 @@ class PublicRestaurantDetailMenuTest extends MenuIntegrationTest {
         assertThat(response.header("Cache-Control")).isNull();
         JsonNode json = response.json();
         assertThat(fields(json)).containsExactlyInAnyOrder("id", "name", "street", "ward", "province", "cuisines",
-                "ratingAvg", "ratingCount", "deliveryFee", "operatingStatus");
+                "ratingAvg", "ratingCount", "deliveryFee", "operatingStatus", "hasLogo", "hasCover", "description");
         assertThat(json.get("id").asLong()).isEqualTo(id);
         assertThat(json.get("name").asString()).isEqualTo("Phở Bát Đá Ông Tư");
         assertThat(json.get("street").asString()).isEqualTo("12 Nguyễn Trãi");

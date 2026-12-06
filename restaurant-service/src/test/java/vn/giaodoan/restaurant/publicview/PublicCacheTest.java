@@ -63,12 +63,12 @@ class PublicCacheTest extends MenuIntegrationTest {
         return response;
     }
 
-    private static String envelopeData(String cached) {
+    private static String envelopeData(String cached, int expectedVersion) {
         JsonNode envelope = JSON.readTree(cached);
         assertThat(envelope.properties().stream().map(Map.Entry::getKey).collect(Collectors.toList()))
                 .containsExactly("v", "data");
-        assertThat(envelope.get("v").asInt()).isEqualTo(1);
-        return cached.substring("{\"v\":1,\"data\":".length(), cached.length() - 1);
+        assertThat(envelope.get("v").asInt()).isEqualTo(expectedVersion);
+        return cached.substring(("{\"v\":" + expectedVersion + ",\"data\":").length(), cached.length() - 1);
     }
 
     @Test
@@ -96,8 +96,8 @@ class PublicCacheTest extends MenuIntegrationTest {
         System.out.println("PublicCacheTest " + detailKey + " = " + cachedDetail);
         System.out.println("PublicCacheTest " + menuKey + " = " + cachedMenu);
 
-        assertThat(envelopeData(cachedDetail)).isEqualTo(detail).contains("\"ratingAvg\":4.50,");
-        assertThat(envelopeData(cachedMenu)).isEqualTo(menu);
+        assertThat(envelopeData(cachedDetail, 2)).isEqualTo(detail).contains("\"ratingAvg\":4.50,");
+        assertThat(envelopeData(cachedMenu, 1)).isEqualTo(menu);
         PublicResponseAssertions.assertNoInternalFields(JSON.readTree(cachedDetail).get("data"));
         PublicResponseAssertions.assertNoInternalFields(JSON.readTree(cachedMenu).get("data"));
         assertThat(cachedDetail + cachedMenu).doesNotContain("0901234567");
