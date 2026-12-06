@@ -1,5 +1,6 @@
 package vn.giaodoan.restaurant.support;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -21,6 +22,8 @@ import vn.giaodoan.restaurant.restaurant.Restaurant;
 import vn.giaodoan.restaurant.restaurant.RestaurantCuisine;
 import vn.giaodoan.restaurant.restaurant.RestaurantCuisineRepository;
 import vn.giaodoan.restaurant.restaurant.RestaurantRepository;
+import vn.giaodoan.restaurant.storage.DetectedType;
+import vn.giaodoan.restaurant.storage.RestaurantImageStorage;
 
 /**
  * Tạo trực tiếp bằng repository một nhà hàng ở trạng thái bất kỳ ({@code PENDING}, {@code APPROVED}, {@code REJECTED})
@@ -72,6 +75,11 @@ public final class RestaurantFixtures {
         private long deliveryFee;
         private Instant createdAt = Instant.now();
         private String reviewNote;
+        private String description;
+        private String logoKey;
+        private String coverKey;
+        private RestaurantImageStorage logoImageStore;
+        private RestaurantImageStorage coverImageStore;
         private short[] cuisineIds = { 1 };
         private final Map<DocumentType, List<DocumentStatus>> documentStatuses = new EnumMap<>(DocumentType.class);
 
@@ -112,6 +120,39 @@ public final class RestaurantFixtures {
             return this;
         }
 
+        /** Mô tả quán (tính năng 007); mặc định {@code null}. Ghi thẳng, không chuẩn hóa. */
+        public Builder description(String description) {
+            this.description = description;
+            return this;
+        }
+
+        /** Khóa tệp logo ghi thẳng vào cột {@code logo_url}, KHÔNG tạo tệp (tính năng 007). */
+        public Builder logoKey(String logoKey) {
+            this.logoKey = logoKey;
+            return this;
+        }
+
+        /** Khóa tệp ảnh bìa ghi thẳng vào cột {@code cover_image_url}, KHÔNG tạo tệp (tính năng 007). */
+        public Builder coverKey(String coverKey) {
+            this.coverKey = coverKey;
+            return this;
+        }
+
+        /**
+         * Logo THẬT: ghi một JPEG nhỏ vào kho con {@code restaurants/} qua {@code storage} lúc {@link #create()} rồi đặt
+         * khóa tệp trả về vào {@code logo_url} (tính năng 007).
+         */
+        public Builder logoImage(RestaurantImageStorage storage) {
+            this.logoImageStore = storage;
+            return this;
+        }
+
+        /** Ảnh bìa THẬT, như {@link #logoImage}. */
+        public Builder coverImage(RestaurantImageStorage storage) {
+            this.coverImageStore = storage;
+            return this;
+        }
+
         /** Mã loại hình theo thứ tự: mã đầu là loại chính ({@code position 1}), mã thứ hai là phụ. */
         public Builder cuisines(int... ids) {
             this.cuisineIds = new short[ids.length];
@@ -145,6 +186,9 @@ public final class RestaurantFixtures {
             if (approval == ApprovalStatus.REJECTED) {
                 restaurant.setReviewNote(reviewNote != null ? reviewNote : "Hồ sơ chưa đạt yêu cầu");
             }
+            restaurant.setDescription(description);
+            restaurant.setLogoKey(logoImageStore != null ? storeSmallJpeg(logoImageStore) : logoKey);
+            restaurant.setCoverKey(coverImageStore != null ? storeSmallJpeg(coverImageStore) : coverKey);
             Restaurant saved = restaurants.saveAndFlush(restaurant);
 
             List<RestaurantCuisine> links = new ArrayList<>();
@@ -163,6 +207,10 @@ public final class RestaurantFixtures {
                 }
             }
             return new Created(saved, created);
+        }
+
+        private String storeSmallJpeg(RestaurantImageStorage storage) {
+            return storage.store(new ByteArrayInputStream(TestFiles.jpeg()), DetectedType.JPEG).key();
         }
 
         private RestaurantDocument createDocument(long restaurantId, DocumentType type, DocumentStatus status,

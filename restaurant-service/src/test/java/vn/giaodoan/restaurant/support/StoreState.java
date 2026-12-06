@@ -66,6 +66,14 @@ public record StoreState(Map<String, Long> rowCounts, List<String> files) {
         assertThat(state.files()).as("tệp trong hai kho").isEmpty();
     }
 
+    /**
+     * Tên các tệp thường (đệ quy, đường dẫn tương đối, không có {@code .part}) trong kho con {@code restaurants/} của
+     * kho ảnh món (tính năng 007); thư mục chưa có thì rỗng. Kết quả không có tiền tố {@code restaurants/}.
+     */
+    public static List<String> restaurantImageFiles(Path imagesDir) {
+        return filesIn(imagesDir.resolve("restaurants")).stream().filter(name -> !name.endsWith(".part")).toList();
+    }
+
     /** Tên mọi tệp (đệ quy) trong thư mục, sắp theo tên; thư mục chưa có thì rỗng. */
     public static List<String> filesIn(Path dir) {
         if (!Files.isDirectory(dir)) {

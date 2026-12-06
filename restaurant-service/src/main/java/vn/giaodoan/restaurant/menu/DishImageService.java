@@ -77,8 +77,11 @@ public class DishImageService {
                 .body(new InputStreamResource(stream));
     }
 
-    /** {@code image/png} hoặc {@code image/jpeg} theo đuôi khóa tệp; đuôi lạ (không xảy ra) thì loại chung chung. */
-    static String contentTypeOf(String key) {
+    /**
+     * {@code image/png} hoặc {@code image/jpeg} theo đuôi khóa tệp; đuôi lạ (không xảy ra) thì loại chung chung. Dùng
+     * lại ở tính năng 007 (ảnh quán).
+     */
+    public static String contentTypeOf(String key) {
         if (key.endsWith(".png")) {
             return "image/png";
         }
@@ -88,8 +91,11 @@ public class DishImageService {
         return "application/octet-stream";
     }
 
-    /** {@code If-None-Match} khớp {@code etag}: danh sách phân tách dấu phẩy, chấp nhận {@code W/} và {@code *}. */
-    static boolean matches(String ifNoneMatch, String etag) {
+    /**
+     * {@code If-None-Match} khớp {@code etag}: danh sách phân tách dấu phẩy, chấp nhận {@code W/} và {@code *}. Dùng
+     * lại ở tính năng 007 (ảnh quán).
+     */
+    public static boolean matches(String ifNoneMatch, String etag) {
         if (ifNoneMatch == null || ifNoneMatch.isBlank()) {
             return false;
         }
