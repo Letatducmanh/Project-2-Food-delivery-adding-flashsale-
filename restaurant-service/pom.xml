@@ -46,8 +46,13 @@
 			<groupId>org.springframework.cloud</groupId>
 			<artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
 		</dependency>
-		<!-- Không có Redis, Kafka, OpenFeign, spring-boot-starter-security và không có Tika (research.md D1, D13, D15):
-		     kiểm loại tệp tự viết, phân quyền bằng HandlerInterceptor đọc header do Gateway gắn. -->
+		<!-- Redis chỉ dùng làm đệm cho đường đọc công khai (tính năng 006, research.md D37); phiên bản theo BOM. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-redis</artifactId>
+		</dependency>
+		<!-- Không có Kafka, OpenFeign, spring-boot-starter-security và không có Tika (tính năng 004, research.md D1, D13,
+		     D15): kiểm loại tệp tự viết, phân quyền bằng HandlerInterceptor đọc header do Gateway gắn. -->
 
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

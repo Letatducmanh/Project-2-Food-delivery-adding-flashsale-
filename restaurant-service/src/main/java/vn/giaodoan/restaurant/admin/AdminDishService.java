@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.giaodoan.restaurant.cache.PublicCacheInvalidator;
 import vn.giaodoan.restaurant.menu.Dish;
 import vn.giaodoan.restaurant.menu.DishImageService;
 import vn.giaodoan.restaurant.menu.DishRepository;
@@ -44,14 +45,16 @@ public class AdminDishService {
     private final DishViewMapper mapper;
     private final DishImageService images;
     private final DishEventWriter events;
+    private final PublicCacheInvalidator cacheInvalidator;
 
     public AdminDishService(DishRepository dishes, RestaurantRepository restaurants, DishViewMapper mapper,
-            DishImageService images, DishEventWriter events) {
+            DishImageService images, DishEventWriter events, PublicCacheInvalidator cacheInvalidator) {
         this.dishes = dishes;
         this.restaurants = restaurants;
         this.mapper = mapper;
         this.images = images;
         this.events = events;
+        this.cacheInvalidator = cacheInvalidator;
     }
 
     // ----- đọc: hàng chờ, chi tiết, ảnh -----
@@ -154,7 +157,9 @@ public class AdminDishService {
         // khóa ngoại fk_dishes_restaurant bảo đảm quán tồn tại
         Restaurant restaurant = restaurants.findById(dish.getRestaurantId()).orElseThrow();
         decision.accept(dish, restaurant);
-        return view(dishes.saveAndFlush(dish), restaurant);
+        Dish saved = dishes.saveAndFlush(dish);
+        cacheInvalidator.invalidateAfterCommit(dish.getRestaurantId());
+        return view(saved, restaurant);
     }
 
     private static void requireApplicable(DishRules.AdminOutcome outcome) {

@@ -20,6 +20,12 @@
   Khi -Apply: bản sao lưu phải qua kiểm tra (tệp dump tồn tại ở máy host, kích thước > 0, đọc được bằng pg_restore --list)
   thì mới xóa; sai điều nào thì dừng, không xóa gì.
 
+  Khóa đệm Redis (tính năng 006, FR-027): xem thử in SỐ KHÓA sẽ xóa; -Apply xóa các khóa đệm công khai của restaurant-service,
+  ngay sau hai giao dịch xóa thành công và trước khi xóa tệp, và cả khi không có tài khoản hay quán nào để xóa (đệm có thể còn
+  sót từ lần dọn trước). Chỉ đúng ba loại khóa: restaurant:detail::<số>, restaurant:menu::<số>, cuisine-types::all. Không bao giờ
+  xóa restaurant:gen::* (số thế hệ chống ghi đệm cũ), auth:*, request_rate_limiter.* và không FLUSHDB. Không nối được Redis thì
+  cảnh báo vàng và bỏ qua bước này; mã thoát không đổi.
+
   Không bao giờ: docker compose down -v, xóa volume hay database, sửa schema, TRUNCATE, DELETE không có điều kiện.
   Điều kiện: container PostgreSQL đang chạy (mặc định food-delivery-postgres-1). Dùng docker exec, không cần cổng máy 5434.
 
@@ -32,6 +38,9 @@
 
 .PARAMETER PgContainer
   Tên container PostgreSQL. Mặc định food-delivery-postgres-1.
+
+.PARAMETER RedisContainer
+  Tên container Redis. Mặc định food-delivery-redis-1. Dùng docker exec redis-cli, không cần cổng máy 6380.
 
 .PARAMETER DocumentsDir
   Thư mục giấy tờ trên máy host. Mặc định biến môi trường RESTAURANT_DOCUMENTS_DIR, không có thì <repo>/data/restaurant-documents.
@@ -47,6 +56,7 @@ param(
     [switch]$Apply,
     [switch]$IncludeSample,
     [string]$PgContainer = 'food-delivery-postgres-1',
+    [string]$RedisContainer = 'food-delivery-redis-1',
     [string]$DocumentsDir = $env:RESTAURANT_DOCUMENTS_DIR,
     [string]$ImagesDir = $env:RESTAURANT_IMAGES_DIR,
     [string]$BackupDir = ''
@@ -63,6 +73,7 @@ if ([string]::IsNullOrWhiteSpace($ImagesDir)) { $ImagesDir = Join-Path $repoRoot
 if ([string]::IsNullOrWhiteSpace($BackupDir)) { $BackupDir = Join-Path $repoRoot 'data/backup' }
 
 $script:Pg = $PgContainer
+$script:Redis = $RedisContainer
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $fileNameRx = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|png|jpg|jpeg)$'   # quy ước đặt tên của 004 và 005: <UUID>.<đuôi>
 
@@ -137,6 +148,63 @@ function Get-VolumeFiles([string]$Volume) {
 function Get-HostFiles([string]$Dir) {
     if (-not (Test-Path -LiteralPath $Dir)) { return @() }
     return @(Get-ChildItem -LiteralPath $Dir -File -Force | ForEach-Object { $_.Name })
+}
+
+# Khóa đệm công khai của restaurant-service (research.md D59): chỉ ba loại này; mọi khóa khác (restaurant:gen::*, auth:*,
+# request_rate_limiter.*) không bao giờ bị đụng tới. Tên khóa được lọc lại bằng biểu thức chính quy trước khi xóa.
+$cacheKeyRx = '^(restaurant:detail::[0-9]+|restaurant:menu::[0-9]+|cuisine-types::all)$'
+
+# Danh sách khóa đệm đang có; $null khi không nối được Redis. Nơi gọi KHÔNG bọc @(...) quanh kết quả.
+function Get-CacheKeys {
+    # PowerShell 5.1: với $ErrorActionPreference = 'Stop', stderr của lệnh ngoài (kể cả khi 2>$null) thành lỗi dừng
+    # script; ở đây Redis không nối được chỉ là cảnh báo, nên hạ mức trong hàm và bắt mọi lỗi.
+    $ErrorActionPreference = 'Continue'
+    try {
+        $running = (& docker inspect $script:Redis --format '{{.State.Running}}' 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $running -ne 'true') { return $null }
+        $found = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($pattern in @('restaurant:detail::*', 'restaurant:menu::*', 'cuisine-types::all')) {
+            $out = & docker exec $script:Redis redis-cli --scan --pattern $pattern 2>$null
+            if ($LASTEXITCODE -ne 0) { return $null }
+            foreach ($line in @($out)) {
+                $key = ([string]$line).Trim()
+                if ($key -match $cacheKeyRx -and -not $found.Contains($key)) { $found.Add($key) }
+            }
+        }
+        return , $found
+    }
+    catch { return $null }
+}
+
+function Write-CacheWarning {
+    Write-Host "CẢNH BÁO: không nối được Redis ($script:Redis); bỏ qua khóa đệm. Đệm công khai có thể còn dữ liệu của quán đã xóa (tối đa 10 phút; loại hình 24 giờ). Mã thoát không đổi." -ForegroundColor Yellow
+}
+
+function Get-CacheSummary($Keys) {
+    $detail = @($Keys | Where-Object { $_ -like 'restaurant:detail::*' }).Count
+    $menu = @($Keys | Where-Object { $_ -like 'restaurant:menu::*' }).Count
+    $cuisine = @($Keys | Where-Object { $_ -eq 'cuisine-types::all' }).Count
+    return "restaurant:detail=$detail, restaurant:menu=$menu, cuisine-types=$cuisine"
+}
+
+# Xóa khóa đệm bằng DEL, khóa truyền BẰNG ĐỐI SỐ (không qua stdin: PowerShell 5.1 chèn BOM và \r). Chạy từng nhóm 100 khóa.
+function Remove-CacheKeys {
+    $keys = Get-CacheKeys
+    if ($null -eq $keys) { Write-CacheWarning; return }
+    if ($keys.Count -eq 0) { Write-Host 'Khóa đệm Redis: không có khóa nào để xóa.'; return }
+    $deleted = 0
+    $ErrorActionPreference = 'Continue'   # như Get-CacheKeys: lỗi Redis chỉ là cảnh báo
+    try {
+        for ($i = 0; $i -lt $keys.Count; $i += 100) {
+            $last = [Math]::Min($i + 99, $keys.Count - 1)
+            $chunk = $keys.GetRange($i, $last - $i + 1).ToArray()
+            $n = & docker exec $script:Redis redis-cli DEL $chunk 2>$null
+            if ($LASTEXITCODE -ne 0) { Write-CacheWarning; return }
+            $deleted += [int]([string]$n).Trim()
+        }
+    }
+    catch { Write-CacheWarning; return }
+    Write-Host ("Khóa đệm Redis: đã xóa {0} khóa ({1}); giữ nguyên restaurant:gen::*, auth:*, request_rate_limiter.*." -f $deleted, (Get-CacheSummary $keys)) -ForegroundColor Green
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -306,12 +374,25 @@ Write-Host ''
 Write-Host '================ TÓM TẮT ================' -ForegroundColor Yellow
 Write-Host ("Tài khoản: xóa {0}, giữ {1}   |   Quán: xóa {2}, giữ {3}   |   Tệp: xóa {4} (host) + {5} (volume)" -f $delUsers.Count, $keepUsers.Count, $delRests.Count, $keepRests.Count, $plannedHost.Count, $plannedVol.Count)
 
+$previewKeys = Get-CacheKeys
+if ($null -eq $previewKeys) {
+    Write-Host "Khóa đệm Redis: không nối được container $script:Redis (sẽ cảnh báo và bỏ qua)." -ForegroundColor Yellow
+}
+else {
+    Write-Host ("Khóa đệm Redis SẼ XÓA: {0} ({1}); giữ nguyên restaurant:gen::*, auth:*, request_rate_limiter.*." -f $previewKeys.Count, (Get-CacheSummary $previewKeys))
+}
+
 if (-not $Apply) {
     Write-Host 'Chế độ xem thử: KHÔNG xóa gì. Chạy lại với -Apply để sao lưu rồi xóa.' -ForegroundColor Green
     exit 0
 }
 
-if ($delUsers.Count -eq 0 -and $delRests.Count -eq 0) { Write-Host 'Không có gì để xóa.'; exit 0 }
+if ($delUsers.Count -eq 0 -and $delRests.Count -eq 0) {
+    # Không có gì để xóa trong database, nhưng đệm có thể còn sót từ lần dọn trước: vẫn xóa khóa đệm
+    Remove-CacheKeys
+    Write-Host 'Không có gì để xóa.'
+    exit 0
+}
 
 # --- Sao lưu -----------------------------------------------------------------------------------------------------
 New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
@@ -391,6 +472,9 @@ DELETE FROM restaurants           WHERE id IN ($rList) AND owner_id NOT IN ($(Co
     Write-Host 'Xóa restaurant_db ...'
     Invoke-SqlFile 'restaurant_db' 'clean-restaurant' $sql
 }
+
+# --- Khóa đệm Redis: ngay sau hai giao dịch xóa thành công, trước khi xóa tệp -------------------------------------------
+Remove-CacheKeys
 
 # --- Tệp (chỉ của các quán vừa xóa, chỉ tên đúng quy ước <UUID>.<đuôi>) -----------------------------------------------
 $deletedHost = 0

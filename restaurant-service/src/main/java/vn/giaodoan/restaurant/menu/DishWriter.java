@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import vn.giaodoan.restaurant.cache.PublicCacheInvalidator;
 import vn.giaodoan.restaurant.restaurant.Restaurant;
 import vn.giaodoan.restaurant.restaurant.RestaurantRepository;
 import vn.giaodoan.restaurant.storage.DishImageStorage;
@@ -37,13 +38,15 @@ public class DishWriter {
     private final DishRepository dishes;
     private final MenuCategoryRepository categories;
     private final DishImageStorage storage;
+    private final PublicCacheInvalidator cacheInvalidator;
 
     public DishWriter(RestaurantRepository restaurants, DishRepository dishes, MenuCategoryRepository categories,
-            DishImageStorage storage) {
+            DishImageStorage storage, PublicCacheInvalidator cacheInvalidator) {
         this.restaurants = restaurants;
         this.dishes = dishes;
         this.categories = categories;
         this.storage = storage;
+        this.cacheInvalidator = cacheInvalidator;
     }
 
     /**
@@ -68,7 +71,10 @@ public class DishWriter {
         MerchantMenuGuard.requireApproved(restaurant);
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        return dishes.saveAndFlush(Dish.submitNew(restaurantId, categoryId, name, description, newKey, price, now));
+        Dish created = dishes.saveAndFlush(
+                Dish.submitNew(restaurantId, categoryId, name, description, newKey, price, now));
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return created;
     }
 
     /**
@@ -107,6 +113,7 @@ public class DishWriter {
         }
         dish.resubmit(now());
         Dish saved = dishes.saveAndFlush(dish);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
         if (newImage != null && oldKey != null) {
             deleteAfterCommit(dishId, oldKey);
         }
@@ -135,7 +142,9 @@ public class DishWriter {
         }
         dish.setCategoryId(categoryId);
         dish.markUpdated(now());
-        return dishes.saveAndFlush(dish);
+        Dish saved = dishes.saveAndFlush(dish);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return saved;
     }
 
     /**
@@ -159,7 +168,9 @@ public class DishWriter {
         } else {
             dish.markUpdated(now());
         }
-        return dishes.saveAndFlush(dish);
+        Dish saved = dishes.saveAndFlush(dish);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return saved;
     }
 
     /**
@@ -177,7 +188,9 @@ public class DishWriter {
         }
         dish.setAvailable(available);
         dish.markUpdated(now());
-        return dishes.saveAndFlush(dish);
+        Dish saved = dishes.saveAndFlush(dish);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
+        return saved;
     }
 
     /**
@@ -189,6 +202,7 @@ public class DishWriter {
         Dish dish = lockOwnDish(restaurantId, dishId);
         dish.softDelete(now());
         dishes.saveAndFlush(dish);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
     }
 
     // ----- dùng chung cho các thao tác ghi một món (chỉ gọi trong giao dịch) -----

@@ -186,7 +186,12 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
+      # Redis làm đệm đường đọc công khai (tính năng 006); Redis dừng sau đó thì service vẫn chạy, đọc thẳng database
+      redis:
+        condition: service_healthy
     environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       RESTAURANT_DB_URL: jdbc:postgresql://postgres:5432/restaurant_db
       # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
       RESTAURANT_DB_PASSWORD: ${RESTAURANT_DB_PASSWORD:-restaurant_dev_pwd}

@@ -35,8 +35,9 @@ import vn.giaodoan.gateway.support.TestTokenFactory;
  * <p>Kỳ vọng lấy từ gateway-delta.md, không từ cấu hình hiện có. Chỗ suy ra mà gateway-delta.md không viết trực tiếp:
  * {@code POST} tới {@code cuisine-types} cũng đi qua (mẫu công khai khớp mọi phương thức, mục 1); đường con
  * {@code cuisine-types/1} không công khai ("đường chính xác, không ký tự đại diện"); luật vai trò áp cho {@code POST} và
- * {@code PUT} (mục 3: {@code methods} bỏ trống là mọi phương thức); {@code /restaurants/42} và {@code /restaurants/mexico}
- * không có luật (chỉ hai mẫu {@code me} và {@code me/**}).
+ * {@code PUT} (mục 3: {@code methods} bỏ trống là mọi phương thức); {@code /restaurants/42/orders} (từ 006
+ * {@code /restaurants/42} là đường công khai) và {@code /restaurants/mexico} không có luật (chỉ hai mẫu {@code me} và
+ * {@code me/**}).
  */
 class RestaurantRoutesTest extends GatewayIntegrationTest {
 
@@ -223,7 +224,7 @@ class RestaurantRoutesTest extends GatewayIntegrationTest {
     }
 
     @ParameterizedTest(name = "CUSTOMER vào {0} (không có luật) → 200")
-    @ValueSource(strings = {"/restaurants/42", "/restaurants/mexico"})
+    @ValueSource(strings = {"/restaurants/42/orders", "/restaurants/mexico"})
     void aPathWithoutARuleOnlyNeedsLogin(String path) {
         as("5", "CUSTOMER").get().uri(BASE + path)
                 .exchange()

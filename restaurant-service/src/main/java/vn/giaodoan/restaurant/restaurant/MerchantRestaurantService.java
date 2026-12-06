@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import vn.giaodoan.restaurant.cache.PublicCacheInvalidator;
 import vn.giaodoan.restaurant.config.DocumentProperties;
 import vn.giaodoan.restaurant.cuisine.CuisineType;
 import vn.giaodoan.restaurant.cuisine.CuisineTypeRepository;
@@ -64,11 +65,13 @@ public class MerchantRestaurantService {
     private final RestaurantViewMapper mapper;
     private final RestaurantCuisineRepository restaurantCuisines;
     private final RestaurantDocumentRepository documents;
+    private final PublicCacheInvalidator cacheInvalidator;
 
     public MerchantRestaurantService(RestaurantRepository restaurants, CuisineTypeRepository cuisineTypes,
             FileTypeDetector detector, DocumentStorage storage, DocumentProperties documentProperties,
             RestaurantSubmitWriter writer, RestaurantViewMapper mapper, RestaurantCuisineRepository restaurantCuisines,
-            RestaurantDocumentRepository documents) {
+            RestaurantDocumentRepository documents, PublicCacheInvalidator cacheInvalidator) {
+        this.cacheInvalidator = cacheInvalidator;
         this.restaurants = restaurants;
         this.restaurantCuisines = restaurantCuisines;
         this.documents = documents;
@@ -224,6 +227,7 @@ public class MerchantRestaurantService {
             links.add(new RestaurantCuisine(restaurantId, input.cuisineIds().get(i), (short) (i + 1)));
         }
         restaurantCuisines.saveAllAndFlush(links);
+        cacheInvalidator.invalidateAfterCommit(restaurantId);
 
         Restaurant reread = restaurants.findById(restaurantId).orElseThrow();
         return mapper.toView(reread);
@@ -324,6 +328,7 @@ public class MerchantRestaurantService {
 
         restaurant.setOperatingStatus(target);
         restaurants.saveAndFlush(restaurant);
+        cacheInvalidator.invalidateAfterCommit(restaurant.getId());
         return mapper.toView(restaurants.findById(restaurant.getId()).orElseThrow());
     }
 

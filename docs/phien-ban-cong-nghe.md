@@ -189,3 +189,24 @@ Ngày tra cứu: **2026-12-01**. Lệnh: `.\mvnw -pl restaurant-service dependen
 
 **Quyết định D19 (đã đo):** trên PostgreSQL **16.15** của dự án (locale `en_US.utf8`), `lower()` hạ đúng chữ hoa tiếng Việt có dấu, nên dùng chỉ mục duy nhất `(restaurant_id, lower(name))`; mã chuẩn hóa NFC vì `lower()` không gộp hai dạng Unicode.
 
+## 9. Tính năng 006 (restaurant-service)
+
+Ngày tra cứu: **2026-12-02**. Lệnh: `.\mvnw -pl restaurant-service dependency:tree` (215 dòng, gồm cả phạm vi `test`; chạy lại ở task T149, không dùng đầu ra của T003). Nền tảng không đổi so với mục 1: Java 21, Spring Boot 4.1.2, Spring Framework 7.0.10, Spring Cloud 2025.1.4.
+
+**Thêm đúng một dependency:** `org.springframework.boot:spring-boot-starter-data-redis` (không ghi phiên bản, theo BOM). Các phiên bản ở mục 7 và 8 giữ nguyên; cây dài thêm 18 dòng so với 197 dòng của mục 7 và 8.
+
+| Thành phần | Phiên bản | Phạm vi / ghi chú |
+|------------|-----------|-------------------|
+| `spring-boot-starter-data-redis` / `spring-boot-data-redis` | 4.1.2 | `compile`; máy khách mặc định là Lettuce |
+| Lettuce (`io.lettuce:lettuce-core`) | 7.5.2.RELEASE | `compile`; `disconnectedBehavior=REJECT_COMMANDS` qua bean `LettuceClientOptionsBuilderCustomizer` (D45); thời hạn chờ 500 ms |
+| `redis.clients.authentication:redis-authx-core` | 0.1.1-beta2 | `compile`; kéo theo từ Lettuce |
+| Spring Data Redis (`spring-data-redis`) | 4.1.2 | `compile`; kéo theo `spring-data-keyvalue` 4.1.2, `spring-oxm` 7.0.10, `spring-context-support` 7.0.10; `spring-messaging` 7.0.10 kéo theo từ starter. Kho lưu trữ kiểu repository tắt (`spring.data.redis.repositories.enabled=false`) |
+| Netty (do Lettuce kéo theo: `netty-common`, `-handler`, `-transport`, `-resolver`, `-resolver-dns`, `-buffer`, `-codec-base`, `-codec-dns`, `-transport-native-unix-common`) | 4.2.19.Final | `compile`; `spring-boot-netty` 4.1.2 ở phạm vi `runtime` |
+| Testcontainers (`GenericContainer`, image `redis:8`) | 2.0.5 | `test`; không thêm module riêng, không thêm `spring-boot-starter-data-redis-test` (D37) |
+| Máy chủ Redis | `redis:8` | Docker Compose (đã có từ 001) |
+
+**Xác nhận: cây phụ thuộc không có** Apache Tika, `spring-kafka`, `spring-boot-starter-security`, OpenFeign, connection pool (`commons-pool2`). Vẫn có `spring-security-crypto:7.1.2` kéo theo từ `spring-cloud-context` như ở mục 7.
+
+**Quyết định D37 (thư viện):** chỉ `spring-boot-starter-data-redis`; loại `spring-boot-starter-data-redis-test` và `com.redis:testcontainers-redis` (bên thứ ba, ngoài BOM). **D46 chọn B (sinh viên duyệt 2026-12-01):** dùng một kết nối dùng chung, không thêm connection pool; hạn chế đã biết khi service khởi động lúc Redis treo ghi ở `docs/tien-do-thiet-ke-csdl.md` mục 16.3.
+
+**Nguồn tra cứu (tài liệu chính thức):** Spring Boot, mục NoSQL (`https://docs.spring.io/spring-boot/reference/data/nosql.html`): starter dùng Lettuce mặc định; Spring Boot 4.1, phụ lục phiên bản (`https://docs.spring.io/spring-boot/4.1/appendix/dependency-versions/coordinates.html`): `lettuce-core` 7.5.2.RELEASE; Lettuce, tùy chọn máy khách (`https://redis.github.io/lettuce/advanced-usage/client-options/`): `disconnectedBehavior`; Testcontainers (`https://java.testcontainers.org/features/creating_container/`): `GenericContainer`; siêu dữ liệu cấu hình `spring-configuration-metadata.json` trong `spring-boot-data-redis-4.1.2.jar` (tên thuộc tính `spring.data.redis.timeout`, `connect-timeout`, `repositories.enabled`, `management.health.redis.enabled`). Chi tiết ở `specs/006-khach-xem-quan/research.md` mục 0.1.
