@@ -9,6 +9,9 @@ public final class PublicCacheKeys {
     /** Đệm danh sách loại hình. */
     public static final String CUISINE_TYPES = "cuisine-types::all";
 
+    /** Phiên bản phong bì của bản đệm chi tiết quán: 2 vì thêm {@code hasLogo}, {@code hasCover}, {@code description}. */
+    static final int DETAIL_ENVELOPE_VERSION = 2;
+
     private PublicCacheKeys() {
     }
 
@@ -25,6 +28,14 @@ public final class PublicCacheKeys {
     /** Số thế hệ của quán: tăng mỗi lần làm mất hiệu lực, không đặt thời gian sống (research.md D41). */
     public static String generation(long restaurantId) {
         return "restaurant:gen::" + restaurantId;
+    }
+
+    /**
+     * Phiên bản phong bì theo loại khóa (tính năng 007, research.md D72): chi tiết quán {@value #DETAIL_ENVELOPE_VERSION},
+     * mọi loại khác (thực đơn, số thế hệ, danh sách loại hình) giữ 1.
+     */
+    static int envelopeVersion(String key) {
+        return kind(key).equals("restaurant:detail") ? DETAIL_ENVELOPE_VERSION : CacheEnvelope.VERSION;
     }
 
     /** Loại khóa (phần trước {@code ::}), dùng trong log. */

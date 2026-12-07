@@ -29,11 +29,20 @@ public class PublicCache {
     private static final Logger log = LoggerFactory.getLogger(PublicCache.class);
 
     private final StringRedisTemplate redis;
-    private final CacheEnvelope envelope;
+    /** Phong bì phiên bản 1: thực đơn và danh sách loại hình. */
+    private final CacheEnvelope envelopeV1;
+    /** Phong bì phiên bản 2: chi tiết quán (tính năng 007). */
+    private final CacheEnvelope envelopeV2;
 
     public PublicCache(StringRedisTemplate redis, JsonMapper json) {
         this.redis = redis;
-        this.envelope = new CacheEnvelope(json);
+        this.envelopeV1 = new CacheEnvelope(json, 1);
+        this.envelopeV2 = new CacheEnvelope(json, 2);
+    }
+
+    /** Phong bì theo loại khóa dữ liệu; số phiên bản do {@link PublicCacheKeys#envelopeVersion} quyết định. */
+    private CacheEnvelope envelopeFor(String dataKey) {
+        return PublicCacheKeys.envelopeVersion(dataKey) == 2 ? envelopeV2 : envelopeV1;
     }
 
     /**
@@ -56,6 +65,7 @@ public class PublicCache {
         }
         String cached = values.get(0);
         String generation = values.get(1) == null ? "0" : values.get(1);
+        CacheEnvelope envelope = envelopeFor(dataKey);
 
         if (cached != null) {
             Optional<T> usable = envelope.unwrap(cached, type, complete);
@@ -93,6 +103,7 @@ public class PublicCache {
             warn(log, "read", PublicCacheKeys.kind(dataKey), null, e);
             return loader.get();
         }
+        CacheEnvelope envelope = envelopeFor(dataKey);
 
         if (cached != null) {
             Optional<T> usable = envelope.unwrap(cached, type, complete);

@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.giaodoan.restaurant.restaurant.CuisineView;
+import vn.giaodoan.restaurant.restaurant.ImageSlot;
 import vn.giaodoan.restaurant.restaurant.OperatingStatus;
 
 /**
@@ -32,14 +33,16 @@ class PublicRestaurantQuery {
     private static final String ACTIVE_CUISINE = "SELECT id FROM cuisine_types WHERE slug = :slug AND is_active";
 
     private static final String PAGE_COLUMNS =
-            "SELECT r.id, r.name, r.rating_avg, r.rating_count, r.delivery_fee, r.operating_status";
+            "SELECT r.id, r.name, r.rating_avg, r.rating_count, r.delivery_fee, r.operating_status,"
+                    + " (r.logo_url IS NOT NULL) AS has_logo";
 
     private static final String ORDER_AND_PAGE = " ORDER BY " + PublicSql.OPEN_FIRST
             + ", r.rating_avg DESC, r.rating_count DESC, r.id LIMIT :size OFFSET :offset";
 
     private static final String DETAIL =
             "SELECT r.id, r.name, r.street, r.ward, r.province, r.rating_avg, r.rating_count, r.delivery_fee,"
-                    + " r.operating_status, ct.id AS cuisine_id, ct.name AS cuisine_name, ct.slug, ct.icon,"
+                    + " r.operating_status, (r.logo_url IS NOT NULL) AS has_logo,"
+                    + " (r.cover_image_url IS NOT NULL) AS has_cover, r.description, ct.id AS cuisine_id, ct.name AS cuisine_name, ct.slug, ct.icon,"
                     + " rc.position"
                     + " FROM restaurants r"
                     + " LEFT JOIN restaurant_cuisines rc ON rc.restaurant_id = r.id"
@@ -61,6 +64,13 @@ class PublicRestaurantQuery {
                     + " WHERE d.restaurant_id = :id AND " + PublicSql.DISH_VISIBLE
                     + " ORDER BY (c.id IS NULL), c.display_order, c.id, d.display_order, d.id";
 
+    /**
+     * Khóa tệp ảnh của quán cho đường ảnh công khai (tính năng 007, D69): một câu theo khóa chính. Điều kiện
+     * {@code approval_status = 'APPROVED'} viết HẰNG ở đây, không nhận từ tham số; cột ảnh lấy từ {@link ImageSlot#column()}
+     * (hằng trong mã).
+     */
+    private static final String IMAGE_KEY_FROM = " FROM restaurants r WHERE r.id = :id AND r.approval_status = 'APPROVED'";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     PublicRestaurantQuery(NamedParameterJdbcTemplate jdbc) {
@@ -78,7 +88,7 @@ class PublicRestaurantQuery {
     }
 
     private record Row(long id, String name, BigDecimal ratingAvg, int ratingCount, long deliveryFee,
-            OperatingStatus operatingStatus) {
+            OperatingStatus operatingStatus, boolean hasLogo) {
     }
 
     /**
@@ -116,12 +126,12 @@ class PublicRestaurantQuery {
         List<Row> rows = jdbc.query(PAGE_COLUMNS + where + order, values,
                 (row, number) -> new Row(row.getLong("id"), row.getString("name"), row.getBigDecimal("rating_avg"),
                         row.getInt("rating_count"), row.getLong("delivery_fee"),
-                        OperatingStatus.valueOf(row.getString("operating_status"))));
+                        OperatingStatus.valueOf(row.getString("operating_status")), row.getBoolean("has_logo")));
         Map<Long, List<CuisineView>> cuisines = PublicSql.cuisinesOf(jdbc, rows.stream().map(Row::id).toList());
         List<PublicRestaurantItem> items = rows.stream()
                 .map(row -> new PublicRestaurantItem(row.id(), row.name(),
                         cuisines.getOrDefault(row.id(), List.of()), row.ratingAvg(), row.ratingCount(),
-                        row.deliveryFee(), row.operatingStatus()))
+                        row.deliveryFee(), row.operatingStatus(), row.hasLogo()))
                 .toList();
         return new Slice(items, total);
     }
@@ -135,7 +145,8 @@ class PublicRestaurantQuery {
                 found.add(new PublicRestaurantDetail(row.getLong("id"), row.getString("name"),
                         row.getString("street"), row.getString("ward"), row.getString("province"), cuisines,
                         row.getBigDecimal("rating_avg"), row.getInt("rating_count"), row.getLong("delivery_fee"),
-                        OperatingStatus.valueOf(row.getString("operating_status"))));
+                        OperatingStatus.valueOf(row.getString("operating_status")), row.getBoolean("has_logo"),
+                        row.getBoolean("has_cover"), row.getString("description")));
             }
             if (row.getObject("cuisine_id") != null) {
                 cuisines.add(new CuisineView(row.getShort("cuisine_id"), row.getString("cuisine_name"),
@@ -164,5 +175,15 @@ class PublicRestaurantQuery {
                     row.getString("description"), row.getLong("price"), row.getBoolean("is_available")));
         });
         return Optional.of(new PublicMenu(restaurantId, groups));
+    }
+
+    /**
+     * Khóa tệp logo hoặc ảnh bìa của quán {@code APPROVED}; rỗng khi không có quán, quán chưa duyệt hay bị từ chối, hoặc
+     * quán chưa có ảnh đó (mọi trường hợp như nhau với người gọi).
+     */
+    Optional<String> imageKey(long restaurantId, ImageSlot slot) {
+        return jdbc.query("SELECT r." + slot.column() + " AS image_key" + IMAGE_KEY_FROM,
+                new MapSqlParameterSource("id", restaurantId), (row, number) -> row.getString("image_key")).stream()
+                .filter(Objects::nonNull).findFirst();
     }
 }

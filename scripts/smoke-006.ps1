@@ -327,7 +327,8 @@ function Get-AllPages([string]$Path, [int]$Size = 5) {
 }
 
 # Duyệt đệ quy JSON, trả danh sách đường dẫn trường không được có (contracts/public-api.md mục 6). Ngoại lệ duy nhất:
-# description của MÓN trong thực đơn (categories[].dishes[]).
+# description của MÓN trong thực đơn (categories[].dishes[]), và (tính năng 007, D76) description ở GỐC phản hồi chi tiết
+# quán ($.description; chỉ phản hồi chi tiết có trường này ở gốc). Danh sách quán, tìm món và mọi chỗ khác vẫn cấm.
 $forbiddenNames = @('phone', 'ownerId', 'version', 'approvalStatus', 'reviewNote', 'reviewedBy', 'reviewedAt', 'documents',
     'openTime', 'closeTime', 'createdAt', 'updatedAt', 'submittedAt', 'image', 'images', 'imageUrl', 'logoUrl',
     'coverImageUrl', 'imagePath', 'imageKey', 'fileKey', 'storageKey', 'fileUrl', 'searchText', 'deletedAt')
@@ -337,7 +338,8 @@ function Find-Forbidden($Node, [string]$Path, [System.Collections.Generic.List[s
         foreach ($p in $Node.PSObject.Properties) {
             $child = "$Path.$($p.Name)"
             $menuDish = ($Path -match '^\$\.categories\[\d+\]\.dishes\[\d+\]$')
-            if (($forbiddenNames -contains $p.Name) -or ($p.Name -eq 'description' -and -not $menuDish)) { $Bad.Add($child) }
+            $detailRoot = ($Path -eq '$')
+            if (($forbiddenNames -contains $p.Name) -or ($p.Name -eq 'description' -and -not $menuDish -and -not $detailRoot)) { $Bad.Add($child) }
             Find-Forbidden $p.Value $child $Bad
         }
     } elseif ($Node -is [System.Array]) {
@@ -804,12 +806,12 @@ $ttlM = [long](Invoke-Redis @('TTL', $mk))
 Add-Result 'Đệm: thời gian sống chi tiết và thực đơn' 'trong khoảng 1 đến 600 giây' "chi tiết $ttlD, thực đơn $ttlM" (($ttlD -gt 0 -and $ttlD -le 600) -and ($ttlM -gt 0 -and $ttlM -le 600))
 Add-Result 'Đệm: số thế hệ không có thời gian sống' '-1' "$(Invoke-Redis @('TTL', "restaurant:gen::$rest1"))" ((Invoke-Redis @('TTL', "restaurant:gen::$rest1")) -eq '-1')
 $cached = Invoke-Redis @('GET', $dk)
-Add-Result 'Đệm: giá trị là phong bì {"v":1,"data":...}' 'bắt đầu bằng {"v":1,"data":' "$($cached.Substring(0, [Math]::Min(40, $cached.Length)))" ($cached.StartsWith('{"v":1,"data":'))
+Add-Result 'Đệm: giá trị là phong bì {"v":2,"data":...}' 'bắt đầu bằng {"v":2,"data":' "$($cached.Substring(0, [Math]::Min(40, $cached.Length)))" ($cached.StartsWith('{"v":2,"data":'))
 $good = (Get-Pub "/restaurants/$rest1").Text
 Invoke-Redis @('SET', $dk, 'khong-phai-json') | Out-Null
 $after = Get-Pub "/restaurants/$rest1"
-Add-Result 'Đệm: bản hỏng bị thay bằng bản đúng và vẫn trả 200 cùng nội dung' '200, nội dung như trước, khóa là phong bì' "mã $($after.Status); khóa: $((Invoke-Redis @('GET', $dk)).Substring(0, 14))" `
-    (($after.Status -eq 200) -and ($after.Text -ceq $good) -and ((Invoke-Redis @('GET', $dk)).StartsWith('{"v":1,"data":')))
+Add-Result 'Đệm: bản hỏng bị thay bằng bản đúng và vẫn trả 200 cùng nội dung' '200, nội dung như trước, khóa là phong bì {"v":2,"data":' "mã $($after.Status); khóa: $((Invoke-Redis @('GET', $dk)).Substring(0, 14))" `
+    (($after.Status -eq 200) -and ($after.Text -ceq $good) -and ((Invoke-Redis @('GET', $dk)).StartsWith('{"v":2,"data":')))
 $before404 = @((Invoke-Redis @('--scan', '--pattern', 'restaurant:*')) -split "`r?`n" | Where-Object { $_ }).Count
 $null = Get-Pub '/restaurants/999999'
 $null = Get-Pub '/restaurants/999999/menu'

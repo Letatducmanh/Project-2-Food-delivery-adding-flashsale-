@@ -35,5 +35,5 @@
 - Spec không dùng chuỗi `[NEEDS CLARIFICATION]` ở bất kỳ lúc nào: ở lần tạo spec số điểm vượt giới hạn 3 dấu nên dùng thẻ riêng như 005.
 - Các ô "implementation details" đạt theo mức của 004 và 005: spec nhắc Gateway, đường dẫn công khai, Redis, Cache-Aside, khóa cache, số thế hệ, `search_text`, `display_order`, `slug`, tên script, Testcontainers vì đó là ràng buộc trong `CLAUDE.md`, mô tả đầu vào hoặc quyết định sinh viên đã chốt khi làm rõ.
 - **Điểm để plan xem xét:** tải truy vấn của đường ảnh món (mỗi yêu cầu ảnh truy vấn cơ sở dữ liệu, thực đơn không phân trang, ảnh không giới hạn tần suất); thời hạn chờ Redis ở phía ghi; Redis và Testcontainers cho Redis là phụ thuộc mới của restaurant-service, phải tra tài liệu chính thức và ghi phiên bản.
-- **Việc phải làm sau:** cập nhật QĐ9 trong `docs/quyet-dinh-con-treo.md` (ngày 2026-12-01: giờ mở cửa để sau; ảnh quán và mô tả quán làm ở tính năng riêng sau 006, trước giao diện khách 007; chi tiết chưa chốt). Chưa sửa vì bước làm rõ chỉ ghi vào spec và checklist.
+- **Việc phải làm sau:** cập nhật QĐ9 trong `docs/quyet-dinh-con-treo.md` (ngày 2026-12-01: giờ mở cửa để sau; ảnh quán và mô tả quán làm ở tính năng riêng sau 006, trước giao diện khách; chi tiết chưa chốt). Chưa sửa vì bước làm rõ chỉ ghi vào spec và checklist.
 - Việc kế tiếp: `/speckit-plan`.

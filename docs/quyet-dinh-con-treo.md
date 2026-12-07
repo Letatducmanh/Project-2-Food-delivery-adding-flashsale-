@@ -1,10 +1,11 @@
-# Các quyết định treo – Đồ án 2 (các điểm cũ chốt ngày 2026-10-28; QĐ9 đã chốt hướng, chưa chốt chi tiết)
+# Các quyết định treo – Đồ án 2 (các điểm cũ chốt ngày 2026-10-28; QĐ9: phần ảnh quán và mô tả quán đã đóng ở 007, giờ mở cửa để sau)
 
 > **Cập nhật:** 2026-10-28. Dành cho sinh viên đọc và chốt; Claude / Claude Code đọc để biết điểm nào **chưa được quyết, không tự chọn thay**.
 > Nguồn: mục 2.2 của `tien-do-thiet-ke-csdl.md`, mục 8 của `thiet-ke-csdl.md` và các điểm phát sinh khi rà soát tuần 3.
 > **Trạng thái 2026-10-28 (tối): đã chốt hết.** Sinh viên đồng tình các đề xuất nên QĐ2–QĐ8, 3A, 3B chốt theo đề xuất; giá trị thời hạn chốt X = 10, Y = 7, H = 5 phút; 3C chốt theo đề xuất. Khi đó không còn điểm nào chờ sinh viên. Giữ các mục đã chốt làm lịch sử lý do; Claude Code không cần hỏi lại các điểm đó.
 > **Cập nhật 2026-12-01:** có **một điểm mở**, QĐ9 (mục 5). Không tự chọn thay sinh viên.
 > **Cập nhật 2026-12-02 (sau tính năng 006):** QĐ9 đã **chốt hướng**: giờ mở cửa để sau; ảnh quán và mô tả quán làm ở một tính năng riêng sau 006. **Chưa chốt chi tiết** (xem mục 5). Không tự chốt thêm điểm nào.
+> **Cập nhật 2026-12-07 (sau tính năng 007):** phần **ảnh quán và mô tả quán** của QĐ9 đã **đóng**: làm ở tính năng `007-anh-mo-ta-quan` (kết luận ở mục 5). **Giờ mở cửa vẫn để sau**, đó là phần duy nhất của QĐ9 còn treo.
 
 ## 0. Cách đọc file này
 
@@ -225,7 +226,7 @@ Toàn bộ cột "Đề xuất của Claude" **đã được sinh viên chốt (
 | 3B Phí giao đơn Flash Sale | 1. Tính như đơn thường | Tuần 8 |
 | 3C Admin gỡ món khỏi phiên Flash Sale | Chặn lượt giữ mới, tôn trọng lượt đã giữ | Đã chốt |
 
-**Còn mở:** một điểm, QĐ9 (mục 5): đã chốt hướng (2026-12-01, 2026-12-02), chưa chốt chi tiết.
+**Còn mở:** một phần của QĐ9 (mục 5): giờ mở cửa, để sau. Phần ảnh quán và mô tả quán đã đóng ở 007 (2026-12-07).
 
 ## 5. Điểm mở phát sinh sau tính năng 005 (2026-12-01)
 
@@ -246,7 +247,19 @@ Toàn bộ cột "Đề xuất của Claude" **đã được sinh viên chốt (
 **Đã chốt hướng (sinh viên, 2026-12-01 và khi duyệt 006):**
 
 - **Giờ mở cửa** (`open_time`, `close_time`): **để sau**, không làm ở 006. Trang khách chỉ hiển thị tình trạng nhận đơn (`OPEN`, `PAUSED`) đã có.
-- **Ảnh quán** (logo, ảnh bìa) và **mô tả quán**: làm ở một **tính năng riêng, nhỏ**, sau 006 và trước giao diện khách 007. **Chưa đặt số** cho tính năng đó. Tính năng này cần thêm một **trường báo quán có ảnh hay không** vào phản hồi công khai (hợp đồng `specs/006-khach-xem-quan/contracts/public-api.md` mục 6 đã chừa chỗ: chỉ thêm trường, khi thêm vào chi tiết quán và thực đơn phải tăng `v` của giá trị đệm).
+- **Ảnh quán** (logo, ảnh bìa) và **mô tả quán**: làm ở một **tính năng riêng, nhỏ**, sau 006 và trước giao diện khách. (Lúc chốt hướng chưa đặt số; sau đó là `007-anh-mo-ta-quan`, xem kết luận cuối mục.) Tính năng này cần thêm một **trường báo quán có ảnh hay không** vào phản hồi công khai (hợp đồng `specs/006-khach-xem-quan/contracts/public-api.md` mục 6 đã chừa chỗ: chỉ thêm trường, khi thêm vào chi tiết quán và thực đơn phải tăng `v` của giá trị đệm).
 - 006 **không** làm các việc trên: các cột `logo_url`, `cover_image_url`, `description`, `open_time`, `close_time` của `restaurants` vẫn trống; trang khách xem quán ở 006 chưa có ảnh quán, mô tả quán và giờ mở cửa; phản hồi công khai không có các trường này.
 
-**Chưa chốt (không tự chọn):** số hiệu và tên của tính năng ảnh quán, cách lưu và phục vụ ảnh quán (theo mẫu ảnh món của 005 hay khác), kích thước và định dạng cho phép, quy tắc kiểm duyệt ảnh quán, và có làm cùng lúc giờ mở cửa hay không khi đã có tính năng riêng.
+**Chưa chốt (không tự chọn), ghi lúc chốt hướng:** số hiệu và tên của tính năng ảnh quán, cách lưu và phục vụ ảnh quán (theo mẫu ảnh món của 005 hay khác), kích thước và định dạng cho phép, quy tắc kiểm duyệt ảnh quán, và có làm cùng lúc giờ mở cửa hay không khi đã có tính năng riêng.
+
+**Kết luận phần ảnh quán và mô tả quán (đã đóng, 2026-12-07, tính năng `007-anh-mo-ta-quan`):**
+
+- **Tên và số hiệu:** `007-anh-mo-ta-quan` (Spec Kit đặt khi tạo tính năng). Các giao diện về sau gọi không số ("giao diện khách", "giao diện chủ quán và Admin"); số hiệu do Spec Kit đặt khi tạo từng tính năng.
+- **Định dạng và dung lượng:** chỉ **JPEG và PNG**, xác định theo nội dung thật của tệp (dấu hiệu đầu tệp, như ảnh món của 005); tối đa **5 MiB** mỗi ảnh. **Không kiểm kích thước điểm ảnh** (rộng, cao, tỉ lệ).
+- **Lưu và phục vụ:** theo mẫu ảnh món của 005: kho con `restaurants/` trong cùng volume ảnh; cột `logo_url`, `cover_image_url` chứa khóa tệp. Đường ảnh công khai `GET /restaurants/{id}/logo` và `/cover` chỉ phục vụ quán `APPROVED` có ảnh đó.
+- **Kiểm duyệt:** **không** để Admin duyệt lại; đặt, đổi, xóa ảnh hoặc mô tả không đổi trạng thái duyệt của quán và không đưa quán vào hàng chờ của Admin. Hồ sơ đang `PENDING` thì bị khóa (không đặt được); `REJECTED` và `APPROVED` đặt được.
+- **Mô tả quán:** văn bản thuần, tối đa **500 ký tự** (đếm theo code point) sau chuẩn hóa; xuống dòng `\n`; ký tự điều khiển khác (và ký tự thay thế đứng riêng) bị từ chối; chuỗi trống nghĩa là xóa (lưu `null`).
+- **Phản hồi công khai:** danh sách quán thêm `hasLogo`; chi tiết quán thêm `hasLogo`, `hasCover`, `description` (phong bì đệm chi tiết quán tăng lên `v` 2); tìm món và thực đơn không đổi.
+- **Giờ mở cửa** (`open_time`, `close_time`): **không làm** ở 007, **vẫn để sau**. Đây là phần còn treo của QĐ9; khi làm thì hỏi sinh viên, không tự chọn.
+
+Chi tiết: `docs/tien-do-thiet-ke-csdl.md` mục 17 và `specs/007-anh-mo-ta-quan/`.

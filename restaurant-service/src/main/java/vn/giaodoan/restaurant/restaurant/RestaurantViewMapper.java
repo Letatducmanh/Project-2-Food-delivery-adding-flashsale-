@@ -57,6 +57,7 @@ public class RestaurantViewMapper {
                 restaurant.getProvince(), restaurant.getDeliveryFee(), restaurant.getApprovalStatus(),
                 restaurant.getReviewNote(), restaurant.getReviewedBy(),
                 restaurant.getReviewedAt() == null ? null : restaurant.getReviewedAt().toString(),
-                restaurant.getOperatingStatus(), restaurant.getCreatedAt().toString(), cuisines, documentViews);
+                restaurant.getOperatingStatus(), restaurant.getCreatedAt().toString(), cuisines, documentViews,
+                restaurant.getDescription(), restaurant.getLogoKey() != null, restaurant.getCoverKey() != null);
     }
 }

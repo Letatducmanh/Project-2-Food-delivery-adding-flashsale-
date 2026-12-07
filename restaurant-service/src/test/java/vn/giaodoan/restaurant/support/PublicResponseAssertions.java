@@ -13,7 +13,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * Kiểm phản hồi của đường đọc công khai (tính năng 006) không lộ trường nội bộ
  * (specs/006-khach-xem-quan/contracts/public-api.md mục 6). Duyệt đệ quy toàn bộ JSON, kiểm theo tên trường ở mọi độ
- * sâu. Ngoại lệ duy nhất: {@code description} của <b>món</b> trong thực đơn ({@code categories[].dishes[]}).
+ * sâu. Hai ngoại lệ về {@code description}: của <b>món</b> trong thực đơn ({@code categories[].dishes[]}) và của
+ * <b>quán</b> ở gốc phản hồi chi tiết quán ({@code $}, tính năng 007). Khóa tệp ảnh quán ({@code logoKey},
+ * {@code coverKey}, {@code logo_url}, {@code cover_image_url}) không bao giờ được xuất hiện.
  */
 public final class PublicResponseAssertions {
 
@@ -22,7 +24,7 @@ public final class PublicResponseAssertions {
             "phone", "ownerId", "version", "approvalStatus", "reviewNote", "reviewedBy", "reviewedAt", "documents",
             "openTime", "closeTime", "createdAt", "updatedAt", "submittedAt",
             "image", "images", "imageUrl", "logoUrl", "coverImageUrl", "imagePath", "imageKey", "fileKey",
-            "storageKey", "fileUrl", "searchText", "deletedAt");
+            "storageKey", "fileUrl", "searchText", "deletedAt", "logoKey", "coverKey", "logo_url", "cover_image_url");
 
     /** Đường của một món trong thực đơn, nơi {@code description} được phép. */
     private static final Pattern MENU_DISH = Pattern.compile("\\$\\.categories\\[\\d+]\\.dishes\\[\\d+]");
@@ -46,7 +48,7 @@ public final class PublicResponseAssertions {
                 String name = entry.getKey();
                 String child = path + "." + name;
                 if (FORBIDDEN_FIELDS.contains(name)
-                        || (name.equals("description") && !MENU_DISH.matcher(path).matches())) {
+                        || (name.equals("description") && !MENU_DISH.matcher(path).matches() && !path.equals("$"))) {
                     violations.add(child);
                 }
                 walk(entry.getValue(), child, name, violations);

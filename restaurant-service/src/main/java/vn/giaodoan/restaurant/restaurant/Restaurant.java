@@ -14,11 +14,13 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 /**
- * Nhà hàng (bảng {@code restaurants}, V1). Không ánh xạ {@code description}, {@code logo_url}, {@code cover_image_url},
- * {@code open_time}, {@code close_time}, {@code rating_avg}, {@code rating_count}: ngoài phạm vi 004 (hoặc do DB tự điền
- * như {@code search_text} qua trigger {@code trg_restaurants_search_text}). Các cột đó cho phép NULL hoặc có mặc định
- * nên INSERT không ánh xạ chúng vẫn hợp lệ. Ràng buộc nằm ở V1 (không sửa): {@code uq_restaurants_owner},
- * {@code ck_restaurants_reject}, {@code ck_restaurants_open_only_approved}, {@code ck_restaurants_fee}.
+ * Nhà hàng (bảng {@code restaurants}, V1). Không ánh xạ {@code open_time}, {@code close_time}, {@code rating_avg},
+ * {@code rating_count}: ngoài phạm vi (hoặc do DB tự điền như {@code search_text} qua trigger
+ * {@code trg_restaurants_search_text}). Các cột đó cho phép NULL hoặc có mặc định nên INSERT không ánh xạ chúng vẫn hợp
+ * lệ. Từ tính năng 007 có ánh xạ {@code description}, {@code logo_url} (thành {@link #getLogoKey()}) và
+ * {@code cover_image_url} (thành {@link #getCoverKey()}); hai cột {@code *_url} giữ KHÓA TỆP trong kho ảnh quán, không
+ * phải URL. Ràng buộc nằm ở V1 (không sửa): {@code uq_restaurants_owner}, {@code ck_restaurants_reject},
+ * {@code ck_restaurants_open_only_approved}, {@code ck_restaurants_fee}.
  */
 @Entity
 @Table(name = "restaurants")
@@ -71,6 +73,18 @@ public class Restaurant {
     @Enumerated(EnumType.STRING)
     @Column(name = "operating_status", nullable = false, length = 10)
     private OperatingStatus operatingStatus;
+
+    /** Mô tả quán đã chuẩn hóa (tối đa 500 code point ở mã, cột cho 1000); {@code null} là chưa có, không bao giờ rỗng. */
+    @Column(name = "description", length = 1000)
+    private String description;
+
+    /** Khóa tệp logo {@code <UUID>.<jpg|png>} trong kho ảnh quán (cột {@code logo_url}); {@code null} là chưa có. */
+    @Column(name = "logo_url", length = 500)
+    private String logoKey;
+
+    /** Khóa tệp ảnh bìa {@code <UUID>.<jpg|png>} trong kho ảnh quán (cột {@code cover_image_url}); {@code null} là chưa có. */
+    @Column(name = "cover_image_url", length = 500)
+    private String coverKey;
 
     /** Thời điểm gửi hồ sơ lần đầu; mã tự đặt khi tạo (không dựa vào mặc định của cột). */
     @Column(name = "created_at", nullable = false)
@@ -214,6 +228,30 @@ public class Restaurant {
 
     public void setOperatingStatus(OperatingStatus operatingStatus) {
         this.operatingStatus = operatingStatus;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getLogoKey() {
+        return logoKey;
+    }
+
+    public void setLogoKey(String logoKey) {
+        this.logoKey = logoKey;
+    }
+
+    public String getCoverKey() {
+        return coverKey;
+    }
+
+    public void setCoverKey(String coverKey) {
+        this.coverKey = coverKey;
     }
 
     public Instant getCreatedAt() {

@@ -74,7 +74,7 @@ class PublicRestaurantListTest extends RestaurantIntegrationTest {
         assertThat(page.get("totalPages").asInt()).isEqualTo(1);
         JsonNode item = page.get("content").get(0);
         assertThat(fields(item)).containsExactlyInAnyOrder("id", "name", "cuisines", "ratingAvg", "ratingCount",
-                "deliveryFee", "operatingStatus");
+                "deliveryFee", "operatingStatus", "hasLogo");
         assertThat(item.get("id").asLong()).isEqualTo(id);
         assertThat(item.get("name").asString()).isEqualTo("Phở Bát Đá Ông Tư");
         assertThat(item.get("deliveryFee").asLong()).isEqualTo(15_000);

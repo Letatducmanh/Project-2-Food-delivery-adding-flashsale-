@@ -112,6 +112,18 @@ public class MockDownstreamController {
         return countBody(request, body);
     }
 
+    /**
+     * Hai đường đặt ảnh quán của restaurant-service (tính năng 007: {@code PUT /restaurants/me/logo} và
+     * {@code PUT /restaurants/me/cover}): đếm byte như {@link #upload}. Chỉ {@code PUT}; {@code GET} và {@code DELETE}
+     * tới hai đường này vẫn do {@link #echo} trả (mẫu {@code /restaurants/**}), nên test biết đường nào đã đi qua route
+     * {@code restaurant-service-restaurant-image-upload}.
+     */
+    @org.springframework.web.bind.annotation.PutMapping({"/restaurants/me/logo", "/restaurants/me/cover"})
+    public Mono<Map<String, Object>> restaurantImageUpload(ServerHttpRequest request,
+            @RequestBody Flux<DataBuffer> body) {
+        return countBody(request, body);
+    }
+
     private static Mono<Map<String, Object>> countBody(ServerHttpRequest request, Flux<DataBuffer> body) {
         // Báo lại cách thân được gửi tới service để test biết gateway chuyển tiếp dạng Content-Length hay chunked
         String transferEncoding = request.getHeaders().getFirst("Transfer-Encoding");

@@ -71,12 +71,37 @@ spring:
                   args:
                     maxSize: 6MB
                 - *limit
+            # Hai đường đặt ảnh quán của chủ quán (PUT /restaurants/me/logo và /restaurants/me/cover; tính năng 007,
+            # specs/007-anh-mo-ta-quan/contracts/gateway-delta.md mục 1.3, research.md D70) đứng TRƯỚC route chung. 6MB là
+            # kiểu DataSize (6 MiB = 6 291 456 byte = ảnh tối đa 5 MiB cộng khoảng 1 MiB phần biểu mẫu). PUT .../description,
+            # DELETE và GET giữ 1MB của route chung. Vẫn chịu RequestRateLimiter.
+            - id: restaurant-service-restaurant-image-upload
+              uri: lb://restaurant-service
+              predicates:
+                - Path=/api/restaurant-service/restaurants/me/logo,/api/restaurant-service/restaurants/me/cover
+                - Method=PUT
+              filters:
+                - StripPrefix=2
+                - name: RequestSize
+                  args:
+                    maxSize: 6MB
+                - *limit
             # Ảnh món công khai (khớp app.gateway.public-paths) KHÔNG có RequestRateLimiter (D22 điểm 4, đã duyệt phương án A):
             # một trang thực đơn có hơn 20 ảnh sẽ nhận 429 ngay lần tải đầu. Giống hai route VNPay. Vẫn giới hạn kích thước.
             - id: restaurant-service-dish-image
               uri: lb://restaurant-service
               predicates:
                 - Path=/api/restaurant-service/dishes/{dishId:[0-9]+}/image
+                - Method=GET
+              filters:
+                - StripPrefix=2
+                - *size
+            # Ảnh quán công khai (logo, ảnh bìa; tính năng 007, D70) KHÔNG có RequestRateLimiter: một trang danh sách quán
+            # tải nhiều logo cùng lúc. Như route ảnh món. Phương thức khác rơi xuống route chung (có giới hạn tần suất).
+            - id: restaurant-service-restaurant-image
+              uri: lb://restaurant-service
+              predicates:
+                - Path=/api/restaurant-service/restaurants/{id:[0-9]+}/logo,/api/restaurant-service/restaurants/{id:[0-9]+}/cover
                 - Method=GET
               filters:
                 - StripPrefix=2
@@ -179,6 +204,11 @@ app:
       - /api/restaurant-service/dishes
       - /api/restaurant-service/restaurants/{id:[0-9]+}
       - /api/restaurant-service/restaurants/{id:[0-9]+}/menu
+    # Ảnh quán công khai (tính năng 007, chỉ quán đã duyệt có ảnh đó; service tự kiểm): logo và ảnh bìa, mã quán chỉ nhận
+    # chữ số nên /restaurants/me/logo và /restaurants/me/cover vẫn theo luật MERCHANT. Mẫu công khai khớp MỌI PHƯƠNG THỨC;
+    # sáu đường công khai của restaurant-service (bốn của 006 và hai này) chỉ có GET và HEAD, phương thức khác trả 405
+      - /api/restaurant-service/restaurants/{id:[0-9]+}/logo
+      - /api/restaurant-service/restaurants/{id:[0-9]+}/cover
     # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
     denied-paths:
       - /api/*/actuator

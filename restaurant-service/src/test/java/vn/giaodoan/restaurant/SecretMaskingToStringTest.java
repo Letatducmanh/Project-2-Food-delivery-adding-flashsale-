@@ -187,7 +187,7 @@ class SecretMaskingToStringTest extends RestaurantIntegrationTest {
                 "Tinh Hien Thi", 15000L, vn.giaodoan.restaurant.restaurant.ApprovalStatus.REJECTED,
                 "LY-DO-HO-SO-BI-MAT-ZZQ", 1L, "2026-11-21T09:00:00Z",
                 vn.giaodoan.restaurant.restaurant.OperatingStatus.PAUSED, "2026-11-20T09:00:00Z", List.of(),
-                List.of(document));
+                List.of(document), null, false, false);
 
         String text = view.toString();
 

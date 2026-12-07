@@ -24,4 +24,6 @@ app:
       - /api/restaurant-service/dishes
       - /api/restaurant-service/restaurants/{id:[0-9]+}
       - /api/restaurant-service/restaurants/{id:[0-9]+}/menu
+      - /api/restaurant-service/restaurants/{id:[0-9]+}/logo
+      - /api/restaurant-service/restaurants/{id:[0-9]+}/cover
       - /api/public-limited/**

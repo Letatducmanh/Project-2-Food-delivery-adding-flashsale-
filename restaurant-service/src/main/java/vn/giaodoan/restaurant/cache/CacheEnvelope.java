@@ -18,18 +18,28 @@ import tools.jackson.databind.type.LogicalType;
  * (ví dụ {@code {}}) nếu đọc thẳng sẽ ra phản hồi rỗng trường, nên mọi trường hợp sai đều coi là <b>hỏng</b> và trả
  * {@link Optional#empty()}, không ném ra ngoài.
  *
- * <p>Tính năng sau thêm trường vào dữ liệu đệm thì phải tăng {@link #VERSION} (contracts/public-api.md mục 6).
+ * <p>Tính năng sau thêm trường vào dữ liệu đệm thì phải tăng số phiên bản của loại khóa đó (contracts/public-api.md mục
+ * 6). Từ tính năng 007 số phiên bản theo từng loại khóa: {@link PublicCacheKeys#envelopeVersion}; hàm tạo một tham số
+ * giữ phiên bản {@link #VERSION} cho loại chưa đổi hình dạng.
  */
 public class CacheEnvelope {
 
+    /** Phiên bản gốc của 006; loại khóa chưa đổi hình dạng (thực đơn, danh sách loại hình) vẫn dùng số này. */
     static final int VERSION = 1;
 
+    private final int version;
     /** Ghi bằng đúng cấu hình của service. */
     private final JsonMapper writer;
     /** Đọc bản đệm: giữ số chữ số thập phân, không tự đổi kiểu, không bỏ qua chữ thừa phía sau. */
     private final JsonMapper strictReader;
 
     public CacheEnvelope(JsonMapper json) {
+        this(json, VERSION);
+    }
+
+    /** Phong bì có số phiên bản {@code version}: chỉ ghi và chỉ nhận đúng số đó (tính năng 007, research.md D72). */
+    public CacheEnvelope(JsonMapper json, int version) {
+        this.version = version;
         this.writer = json;
         this.strictReader = json.rebuild()
                 .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -46,11 +56,11 @@ public class CacheEnvelope {
     }
 
     public String wrap(Object data) {
-        return "{\"v\":" + VERSION + ",\"data\":" + writer.writeValueAsString(data) + "}";
+        return "{\"v\":" + version + ",\"data\":" + writer.writeValueAsString(data) + "}";
     }
 
     /**
-     * Mở phong bì. Rỗng nghĩa là bản đệm hỏng: không phải JSON, {@code v} thiếu hoặc khác {@link #VERSION}, thiếu
+     * Mở phong bì. Rỗng nghĩa là bản đệm hỏng: không phải JSON, {@code v} thiếu hoặc khác phiên bản của phong bì này, thiếu
      * {@code data}, sai kiểu, hoặc {@code complete} cho biết thiếu trường bắt buộc.
      *
      * @param complete kiểm các trường bắt buộc của kiểu; được phép ném ngoại lệ (coi là hỏng)
@@ -62,7 +72,7 @@ public class CacheEnvelope {
                 return Optional.empty();
             }
             JsonNode version = root.get("v");
-            if (version == null || !version.isIntegralNumber() || version.asLong() != VERSION) {
+            if (version == null || !version.isIntegralNumber() || version.asLong() != this.version) {
                 return Optional.empty();
             }
             JsonNode data = root.get("data");

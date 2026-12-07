@@ -130,14 +130,16 @@ public record DishForm(
         return normalised;
     }
 
-    static void checkSize(MultipartFile image, long maxBytes) {
+    /** Dùng lại ở tính năng 007 (ảnh quán): cùng kiểm dung lượng và thông điệp "Ảnh vượt quá …". */
+    public static void checkSize(MultipartFile image, long maxBytes) {
         if (image.getSize() > maxBytes) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.PAYLOAD_TOO_LARGE, "Tệp tải lên quá lớn",
                     List.of(new FieldError(IMAGE_FIELD, "Ảnh vượt quá " + describeLimit(maxBytes))));
         }
     }
 
-    static DetectedType detectType(MultipartFile image, FileTypeDetector detector) {
+    /** Dùng lại ở tính năng 007 (ảnh quán): cùng kiểm loại theo nội dung thật và thông điệp lỗi tại {@code image}. */
+    public static DetectedType detectType(MultipartFile image, FileTypeDetector detector) {
         if (image.isEmpty()) {
             throw imageError("Ảnh không được rỗng");
         }

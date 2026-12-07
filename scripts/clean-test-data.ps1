@@ -12,7 +12,8 @@
       t095-*@example.com, diag*@example.com
       (kèm refresh token, mã xác thực, địa chỉ, vai trò, sự kiện outbox User của các tài khoản đó).
     - Quán có tên chứa Smoke4, Smoke5, T095 (không phân biệt hoa thường) hoặc thuộc chủ quán thử bị xóa ở trên
-      (kèm danh mục, món, giấy tờ, loại hình, sự kiện outbox của quán và món, tệp giấy tờ, tệp ảnh món).
+      (kèm danh mục, món, giấy tờ, loại hình, sự kiện outbox của quán và món, tệp giấy tờ, tệp ảnh món, tệp logo và ảnh bìa
+      của quán ở kho con restaurants/ của kho ảnh – tính năng 007).
   Luôn giữ: Admin seed (admin@giaodoan.local), mọi email bắt đầu bằng "mau." (dữ liệu mẫu của seed-sample-data.ps1) và quán của họ
   (trừ khi có -IncludeSample), mọi thứ không khớp mẫu (ví dụ ten.dai.thu, ducmanh, bogiaoduc).
   Tệp mồ côi (không có bản ghi) và tệp .part được liệt kê là nghi vấn, KHÔNG bị xóa.
@@ -47,6 +48,7 @@
 
 .PARAMETER ImagesDir
   Thư mục ảnh món trên máy host. Mặc định biến môi trường RESTAURANT_IMAGES_DIR, không có thì <repo>/data/restaurant-images.
+  Ảnh quán (logo, ảnh bìa; tính năng 007) nằm ở thư mục con <ImagesDir>/restaurants, và restaurants/ trong volume ảnh.
 
 .PARAMETER BackupDir
   Nơi lưu bản sao lưu. Mặc định <repo>/data/backup (đã nằm trong .gitignore qua data/).
@@ -138,9 +140,11 @@ function Get-VolumeName([string]$Suffix) {
     return [string]@($names)[0]
 }
 
-function Get-VolumeFiles([string]$Volume) {
+# $Sub: thư mục con trong volume (ví dụ restaurants của ảnh quán, tính năng 007); chưa có thư mục con thì trả rỗng.
+function Get-VolumeFiles([string]$Volume, [string]$Sub = '') {
     if ([string]::IsNullOrEmpty($Volume)) { return @() }
-    $o = & docker run --rm -v "${Volume}:/d:ro" --entrypoint ls $script:PgImage -1A /d
+    if ($Sub) { $o = & docker run --rm -v "${Volume}:/d:ro" --entrypoint sh $script:PgImage -c ('if [ -d /d/' + $Sub + ' ]; then ls -1A /d/' + $Sub + '; fi') }
+    else { $o = & docker run --rm -v "${Volume}:/d:ro" --entrypoint ls $script:PgImage -1A /d }
     if ($LASTEXITCODE -ne 0) { throw "Không liệt kê được volume $Volume" }
     return @($o | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
@@ -324,11 +328,18 @@ $delDocFiles = @((Get-Rows 'restaurant_db' "select file_url from restaurant_docu
 $allDocFiles = @((Get-Rows 'restaurant_db' 'select file_url from restaurant_documents') | ForEach-Object { $_[0] })
 $delImgFiles = @((Get-Rows 'restaurant_db' "select image_url from dishes where restaurant_id in ($rList) and image_url is not null") | ForEach-Object { $_[0] })
 $allImgFiles = @((Get-Rows 'restaurant_db' 'select image_url from dishes where image_url is not null') | ForEach-Object { $_[0] })
+# Ảnh quán (tính năng 007): logo_url, cover_image_url là khóa <UUID>.<đuôi> trong kho con restaurants/ của kho ảnh
+$delRestImgFiles = @((Get-Rows 'restaurant_db' "select logo_url from restaurants where id in ($rList) and logo_url is not null union all select cover_image_url from restaurants where id in ($rList) and cover_image_url is not null") | ForEach-Object { $_[0] })
+$allRestImgFiles = @((Get-Rows 'restaurant_db' 'select logo_url from restaurants where logo_url is not null union all select cover_image_url from restaurants where cover_image_url is not null') | ForEach-Object { $_[0] })
+$restImgSub = 'restaurants'
+$RestImagesDir = Join-Path $ImagesDir $restImgSub
 
 $hostDocs = Get-HostFiles $DocumentsDir
-$hostImgs = Get-HostFiles $ImagesDir
+$hostImgs = Get-HostFiles $ImagesDir              # chỉ tệp (-File): thư mục con restaurants/ không bị tính
+$hostRestImgs = Get-HostFiles $RestImagesDir
 $vDocs = Get-VolumeFiles $volDocs
-$vImgs = Get-VolumeFiles $volImgs
+$vImgs = @(Get-VolumeFiles $volImgs | Where-Object { $_ -ne $restImgSub })   # restaurants là thư mục con, không phải ảnh món lạ
+$vRestImgs = Get-VolumeFiles $volImgs $restImgSub
 
 $filePlan = New-Object System.Collections.Generic.List[object]
 foreach ($f in $delDocFiles) {
@@ -336,6 +347,9 @@ foreach ($f in $delDocFiles) {
 }
 foreach ($f in $delImgFiles) {
     $filePlan.Add([pscustomobject]@{ Loai = 'ảnh món'; Tep = $f; Host = ($hostImgs -contains $f); Volume = ($vImgs -contains $f); HopLe = ($f -match $fileNameRx) })
+}
+foreach ($f in $delRestImgFiles) {
+    $filePlan.Add([pscustomobject]@{ Loai = 'ảnh quán'; Tep = $f; Host = ($hostRestImgs -contains $f); Volume = ($vRestImgs -contains $f); HopLe = ($f -match $fileNameRx) })
 }
 $plannedHost = @($filePlan | Where-Object { $_.Host -and $_.HopLe })
 $plannedVol = @($filePlan | Where-Object { $_.Volume -and $_.HopLe })
@@ -347,11 +361,13 @@ foreach ($f in $hostDocs) { if ($allDocFiles -notcontains $f) { $orphans.Add([ps
 foreach ($f in $vDocs) { if ($allDocFiles -notcontains $f) { $orphans.Add([pscustomobject]@{ Loai = 'giấy tờ'; Noi = 'volume'; Tep = $f; LyDo = $(if ($f -like '*.part') { 'tệp .part' } else { 'không có bản ghi' }) }) } }
 foreach ($f in $hostImgs) { if ($allImgFiles -notcontains $f) { $orphans.Add([pscustomobject]@{ Loai = 'ảnh món'; Noi = 'host'; Tep = $f; LyDo = $(if ($f -like '*.part') { 'tệp .part' } else { 'không có bản ghi' }) }) } }
 foreach ($f in $vImgs) { if ($allImgFiles -notcontains $f) { $orphans.Add([pscustomobject]@{ Loai = 'ảnh món'; Noi = 'volume'; Tep = $f; LyDo = $(if ($f -like '*.part') { 'tệp .part' } else { 'không có bản ghi' }) }) } }
+foreach ($f in $hostRestImgs) { if ($allRestImgFiles -notcontains $f) { $orphans.Add([pscustomobject]@{ Loai = 'ảnh quán'; Noi = 'host'; Tep = $f; LyDo = $(if ($f -like '*.part') { 'tệp .part' } else { 'không có bản ghi' }) }) } }
+foreach ($f in $vRestImgs) { if ($allRestImgFiles -notcontains $f) { $orphans.Add([pscustomobject]@{ Loai = 'ảnh quán'; Noi = 'volume'; Tep = $f; LyDo = $(if ($f -like '*.part') { 'tệp .part' } else { 'không có bản ghi' }) }) } }
 
 Write-Host ''
 Write-Host '################ Tệp trong kho ################' -ForegroundColor Magenta
-Write-Host ("Đang có: giấy tờ host {0}, giấy tờ volume {1}, ảnh host {2}, ảnh volume {3}" -f $hostDocs.Count, $vDocs.Count, $hostImgs.Count, $vImgs.Count)
-Write-Host ("Bản ghi của quán sẽ xóa tham chiếu: {0} tệp giấy tờ, {1} tệp ảnh món" -f $delDocFiles.Count, $delImgFiles.Count)
+Write-Host ("Đang có: giấy tờ host {0}, giấy tờ volume {1}, ảnh món host {2}, ảnh món volume {3}, ảnh quán host {4}, ảnh quán volume {5} (kho con {6}/)" -f $hostDocs.Count, $vDocs.Count, $hostImgs.Count, $vImgs.Count, $hostRestImgs.Count, $vRestImgs.Count, $restImgSub)
+Write-Host ("Bản ghi của quán sẽ xóa tham chiếu: {0} tệp giấy tờ, {1} tệp ảnh món, {2} tệp ảnh quán" -f $delDocFiles.Count, $delImgFiles.Count, $delRestImgFiles.Count)
 Write-Host ("SẼ XÓA: {0} tệp ở host, {1} tệp ở volume; không thấy tệp ở đâu cả: {2} (chỉ xóa dòng DB); tên không đúng quy ước <UUID>.<đuôi> (không đụng tới): {3}" -f $plannedHost.Count, $plannedVol.Count, $plannedMissing.Count, $plannedBadName.Count)
 if ($plannedMissing.Count -gt 0) { Write-Table ($plannedMissing | Select-Object Loai, Tep) 'Bản ghi sẽ xóa nhưng tệp không có trong kho (host lẫn volume)' }
 Write-Table ($orphans | Sort-Object Loai, Noi, Tep) "NGHI VẤN – tệp mồ côi hoặc .part (không có bản ghi tham chiếu); KHÔNG xóa ($($orphans.Count))"
@@ -479,27 +495,30 @@ Remove-CacheKeys
 # --- Tệp (chỉ của các quán vừa xóa, chỉ tên đúng quy ước <UUID>.<đuôi>) -----------------------------------------------
 $deletedHost = 0
 foreach ($p in $plannedHost) {
-    $dir = if ($p.Loai -eq 'giấy tờ') { $DocumentsDir } else { $ImagesDir }
+    $dir = if ($p.Loai -eq 'giấy tờ') { $DocumentsDir } elseif ($p.Loai -eq 'ảnh quán') { $RestImagesDir } else { $ImagesDir }
     $path = Join-Path $dir $p.Tep
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force; $deletedHost++ }
 }
 Write-Host "Đã xóa $deletedHost tệp ở host."
 
-function Remove-VolumeFiles([string]$Volume, [string[]]$Names) {
+function Remove-VolumeFiles([string]$Volume, [string[]]$Names, [string]$Sub = '') {
     if ([string]::IsNullOrEmpty($Volume) -or @($Names).Count -eq 0) { return }
     # Tên tệp (UUID) đi qua stdin. PowerShell 5.1 chèn BOM vào đầu và \r vào cuối luồng nên tên đầu và tên cuối hỏng;
-    # grep -o chỉ giữ đúng chuỗi <UUID>.<đuôi>, bỏ mọi ký tự thừa, rồi xargs xóa từng tệp trong /d.
-    ($Names -join "`n") | & docker run --rm -i -v "${Volume}:/d" --entrypoint sh $script:PgImage -c 'cd /d && grep -oE ''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|png|jpg|jpeg)'' | xargs -r rm -f --'
+    # grep -o chỉ giữ đúng chuỗi <UUID>.<đuôi>, bỏ mọi ký tự thừa, rồi xargs xóa từng tệp trong /d (hoặc /d/<Sub>).
+    $dir = if ($Sub) { '/d/' + $Sub } else { '/d' }
+    ($Names -join "`n") | & docker run --rm -i -v "${Volume}:/d" --entrypoint sh $script:PgImage -c ('cd ' + $dir + ' && grep -oE ''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|png|jpg|jpeg)'' | xargs -r rm -f --')
     if ($LASTEXITCODE -ne 0) { throw "Xóa tệp trong volume $Volume lỗi" }
     # Kiểm lại: tệp vừa xóa không được còn trong volume
-    $left = @(Get-VolumeFiles $Volume | Where-Object { $Names -contains $_ })
+    $left = @(Get-VolumeFiles $Volume $Sub | Where-Object { $Names -contains $_ })
     if ($left.Count -gt 0) { throw "Volume $Volume còn $($left.Count) tệp lẽ ra đã xóa: $($left -join ', ')" }
 }
 $volDocNames = @($plannedVol | Where-Object { $_.Loai -eq 'giấy tờ' } | ForEach-Object { $_.Tep })
 $volImgNames = @($plannedVol | Where-Object { $_.Loai -eq 'ảnh món' } | ForEach-Object { $_.Tep })
+$volRestImgNames = @($plannedVol | Where-Object { $_.Loai -eq 'ảnh quán' } | ForEach-Object { $_.Tep })
 Remove-VolumeFiles $volDocs $volDocNames
 Remove-VolumeFiles $volImgs $volImgNames
-Write-Host ("Đã yêu cầu xóa {0} tệp giấy tờ và {1} tệp ảnh ở volume." -f $volDocNames.Count, $volImgNames.Count)
+Remove-VolumeFiles $volImgs $volRestImgNames $restImgSub
+Write-Host ("Đã yêu cầu xóa {0} tệp giấy tờ, {1} tệp ảnh món và {2} tệp ảnh quán ở volume." -f $volDocNames.Count, $volImgNames.Count, $volRestImgNames.Count)
 
 # --- Số liệu sau ------------------------------------------------------------------------------------------------
 $identityAfter = Get-CountMap 'identity_db' $identityTables
@@ -508,6 +527,7 @@ Write-BeforeAfter 'identity_db: trước và sau' $identityBefore $identityAfter
 Write-BeforeAfter 'restaurant_db: trước và sau' $restaurantBefore $restaurantAfter
 $hostDocsAfter = Get-HostFiles $DocumentsDir
 $vDocsAfter = Get-VolumeFiles $volDocs
-$vImgsAfter = Get-VolumeFiles $volImgs
-Write-Host ("Tệp giấy tờ host: {0} -> {1}; volume giấy tờ: {2} -> {3}; volume ảnh: {4} -> {5}" -f $hostDocs.Count, $hostDocsAfter.Count, $vDocs.Count, $vDocsAfter.Count, $vImgs.Count, $vImgsAfter.Count)
+$vImgsAfter = @(Get-VolumeFiles $volImgs | Where-Object { $_ -ne $restImgSub })
+$vRestImgsAfter = Get-VolumeFiles $volImgs $restImgSub
+Write-Host ("Tệp giấy tờ host: {0} -> {1}; volume giấy tờ: {2} -> {3}; volume ảnh món: {4} -> {5}; volume ảnh quán: {6} -> {7}" -f $hostDocs.Count, $hostDocsAfter.Count, $vDocs.Count, $vDocsAfter.Count, $vImgs.Count, $vImgsAfter.Count, $vRestImgs.Count, $vRestImgsAfter.Count)
 Write-Host 'Hoàn tất. Bản sao lưu nằm trong data/backup/ (khôi phục bằng pg_restore nếu cần).' -ForegroundColor Green

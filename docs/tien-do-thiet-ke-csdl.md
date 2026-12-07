@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-07:** tính năng `007-anh-mo-ta-quan` (ảnh quán và mô tả quán, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định mới, điều lệch so với plan và hạn chế đã biết ở **mục 17**.
 > **Cập nhật 2026-12-04:** tính năng `006-khach-xem-quan` (khách xem quán, đọc công khai và đệm Redis của restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 16**.
 > **Cập nhật 2026-12-01:** tính năng `005-thuc-don` (thực đơn và kiểm duyệt món, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 14**.
 > **Cập nhật 2026-11-25:** tính năng `004-nha-hang` (restaurant-service) đã làm xong (1180 test, smoke 299/299); kết quả, quyết định mới và hạn chế đã biết ở **mục 13**.
@@ -9,7 +10,7 @@
 > **Cập nhật:** 2026-10-28 (tối: đã kiểm tra lại toàn bộ file CSDL sinh viên gửi, sửa theo hướng B + 3C, chạy lại đầy đủ `chay-thu.sh` đạt 39 dòng `OK:` trên máy sinh viên, đồng bộ `thiet-ke-csdl.md`, `use-case-tong-hop.md`, `csdl-erd.drawio`, `use-case-phan-ra.drawio`, `ke-hoach-do-an-2.md`, thêm `ma-sql-tao-database.md`).
 > **Claude / Claude Code:** đọc file này **sau** `ke-hoach-do-an-2.md` (phạm vi, use case, quy ước chung, nhật ký quyết định) và **trước** khi viết code liên quan đến database, entity JPA, Flyway, Kafka consumer/producer hoặc Docker Compose.
 > - Kế hoạch `ke-hoach-do-an-2.md` đã đồng bộ ngày 2026-10-28; nếu vẫn thấy lệch giữa hai file thì theo file này.
-> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (QĐ9: ảnh quán, mô tả quán, giờ mở cửa; đã chốt hướng ở 006, chưa chốt chi tiết): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
+> - Điểm còn mở nằm ở `docs/quyet-dinh-con-treo.md` (QĐ9: phần ảnh quán và mô tả quán đã đóng ở 007; giờ mở cửa vẫn để sau): **không tự chọn thay sinh viên**, gặp thì dừng và hỏi.
 > - Cấu trúc bảng chính xác: **file SQL trong `database/`** (bản sao nguyên văn ở `docs/ma-sql-tao-database.md`). Giải thích, quan hệ, từ điển dữ liệu: `docs/thiet-ke-csdl.md`. Use case: `docs/use-case-tong-hop.md`.
 > - **Thứ tự ưu tiên khi lệch nhau:** file SQL > file này > `thiet-ke-csdl.md` > `ke-hoach-do-an-2.md`.
 > - Không tự sửa thiết kế đã chốt; nếu yêu cầu mới mâu thuẫn với file này, hỏi lại sinh viên trước.
@@ -52,7 +53,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13), 005 (mục 14) và 006 (mục 16) đã xong (003: T001–T106; 005: T001–T101; 006: T001–T156). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13), 005 (mục 14), 006 (mục 16) và 007 (mục 17, còn hội tụ và điểm dừng cuối) đã xong (003: T001–T106; 005: T001–T101; 006: T001–T156; 007: T001–T104). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
 
 ### 1.3 Thời gian biểu
 
@@ -730,10 +731,87 @@ Chi tiết và phương án đã loại ở `specs/006-khach-xem-quan/research.m
 
 ### 16.4 Việc kế tiếp
 
-- 007: giao diện khách xem quán (thông báo rỗng và gợi ý bỏ bớt bộ lọc thuộc 007, C20).
-- Tính năng ảnh quán và mô tả quán (QĐ9, chưa đặt số), trước 007; cần trường báo quán có ảnh.
+- Giao diện khách xem quán (thông báo rỗng và gợi ý bỏ bớt bộ lọc thuộc giao diện khách, C20).
+- Tính năng ảnh quán và mô tả quán (QĐ9), trước giao diện khách; cần trường báo quán có ảnh. **Đã làm ở `007-anh-mo-ta-quan` (mục 17).**
 - Spec riêng: `InvalidParameterException` thành `400 VALIDATION_ERROR` ở handler dùng chung (16.3 g).
 - Spec riêng: sửa lỗi độ dài `search_text` (16.3 a), cần `V4`.
 - Kiểm chỉ mục và thời gian tìm kiếm ở dữ liệu lớn trước khi demo với dữ liệu thật (16.3 e).
 - Job phát outbox lên Kafka; quyết định `DishRemoved` (ĐM-03) trước khi làm flash sale.
 - Dọn dữ liệu thử của smoke và đổi mật khẩu dev trước khi demo.
+
+## 17. Tính năng 007-anh-mo-ta-quan: đã xong phần cài đặt, smoke và tài liệu (2026-12-07)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/007-anh-mo-ta-quan/`. Hợp đồng đường của chủ quán: `contracts/merchant-media-api.md`; đường ảnh công khai: `contracts/public-image-api.md`; phần thêm vào P1 và P3 của 006: `contracts/public-api-delta.md` (đã nối vào `specs/006-khach-xem-quan/contracts/public-api.md`); thay đổi Gateway: `contracts/gateway-delta.md` (đã chép vào `specs/001-nen-tang-he-thong/contracts/gateway-http.md` mục 2 và 5). Bảng điểm xóa đệm W18–W23: `data-model.md` mục 4. Bảng từng kịch bản smoke: `ket-qua-smoke.md`. QĐ9: phần ảnh quán và mô tả quán đã đóng, giờ mở cửa vẫn để sau (`docs/quyet-dinh-con-treo.md` mục 5). `docs/phien-ban-cong-nghe.md` không đổi (không thêm thư viện). Còn lại: hội tụ một vòng (`/speckit-converge`), `giai-thich-kiem-thu.md` bản ngắn và điểm dừng cuối (T105 đến T107).
+
+### 17.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Cấu trúc bảng | **Không có `V4`**; `V1` đến `V3` không sửa. Ba cột có sẵn từ `V1` được ánh xạ vào `Restaurant`: `description` (`VARCHAR(1000)`, mô tả tối đa 500 ký tự), `logo_url` và `cover_image_url` (`VARCHAR(500)`, chứa **khóa tệp**, không chứa URL, như `dishes.image_url` của 005). Hibernate `validate` khớp |
+| Đường của chủ quán | Bảy đường, quán xác định bằng danh tính (không có mã quán trong đường dẫn): `PUT`, `DELETE`, `GET` cho `/restaurants/me/logo` và `/restaurants/me/cover` (mỗi lần đặt một phần tệp tên `image` kèm `version`; `DELETE` đòi `?version=N`; `GET` xem ảnh của chính mình ở mọi trạng thái hồ sơ, `private, no-cache`), và `PUT /restaurants/me/description` (`{version, description}`, chuỗi trống sau chuẩn hóa nghĩa là xóa, lưu `null`). Mọi thao tác ghi trả `200` kèm `RestaurantView`; hồ sơ `PENDING` bị khóa (`409`), `REJECTED` và `APPROVED` được ghi; không đổi trạng thái duyệt, không đưa quán vào hàng chờ Admin, không ghi outbox. `GET /restaurants/me` (và mọi phản hồi dùng `RestaurantView`, kể cả của Admin) thêm `description`, `hasLogo`, `hasCover` |
+| Ảnh: lưu và kiểm | Kho con `restaurants/` trong thư mục ảnh món của 005 (`RestaurantImageStorage extends FileStore`), cùng volume `restaurant_images`, không thêm cấu hình, không đổi Compose. Chỉ JPEG và PNG theo dấu hiệu đầu tệp (dùng lại `FileTypeDetector` của 005), 5 MiB, không kiểm kích thước điểm ảnh. Ghi `.part` rồi đổi tên, ghi tệp trước giao dịch; lỗi hoặc rollback thì xóa tệp mới; tệp cũ chỉ xóa sau khi giao dịch xác nhận |
+| Đường ảnh công khai | `GET /restaurants/{id}/logo` và `GET /restaurants/{id}/cover`: chỉ quán `APPROVED` có ảnh đó; mọi trường hợp khác cùng một `404 RESTAURANT_NOT_FOUND` ("Không tìm thấy ảnh quán"); tệp mất là `500 IMAGE_FILE_MISSING`. Tiêu đề an toàn, `Cache-Control: public, max-age=60` và `ETag` như ảnh món của 005. Không thêm mã lỗi mới |
+| Phản hồi công khai của 006 | P1 (danh sách quán) thêm `hasLogo`; P3 (chi tiết quán) thêm `hasLogo`, `hasCover`, `description`; P2 (tìm món) và P4 (thực đơn) không đổi. Cờ tính bằng `(r.logo_url IS NOT NULL)` trong câu SQL có sẵn, không thêm câu SQL. Không đổi tên, kiểu hay ý nghĩa trường cũ |
+| Đệm | Phong bì chi tiết quán `restaurant:detail::{id}` thành `{"v":2,"data":...}`; thực đơn và loại hình giữ `v` 1 (phiên bản theo loại khóa, D72). Bản `v` 1 còn trong Redis bị coi là hỏng, bị xóa và nạp lại. Sáu điểm xóa đệm mới **W18 đến W23** (đặt logo, xóa logo, đặt ảnh bìa, xóa ảnh bìa, đặt mô tả, xóa mô tả), mỗi điểm một lời gọi `invalidateAfterCommit` ngay sau `saveAndFlush`, không gọi ở nhánh trả sớm "không đổi gì" |
+| `api-gateway` | Hai mẫu công khai `/api/restaurant-service/restaurants/{id:[0-9]+}/logo` và `/cover` (cả `application.yml` và `application-test.yml`); route `restaurant-service-restaurant-image` (`GET`, `RequestSize` 1MB, không `RequestRateLimiter`) và `restaurant-service-restaurant-image-upload` (`PUT` tới `/restaurants/me/logo`, `/cover`, `RequestSize` 6MB, giữ giới hạn tần suất). `role-rules` và mã Java không đổi |
+| Script | `scripts/seed-sample-data.ps1` đặt logo, ảnh bìa (ảnh giữ chỗ sinh bằng `System.Drawing`) và mô tả (69 đến 126 ký tự) cho **11 quán mẫu công khai** qua API, idempotent, bỏ quán mẫu thứ 12 (`PENDING`, bị khóa). `scripts/clean-test-data.ps1` biết kho con `restaurants/` (thư mục máy host và volume), không coi tệp ảnh quán là tệp lạ. `scripts/smoke-007.ps1` mới (chế độ host và `-Docker`). `scripts/smoke-006.ps1`: cho phép `description` ở gốc chi tiết quán; hai ca đệm của khóa chi tiết kỳ vọng `v` 2 |
+| Kiểm thử tự động | `.\mvnw test`, 2026-12-07, sau Phase 5: **3011 test, 0 lỗi, 0 bỏ qua**: `restaurant-service` **2398** (1982 trước 007), `api-gateway` **437** (358 trước 007), `identity-service` **174**, `discovery-server` **2** (không đổi). Chạy lại cuối Phase 7 (2026-12-07, 12 phút 19 giây): cùng số, `BUILD SUCCESS`, 0 lỗi (dòng "Phase 7" của bảng "Số test theo Phase" trong `specs/007-anh-mo-ta-quan/tasks.md`). PostgreSQL 16 và Redis 8 thật qua Testcontainers. **9 đột biến bắt buộc** (bỏ từng lời gọi W18 đến W23, `v` của phong bì chi tiết, điều kiện `APPROVED` của ảnh công khai, mẫu `{id:[0-9]+}` của Gateway) đều làm test đỏ; mã băm trước và sau ghi ở `tasks.md` |
+| Dữ liệu mẫu (2026-12-07) | Sau `clean-test-data.ps1 -Apply -IncludeSample` (sinh viên đồng ý riêng; sao lưu `data/backup/identity_db-20261207-200228.dump` và `restaurant_db-20261207-200228.dump`; xóa 22 tài khoản, 19 quán, 212 tệp, 17 khóa đệm) và seed hai lần: **11 quán mẫu mã 185 đến 195** có logo, ảnh bìa và mô tả; **quán mẫu thứ 12 (mã 196, `PENDING`)** không có. `version` sau lần 1 và lần 2 giống hệt (quán 1 đến 10 là 5, quán 11 là 6). Volume có 22 tệp ảnh quán. **Mã quán mẫu đổi theo mỗi lần seed** |
+| Smoke (2026-12-07, qua Gateway thật) | `smoke-007.ps1` chế độ host: **55 kịch bản, 51 đạt, 0 không đạt, 4 không kiểm được** (bốn ca "Kho sau …": kho nằm trong volume, máy host không đọc được). Chế độ `-Docker`: **56 kịch bản, 56 đạt**. Hồi quy chế độ host: `smoke-005.ps1` **353 kịch bản, 343 đạt, 0 không đạt, 10 không kiểm được** (kho ảnh món trong volume); `smoke-006.ps1` **226 kịch bản, 226 đạt** (sau khi sửa hai ca đệm sang `v` 2, xem 17.2). Script dọn chỉ liệt kê: 0 tệp mồ côi, 0 tệp `.part` |
+| Đo (việc chưa đo #4, #5) | **#4 đạt:** `/data/restaurant-images/restaurants` được service tự tạo trong volume, chủ `999:999` (người dùng `app` của container), quyền `755`; không sửa `Dockerfile` hay `docker-compose.yml`. **#5 đạt (SC-001, dưới 5 giây):** đặt ảnh 5 MiB qua Gateway mất **0,207 giây** (host) và **0,127 giây** (Docker) |
+
+### 17.2 Quyết định mới và điều lệch so với plan
+
+Chi tiết và phương án đã loại ở `specs/007-anh-mo-ta-quan/research.md` và bảng quyết định của `plan.md`. Điểm spec đã làm rõ: `spec.md` mục Clarifications (C1 đến C4).
+
+| Mã | Quyết định (kèm điều chỉnh của sinh viên) |
+| --- | --- |
+| D62 | Ánh xạ ba cột có sẵn vào `Restaurant`, khóa tệp nằm ở cột `*_url`; không `V4` |
+| D63 | Bảy đường của chủ quán như 17.1; mọi thao tác ghi trả `200` kèm `RestaurantView` (sinh viên duyệt) |
+| D64 | `DELETE` ảnh đòi `?version=N` (thiếu hoặc sai thì `400` tại `version`); khác xóa món của 005 (sinh viên duyệt) |
+| D65 | Một đường `PUT` cho mô tả; chuỗi trống là xóa; `description` vắng hoặc `null` là `400` (khác 005; sinh viên duyệt) |
+| D66 | Thứ tự kiểm: dữ liệu, quán có tồn tại, ghi tệp, rồi trong giao dịch: khóa dòng, `version`, `PENDING`, "không đổi gì", ghi |
+| D67 | Kho con `restaurants/` trong cùng volume với ảnh món (sinh viên duyệt) |
+| D68 | Dùng lại hàm kiểm ảnh của 005, chỉ đổi phạm vi truy cập thành `public`, không đổi hành vi (sinh viên duyệt) |
+| D69 | Không mã lỗi mới: "chưa có ảnh" là `404 RESTAURANT_NOT_FOUND` "Không tìm thấy ảnh quán" (sinh viên duyệt) |
+| D70 | Hai mẫu công khai và hai route ở Gateway như 17.1 |
+| D71 | P1 thêm `hasLogo`; P3 thêm `hasLogo`, `hasCover`, `description`; không thêm câu SQL |
+| D72 | Phiên bản phong bì theo loại khóa: chi tiết quán `v` 2, thực đơn và loại hình giữ 1 (sinh viên duyệt) |
+| D73 | Sáu điểm xóa đệm W18 đến W23, mỗi hàm ghi một lời gọi |
+| D74 | Chuẩn hóa mô tả: đổi `\r\n` thành `\n`, từ chối ký tự điều khiển nhóm `Cc` khác `\n` trước khi cắt khoảng trắng, trống thì `null`, tối đa 500 code point (sinh viên duyệt, giữ chỉ nhóm `Cc`) |
+| D75 | `RestaurantView` thêm `description`, `hasLogo`, `hasCover`; phản hồi của Admin và `submit` cũng có ba trường này (sinh viên duyệt) |
+| D76 | Dữ liệu mẫu qua API cho 11 quán công khai; script dọn và smoke như 17.1 |
+| D77 | Lớp test mới theo `data-model.md`; được sửa test cũ chỉ để chấp nhận trường mới (sinh viên duyệt; số chỗ thật xem điều lệch (1) dưới đây) |
+| D78 | **Chỉ 9 đột biến nhóm "Bắt buộc"**; không làm 4 đột biến nhóm "Đề xuất thêm" (sinh viên chốt) |
+| D79 | Việc tài liệu cuối tính năng; **không đổi số** "007" thành "008" hay "008" thành "009": chỗ nào gọi giao diện bằng số thì đổi thành cách gọi không số ("giao diện khách", "giao diện chủ quán và Admin"); số hiệu do Spec Kit đặt khi tạo từng tính năng (sinh viên chốt) |
+
+**Điều lệch so với plan (ghi rõ để người đọc sau thấy):**
+
+1. **Sửa test cũ là chín chỗ, không phải sáu.** Plan (D77) dự kiến sáu chỗ E1 đến E6. Thực tế thêm ba chỗ, đều là hệ quả trực tiếp của việc thêm trường, sinh viên duyệt từng chỗ: (7) `support/AdminIntegrationTest.java` dòng 22 đến 24, hằng `RESTAURANT_VIEW_FIELDS` thêm ba tên trường (sáu lớp con dùng lại hằng này không sửa); (8) `SecretMaskingToStringTest.java` dòng 185, lời gọi `new RestaurantView(...)` thêm ba đối số `null, false, false`; (9) `publicview/PublicSearchTest.java` dòng 151–152, tập trường của quán trong kết quả tìm kiếm thêm `"hasLogo"`. Không chỗ nào đổi ý nghĩa kiểm tra.
+2. **Hai thông điệp lỗi mới (không mã lỗi mới):** "Chỉ được gửi một ảnh" (hai phần tệp `image` trở lên, lỗi tại `image`) và "Mô tả chứa ký tự không hợp lệ" (ký tự thay thế đứng riêng, lỗi tại `description`). Cả hai trả `400 VALIDATION_ERROR` như các lỗi dữ liệu khác.
+3. **Từ chối ký tự thay thế đứng riêng (lone surrogate) là bổ sung ngoài D74**, do việc chưa đo #3: thân JSON `"a\ud800b"` không gây `500` nhưng được lưu thành `a?b` (trình điều khiển JDBC thay U+D800 bằng `?`), phản hồi `PUT` khác giá trị đã lưu. Theo yêu cầu của sinh viên sau Phase 4, `InputNormalizer` từ chối U+D800 đến U+DFFF không thành cặp bằng `400` tại `description`. D74 về nhóm `Cc` giữ nguyên.
+4. **Việc chưa đo #1 và #2 và kết quả lệch plan.** #1: Spring Boot 4.1.2 gắn hai phần `image` vào `MultipartFile` **không báo lỗi**, giữ một phần và bỏ phần kia (`200`); controller vì vậy đếm `MultipartRequest.getFiles("image")` và báo lỗi tại `image` (điều lệch 2). #2: `@MockitoSpyBean RestaurantRepository` ép rollback được bằng `doAnswer` trên `findById`, nhưng `callRealMethod()` trên spy đó ném `MockitoException`, nên việc quan sát đệm còn nguyên trong giao dịch ở ca `w18SetLogo` dùng spy `RestaurantViewMapper.toView` (phương án dự phòng của plan).
+5. **Hai ca đệm của `smoke-006.ps1` cập nhật sang `v` 2** (sinh viên duyệt): hai ca ở khối đệm kiểm khóa `restaurant:detail` đổi kỳ vọng từ `{"v":1,"data":` thành `{"v":2,"data":`; khóa thực đơn vẫn kỳ vọng `v` 1. Đây là thay đổi có chủ đích của D72, không phải hồi quy.
+6. **FR-016 và SC-007 lệch spec có chủ đích.** Spec đòi "phương thức khác `GET` không được coi là công khai". Thực tế `app.gateway.public-paths` khớp **mọi phương thức** (hành vi của 001), nên Gateway cho qua mọi phương thức ở hai đường ảnh công khai mà không cần token; chỉ `GET` đi route ảnh không giới hạn tần suất, phương thức khác rơi xuống route chung (có giới hạn tần suất) và restaurant-service trả `405`. Không có đường ghi nào trùng hai mẫu này. Đã ghi ở cảnh báo của `gateway-http.md`; không sửa mã Java của Gateway, không sửa spec.
+7. **`ETag` của ảnh công khai là khóa tệp (UUID)**, như ảnh món của 005; đổi mỗi lần thay ảnh. Không dùng băm nội dung.
+8. **Việc không làm:** giờ mở cửa (QĐ9, vẫn để sau); kiểm kích thước điểm ảnh (C1 chốt không kiểm); smoke `-WithRedisStop` (sinh viên không cho phép); chạy `clean-test-data.ps1 -Apply` lần hai sau smoke (chỉ chạy chế độ liệt kê; dữ liệu thử `smoke7` còn trong database, xem 17.3).
+
+### 17.3 Hạn chế đã biết
+
+- **(a) Dọn tệp cũ lỗi thì để lại tệp mồ côi.** Tệp cũ chỉ bị xóa sau khi giao dịch xác nhận; nếu bước xóa đó lỗi thì chỉ ghi log, tệp cũ nằm lại trong kho. `clean-test-data.ps1` nhận ra và liệt kê tệp mồ côi.
+- **(b) Hai bản `restaurant-service` (cũ và mới) dùng chung Redis** thì bản cũ coi phong bì `v` 2 là hỏng và xóa, bản mới coi `v` 1 là hỏng và xóa: dữ liệu vẫn đúng nhưng đệm chi tiết quán mất tác dụng cho tới khi chỉ còn một bản. Đồ án chỉ chạy một bản.
+- **(c) Mỗi lần ghi ảnh hoặc mô tả xóa cả đệm thực đơn** (script xóa đệm của 006 luôn xóa chi tiết và thực đơn, D42), dù thực đơn không đổi. Chỉ tốn một lần đọc lại.
+- **(d) P2 (tìm món) không có cờ logo.** Giao diện khách muốn hiện logo quán ở kết quả tìm món phải gọi thêm chi tiết quán, hoặc bổ sung cờ ở tính năng sau.
+- **(e) Mô tả chỉ loại nhóm `Cc`** (cộng ký tự thay thế đứng riêng, 17.2 điều lệch 3). Ký tự định dạng `Cf` (U+200B, U+202E…), U+2028, U+2029 được nhận; mọi nơi hiển thị phải thoát văn bản (service trả nguyên văn).
+- **(f) Ảnh chỉ kiểm dấu hiệu đầu tệp** (JPEG, PNG) và dung lượng; không giải mã ảnh, không kiểm kích thước điểm ảnh. Tệp có đầu đúng nhưng thân hỏng vẫn được nhận.
+- **(g) Gateway cho qua mọi phương thức ở hai đường ảnh công khai** (17.2 điều lệch 6); chặn phương thức khác dựa vào `405` của service.
+- **(h) Smoke chế độ host không kiểm được kho ảnh quán** (4 ca) vì service chạy trong Docker và kho nằm trong volume; lượt `-Docker` kiểm đủ.
+- **Dữ liệu thử của smoke 007:** 4 quán thử `smoke7` còn trong database (đã dọn ảnh bằng API, tham chiếu 0 tệp ảnh quán). Phải dọn bằng `clean-test-data.ps1 -Apply` trước khi demo.
+
+### 17.4 Việc kế tiếp
+
+- Hội tụ một vòng (`/speckit-converge`), `giai-thich-kiem-thu.md` bản ngắn và điểm dừng cuối của 007 (T105 đến T107).
+- Giao diện khách xem quán (thông báo rỗng và gợi ý bỏ bớt bộ lọc thuộc giao diện khách, C20 của 006): hiện logo, ảnh bìa, mô tả; số hiệu do Spec Kit đặt khi tạo tính năng.
+- Giao diện chủ quán và Admin (gồm trang đặt ảnh và mô tả quán).
+- Giờ mở cửa (phần còn lại của QĐ9).
+- Các việc còn treo từ 16.4: `InvalidParameterException` thành `400 VALIDATION_ERROR`, lỗi độ dài `search_text` (cần `V4`), kiểm tìm kiếm ở dữ liệu lớn, job phát outbox, dọn dữ liệu thử và đổi mật khẩu dev trước khi demo.

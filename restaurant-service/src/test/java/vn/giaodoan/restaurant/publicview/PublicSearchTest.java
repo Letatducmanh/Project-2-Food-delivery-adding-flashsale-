@@ -149,7 +149,7 @@ class PublicSearchTest extends MenuIntegrationTest {
         JsonNode item = ok(RESTAURANTS + "?q=pho").get("content").get(0);
 
         assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "name", "cuisines", "ratingAvg",
-                "ratingCount", "deliveryFee", "operatingStatus");
+                "ratingCount", "deliveryFee", "operatingStatus", "hasLogo");
         assertThat(item.get("cuisines").size()).isEqualTo(2);
         assertThat(item.get("ratingAvg").decimalValue()).isEqualByComparingTo("4.50");
         PublicResponseAssertions.assertNoInternalFields(ok(RESTAURANTS + "?q=pho"));

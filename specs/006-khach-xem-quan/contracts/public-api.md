@@ -19,6 +19,13 @@ Tiền tố qua Gateway: `/api/restaurant-service`. Không cần đăng nhập; 
 
 Mã, phí giao, tên danh mục và món trong các ví dụ dưới đây chỉ để minh họa hình dạng, không phải dữ liệu mẫu thật.
 
+**Bổ sung ở 007** (tính năng `007-anh-mo-ta-quan`; chi tiết ở `specs/007-anh-mo-ta-quan/contracts/public-api-delta.md`, đường ảnh ở `specs/007-anh-mo-ta-quan/contracts/public-image-api.md`). Chỉ thêm trường, nối ở cuối bản ghi; không đổi tên, kiểu hay nghĩa trường cũ; số câu SQL của P1 đến P4 không đổi.
+
+- P1: mỗi quán thêm `hasLogo` (boolean).
+- P3: thêm `hasLogo`, `hasCover` (boolean) và `description` (mô tả quán, chuỗi hoặc `null`). Phong bì đệm `restaurant:detail::{id}` tăng lên `v` 2; bản `v` 1 còn trong Redis bị coi là hỏng và nạp lại.
+- P2 và P4 **không đổi** (P4 giữ `v` 1).
+- Hai đường ảnh công khai mới: `GET /restaurants/{id}/logo` và `GET /restaurants/{id}/cover` (chỉ quán `APPROVED` có ảnh đó; mọi trường hợp khác `404 RESTAURANT_NOT_FOUND`).
+
 ## 1. Tham số
 
 | Tham số | P1 | P2 | Quy tắc |
@@ -114,9 +121,11 @@ Với từ khóa chỉ gồm ký tự bị bỏ hết khi chuẩn hóa (ví dụ
 
 ## 6. Trường không bao giờ xuất hiện
 
-`phone`, `ownerId`, `version`, `approvalStatus`, `reviewNote`, `reviewedBy`, `reviewedAt`, `documents`, `openTime`, `closeTime`, `description` của quán, đường ảnh, khóa tệp, `createdAt`, `updatedAt`, `submittedAt`. Test duyệt toàn bộ JSON của P1–P4 theo danh sách này.
+`phone`, `ownerId`, `version`, `approvalStatus`, `reviewNote`, `reviewedBy`, `reviewedAt`, `documents`, `openTime`, `closeTime`, `description` của quán (ở P1, P2, P4; từ 007 có ở P3, xem dưới), đường ảnh, khóa tệp (kể cả `logoKey`, `coverKey`, `logo_url`, `cover_image_url`, `logoUrl`, `coverImageUrl`), `createdAt`, `updatedAt`, `submittedAt`. Test duyệt toàn bộ JSON của P1–P4 theo danh sách này.
 
-**Tương thích về sau**: tính năng sau chỉ thêm trường; không đổi tên, kiểu hay nghĩa trường đã có. Tính năng ảnh quán thêm cả trường báo quán có ảnh hay không. Khi thêm trường vào P3 hoặc P4 phải tăng `v` của giá trị đệm.
+**Sửa ở 007:** `description` **của quán** không còn nằm trong danh sách trên đối với **P3** (chi tiết quán có `description` ở gốc, chuỗi hoặc `null`); vẫn **không** có ở P1, P2, P4. `description` của **món** trong P4 có từ 006, không đổi. Logo và ảnh bìa chỉ lộ qua cờ `hasLogo`, `hasCover`; không bao giờ trả đường ảnh hay khóa tệp.
+
+**Tương thích về sau**: tính năng sau chỉ thêm trường; không đổi tên, kiểu hay nghĩa trường đã có. Tính năng ảnh quán thêm cả trường báo quán có ảnh hay không (đã làm ở 007: `hasLogo`, `hasCover`). Khi thêm trường vào P3 hoặc P4 phải tăng `v` của giá trị đệm.
 
 ## 7. Lỗi
 
