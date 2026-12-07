@@ -210,3 +210,31 @@ Ngày tra cứu: **2026-12-02**. Lệnh: `.\mvnw -pl restaurant-service dependen
 **Quyết định D37 (thư viện):** chỉ `spring-boot-starter-data-redis`; loại `spring-boot-starter-data-redis-test` và `com.redis:testcontainers-redis` (bên thứ ba, ngoài BOM). **D46 chọn B (sinh viên duyệt 2026-12-01):** dùng một kết nối dùng chung, không thêm connection pool; hạn chế đã biết khi service khởi động lúc Redis treo ghi ở `docs/tien-do-thiet-ke-csdl.md` mục 16.3.
 
 **Nguồn tra cứu (tài liệu chính thức):** Spring Boot, mục NoSQL (`https://docs.spring.io/spring-boot/reference/data/nosql.html`): starter dùng Lettuce mặc định; Spring Boot 4.1, phụ lục phiên bản (`https://docs.spring.io/spring-boot/4.1/appendix/dependency-versions/coordinates.html`): `lettuce-core` 7.5.2.RELEASE; Lettuce, tùy chọn máy khách (`https://redis.github.io/lettuce/advanced-usage/client-options/`): `disconnectedBehavior`; Testcontainers (`https://java.testcontainers.org/features/creating_container/`): `GenericContainer`; siêu dữ liệu cấu hình `spring-configuration-metadata.json` trong `spring-boot-data-redis-4.1.2.jar` (tên thuộc tính `spring.data.redis.timeout`, `connect-timeout`, `repositories.enabled`, `management.health.redis.enabled`). Chi tiết ở `specs/006-khach-xem-quan/research.md` mục 0.1.
+
+## 10. Tính năng 008 (order-service)
+
+Ngày tra cứu: **2026-12-08**. Lệnh: `.\mvnw -pl order-service dependency:tree` (**241 dòng**, gồm cả phạm vi `test`; chạy ở task T064). Nền tảng không đổi so với mục 1: Java 21, Spring Boot 4.1.2, Spring Framework 7.0.10, Spring Cloud 2025.1.4. Đây là service đầu tiên dùng OpenFeign và Circuit Breaker.
+
+| Thành phần | Phiên bản | Phạm vi / ghi chú |
+|------------|-----------|-------------------|
+| `spring-cloud-starter-openfeign` / `spring-cloud-openfeign-core` | 5.0.4 | `compile`; HTTP client duy nhất của backend (nguyên tắc II); gọi `lb://restaurant-service` |
+| Feign (`feign-core`, `feign-slf4j`, `feign-form`, `feign-form-spring`) | 13.6.1 | `compile`; `feign-form-spring` kéo theo `commons-fileupload` 1.6.0 |
+| `spring-cloud-starter-circuitbreaker-resilience4j` / `spring-cloud-circuitbreaker-resilience4j` | 5.0.3 | `compile`; `spring.cloud.openfeign.circuitbreaker.enabled=true` |
+| Resilience4j (`resilience4j-circuitbreaker`, `-timelimiter`, `-core`, `-spring-boot3`, `-spring6`, `-micrometer`, `-retry`, `-ratelimiter`, `-consumer`, `-annotations`, `-framework-common`) | 2.3.0 | `compile` (`resilience4j-circularbuffer` ở `runtime`); `retry`, `ratelimiter` chỉ kéo theo, không cấu hình |
+| `resilience4j-bulkhead` | 2.3.0 | `compile`; **khai báo trực tiếp** vì ở `spring-cloud-circuitbreaker-resilience4j` nó là `optional`; dùng `SemaphoreBulkhead` (D80) |
+| Spring Cloud LoadBalancer (`spring-cloud-starter-loadbalancer`, `spring-cloud-loadbalancer`) | 5.0.4 | `compile`; kéo theo từ `spring-cloud-starter-netflix-eureka-client` 5.0.3, không khai báo riêng |
+| `spring-cloud-commons` | 5.0.4 | `compile` |
+| `spring-boot-starter-data-redis`, Lettuce `lettuce-core` | 4.1.2, 7.5.2.RELEASE | `compile`; như mục 9 (giỏ hàng, bộ đếm mã đơn) |
+| Hibernate ORM (`hibernate-core`) | 7.4.13.Final | `compile`; `ddl-auto=validate` |
+| Flyway (`flyway-core`, `flyway-database-postgresql`) | 12.4.0 | `compile`; `V1__init_schema.sql` giữ nguyên, thêm `V2` |
+| PostgreSQL JDBC | 42.7.14 | `runtime` |
+| Jackson 3 (`tools.jackson.core:jackson-databind`) | 3.1.7 | `compile`; Jackson 2 `jackson-databind` 2.21.7 vẫn có, kéo theo từ `eureka-client` như các service trước |
+| Testcontainers (`testcontainers`, `-junit-jupiter`, `-postgresql`, `-jdbc`) | 2.0.5 | `test`; Redis dùng `GenericContainer` (`redis:8`) như mục 9; máy chủ giả restaurant-service trong test dùng `com.sun.net.httpserver` của JDK, không thêm WireMock |
+
+**Xác nhận: cây phụ thuộc không có** `spring-kafka` (outbox chỉ ghi bảng, chưa phát; 010 mới thêm), `spring-boot-starter-security`, `spring-webflux` (không có WebClient), `RestTemplate` không dùng trong mã. Có `spring-security-crypto:7.1.2` kéo theo từ `spring-cloud-commons` (qua `spring-cloud-starter-openfeign`), như mục 7.
+
+**restaurant-service:** chạy lại `.\mvnw -pl restaurant-service dependency:tree` cùng ngày: **215 dòng**, bằng mục 9. 008 chỉ thêm đường đọc nội bộ `/internal/order-lookup` (mã), không đổi dependency.
+
+**Giữ Spring Cloud 2025.1.4** dù start.spring.io (2026-12-07) gợi ý 2025.1.5 cho Boot 4.1.2: CLAUDE.md và mục 1 chốt dòng 2025.1.x, các service 001–007 đã kiểm với 2025.1.4; đổi phiên bản giữa chừng là việc riêng, không thuộc 008.
+
+**Nguồn tra cứu:** `specs/008-order-service/research.md` D80: start.spring.io (`/pom.xml?bootVersion=4.1.2&dependencies=cloud-feign,cloud-resilience4j,...`, `/metadata/client`), BOM `spring-cloud-dependencies-2025.1.4.pom`, `spring-cloud-openfeign-dependencies-5.0.4.pom` (Feign 13.6.1), `spring-cloud-circuitbreaker-dependencies-5.0.3.pom` (Resilience4j 2.3.0), POM của `spring-cloud-starter-circuitbreaker-resilience4j` 5.0.3 và `spring-cloud-starter-netflix-eureka-client` 5.0.3; tài liệu Spring Cloud OpenFeign (mục "Feign Spring Cloud CircuitBreaker Support") và Spring Cloud CircuitBreaker (mục "Bulkhead pattern supporting").

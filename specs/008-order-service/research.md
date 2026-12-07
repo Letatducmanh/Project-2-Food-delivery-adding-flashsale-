@@ -53,7 +53,7 @@ Giữ **Spring Cloud 2025.1.4** (đã ghim ở `pom.xml` gốc, CLAUDE.md); khô
 
 **Bổ sung (sinh viên, khi lập task):** Circuit Breaker đặt `ignoreExceptions: feign.FeignException$FeignClientException`. Mã 4xx không tính vào mạch và trả `500 INTERNAL_ERROR`, vì đó là lỗi hợp đồng giữa hai service. Có test riêng.
 
-Mọi lỗi khác của lời gọi (hết giờ, lỗi nối, 5xx, mạch mở `CallNotPermittedException`, bulkhead đầy `BulkheadFullException`) → `503 RESTAURANT_SERVICE_UNAVAILABLE` "Chưa kiểm tra được thông tin quán, vui lòng thử lại", không đổi dữ liệu (FR-003). Đường nội bộ luôn trả `200` khi chạy đúng (D83), nên mọi mã khác 2xx đều là lỗi thật, đếm vào mạch.
+Mọi lỗi khác của lời gọi (hết giờ, lỗi nối, 5xx, mạch mở `CallNotPermittedException`, bulkhead đầy `BulkheadFullException`) → `503 RESTAURANT_SERVICE_UNAVAILABLE` "Chưa kiểm tra được thông tin quán, vui lòng thử lại", không đổi dữ liệu (FR-003). Đường nội bộ luôn trả `200` khi chạy đúng (D83): mã 5xx và lỗi nối, hết giờ là lỗi thật, đếm vào mạch; mã 4xx là lỗi hợp đồng, không đếm vào mạch (`ignoreExceptions`) và trả `500 INTERNAL_ERROR`.
 
 **Phương án đã loại:** fallback trả dữ liệu cũ (đặt hàng phải dùng giá mới; spec E1 yêu cầu không tạo đơn).
 
@@ -103,7 +103,7 @@ Test định tuyến mới ở `api-gateway` (theo mẫu `SecurityChainOrderTest
 
 - **Bộ đếm:** Redis `INCR order:code-seq:{yyMMdd}`, đặt hạn 48 giờ cho khóa ở lần tăng đầu (`EXPIRE ... NX`). Lấy số **trước** khi mở giao dịch ghi đơn.
 - **Ngày:** theo giờ Việt Nam, `ZoneId.of("Asia/Ho_Chi_Minh")` cấu hình ở `app.order.code-zone`, tính từ `Clock` của service (JVM chạy UTC). Mã là thứ khách đọc, nên đơn đặt 06:30 sáng giờ Việt Nam mang ngày hôm đó, không phải ngày UTC hôm trước.
-- **Duy nhất khi đồng thời:** `INCR` nguyên tử; `uq_orders_code` của V1 là lưới cuối. Nếu chèn đơn bị vi phạm `uq_orders_code` (chỉ xảy ra khi Redis mất dữ liệu và đếm lại), lấy số mới và thử lại giao dịch, tối đa 3 lần, rồi `503 INTERNAL_ERROR`.
+- **Duy nhất khi đồng thời:** `INCR` nguyên tử; `uq_orders_code` của V1 là lưới cuối. Nếu chèn đơn bị vi phạm `uq_orders_code` (chỉ xảy ra khi Redis mất dữ liệu và đếm lại), lấy số mới và thử lại giao dịch, tối đa 3 lần, rồi `500 INTERNAL_ERROR`. Lý do chọn `500`: đây là lỗi hệ thống do bộ đếm Redis bị đặt lại, thử lại ngay vẫn có thể trùng nên không phải lỗi tạm thời (khác `503`).
 - **Vượt 9999 đơn một ngày:** `INCR` trả > 9999 thì từ chối `503 ORDER_CODE_EXHAUSTED` "Hệ thống tạm ngưng nhận đơn trong ngày", không tạo đơn. Demo và load test (100 suất) cách xa ngưỡng này.
 - Số bị bỏ qua (đơn thất bại sau khi đã lấy số) là chấp nhận được: spec không đòi mã liên tục.
 

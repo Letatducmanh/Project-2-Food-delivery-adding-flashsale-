@@ -41,6 +41,7 @@ Thiếu hoặc sai `X-User-Id` → `401 UNAUTHENTICATED`; sai vai trò → `403 
 | 404 | `CART_LINE_NOT_FOUND` | `lineId` sai hoặc không có trong giỏ | — |
 | 404 | `NOT_FOUND` | Đường không có | — |
 | 405 | `METHOD_NOT_ALLOWED` | | — |
+| 415 | `VALIDATION_ERROR` | Sai `Content-Type` (giữ mã HTTP 415, không có mã riêng) | — |
 | 409 | `CART_RESTAURANT_CONFLICT` | Thêm món của quán khác khi chưa xác nhận thay giỏ | `currentRestaurant: {id, name}` |
 | 409 | `CART_FULL` | Thao tác tạo dòng thứ 31 | — |
 | 409 | `CART_QUANTITY_EXCEEDED` | Gộp dòng làm số lượng > 99 | — |
