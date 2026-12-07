@@ -26,7 +26,8 @@ import vn.giaodoan.restaurant.support.TestFiles;
  * W17 của 006): W18 đặt logo, W19 xóa logo, W20 đặt ảnh bìa, W21 xóa ảnh bìa. Mỗi điểm một test: nạp tay hai khóa, thao
  * tác {@code 200}, hai khóa biến mất, số thế hệ tăng đúng 1, lần đọc công khai kế tiếp thấy cờ mới ngay (SC-005). Các ca
  * KHÔNG được xóa đệm ({@code 400}, {@code 413}, {@code 404}, {@code 409}, xóa ảnh chưa có, rollback) để nguyên hai khóa
- * và số thế hệ. Khóa còn nguyên tới khi giao dịch commit. W22, W23 (mô tả) do Phase 4 thêm.
+ * và số thế hệ. Khóa còn nguyên tới khi giao dịch commit. Phase 4 (T068) thêm W22 đặt hoặc sửa mô tả, W23 xóa mô tả có
+ * sẵn; mô tả y hệt, xóa mô tả chưa có, mô tả có ký tự điều khiển hay quá 500 ký tự không xóa đệm.
  */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class RestaurantMediaInvalidationTest extends PublicWriteTestBase {
@@ -90,6 +91,15 @@ class RestaurantMediaInvalidationTest extends PublicWriteTestBase {
 
     private Response clearImage(String slot, long version) {
         return delete(ME + "/" + slot + "?version=" + version, owner());
+    }
+
+    private Response describe(long version, String description) {
+        return describe(owner(), version, description);
+    }
+
+    private Response describe(Identity who, long version, String description) {
+        return putJson(ME + "/description", who,
+                JSON.writeValueAsString(java.util.Map.of("version", version, "description", description)));
     }
 
     private JsonNode publicDetail() {
@@ -174,7 +184,60 @@ class RestaurantMediaInvalidationTest extends PublicWriteTestBase {
         assertThat(publicDetail().get("hasCover").asBoolean()).isFalse();
     }
 
+    @Test
+    void w22SetDescription() {
+        assertThat(publicDetail().get("description").isNull()).isTrue();
+
+        writeAndExpectInvalidation("W22", () -> describe(version(), "Mô tả mới"));
+
+        assertThat(publicDetail().get("description").asString()).isEqualTo("Mô tả mới");
+
+        writeAndExpectInvalidation("W22 sửa", () -> describe(version(), "Mô tả đã sửa"));
+
+        assertThat(publicDetail().get("description").asString()).isEqualTo("Mô tả đã sửa");
+    }
+
+    @Test
+    void w23ClearDescription() {
+        assertThat(describe(version(), "Mô tả sẽ xóa").status()).isEqualTo(200);
+        assertThat(publicDetail().get("description").asString()).isEqualTo("Mô tả sẽ xóa");
+
+        writeAndExpectInvalidation("W23", () -> describe(version(), "  "));
+
+        assertThat(publicDetail().get("description").isNull()).isTrue();
+    }
+
     // ===== các ca không được xóa đệm =====
+
+    @Test
+    void noInvalidationWhenTheDescriptionDoesNotChangeOrIsRejected() {
+        assertThat(describe(version(), "Mô tả đang có").status()).isEqualTo(200);
+        primeByHand(id);
+        long before = generation(id);
+        long current = version();
+
+        // mô tả y hệt (W22 không xảy ra)
+        assertCacheUntouched(id, before, describe(current, "  Mô tả đang có\r\n"), 200, null);
+        // 400: ký tự điều khiển, quá 500 ký tự, thiếu mô tả, version sai
+        assertCacheUntouched(id, before, describe(current, "a\u0000b"), 400, "VALIDATION_ERROR");
+        assertCacheUntouched(id, before, describe(current, "x".repeat(501)), 400, "VALIDATION_ERROR");
+        assertCacheUntouched(id, before, putJson(ME + "/description", owner(), "{\"version\":" + current + "}"),
+                400, "VALIDATION_ERROR");
+        // 409 STALE_VERSION
+        assertCacheUntouched(id, before, describe(current + 3, "Mô tả khác"), 409, "STALE_VERSION");
+        // 404
+        assertCacheUntouched(id, before, describe(Identity.merchant(999), 0, "Mô tả"), 404, "RESTAURANT_NOT_FOUND");
+        assertThat(version()).as("không tăng version").isEqualTo(current);
+
+        // xóa mô tả chưa có (W23 không xảy ra)
+        assertThat(describe(current, "").status()).isEqualTo(200);
+        primeByHand(id);
+        long afterClear = generation(id);
+        long cleared = version();
+        assertCacheUntouched(id, afterClear, describe(cleared, ""), 200, null);
+        assertCacheUntouched(id, afterClear, describe(cleared, " \n "), 200, null);
+        assertThat(version()).as("không tăng version").isEqualTo(cleared);
+    }
 
     @Test
     void noInvalidationWhenAnImageWriteIsRejected() {
@@ -218,6 +281,8 @@ class RestaurantMediaInvalidationTest extends PublicWriteTestBase {
                 "RESTAURANT_LOCKED");
         assertCacheUntouched(pending, before, delete(ME + "/cover?version=" + version, pendingOwner), 409,
                 "RESTAURANT_LOCKED");
+        assertCacheUntouched(pending, before, describe(pendingOwner, version, "Mô tả"), 409, "RESTAURANT_LOCKED");
+        assertCacheUntouched(pending, before, describe(pendingOwner, version, ""), 409, "RESTAURANT_LOCKED");
     }
 
     @Test

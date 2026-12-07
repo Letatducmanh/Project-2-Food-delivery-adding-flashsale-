@@ -2,6 +2,7 @@ package vn.giaodoan.restaurant.restaurant;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +17,7 @@ import vn.giaodoan.restaurant.web.ApiException;
 import vn.giaodoan.restaurant.web.ErrorCode;
 
 /**
- * Phần ghi DB của logo và ảnh bìa (tính năng 007, research.md D66, D73): mỗi hàm công khai một giao dịch hẹp. Thứ tự trong
+ * Phần ghi DB của logo, ảnh bìa và mô tả quán (tính năng 007, research.md D66, D73): mỗi hàm công khai một giao dịch hẹp. Thứ tự trong
  * giao dịch: (đặt ảnh) đăng ký xóa tệp mới nếu giao dịch không commit, TRƯỚC mọi thao tác DB → khóa dòng quán theo chủ
  * quán ({@code 404}) → {@code version} ({@code 409 STALE_VERSION}, trước trạng thái) → {@code PENDING}
  * ({@code 409 RESTAURANT_LOCKED}) → (xóa ảnh) ảnh chưa có thì trả hồ sơ hiện tại, không ghi, không xóa đệm (C2) → đặt
@@ -24,8 +25,10 @@ import vn.giaodoan.restaurant.web.ErrorCode;
  * đăng ký xóa tệp cũ sau commit → đọc lại và trả {@link RestaurantView}.
  *
  * <p>Lời gọi {@link PublicCacheInvalidator#invalidateAfterCommit(long)} nằm RIÊNG trong từng hàm (W18 {@link #setLogo},
- * W19 {@link #clearLogo}, W20 {@link #setCover}, W21 {@link #clearCover}) để mỗi điểm kiểm đột biến được độc lập. Không
- * ghi sự kiện outbox. Log không chứa khóa tệp.
+ * W19 {@link #clearLogo}, W20 {@link #setCover}, W21 {@link #clearCover}, W22 {@link #setDescription}, W23
+ * {@link #clearDescription}) để mỗi điểm kiểm đột biến được độc lập. Mô tả (contracts mục 5, bậc 7): giá trị đã chuẩn hóa
+ * bằng giá trị đang lưu (kể cả cả hai {@code null}) thì trả hồ sơ hiện tại, không ghi, không xóa đệm. Không ghi sự kiện
+ * outbox. Log không chứa khóa tệp hay nội dung mô tả.
  */
 @Service
 public class RestaurantMediaWriter {
@@ -98,6 +101,32 @@ public class RestaurantMediaWriter {
         save(restaurant);
         cacheInvalidator.invalidateAfterCommit(restaurant.getId());
         deleteAfterCommit(restaurant.getId(), oldKey);
+        return reload(restaurant);
+    }
+
+    /** W22: đặt hoặc sửa mô tả bằng {@code normalized} (đã chuẩn hóa D74, khác {@code null}); y hệt thì không đổi gì. */
+    @Transactional
+    public RestaurantView setDescription(long ownerId, long version, String normalized) {
+        Restaurant restaurant = lockWritable(ownerId, version);
+        if (Objects.equals(restaurant.getDescription(), normalized)) {
+            return mapper.toView(restaurant);
+        }
+        restaurant.setDescription(normalized);
+        save(restaurant);
+        cacheInvalidator.invalidateAfterCommit(restaurant.getId());
+        return reload(restaurant);
+    }
+
+    /** W23: xóa mô tả (lưu {@code NULL}); chưa có mô tả thì trả hồ sơ hiện tại, không đổi gì. */
+    @Transactional
+    public RestaurantView clearDescription(long ownerId, long version) {
+        Restaurant restaurant = lockWritable(ownerId, version);
+        if (restaurant.getDescription() == null) {
+            return mapper.toView(restaurant);
+        }
+        restaurant.setDescription(null);
+        save(restaurant);
+        cacheInvalidator.invalidateAfterCommit(restaurant.getId());
         return reload(restaurant);
     }
 

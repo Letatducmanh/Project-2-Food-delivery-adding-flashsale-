@@ -25,6 +25,7 @@ import vn.giaodoan.restaurant.support.TestFiles;
  * Story 1 kịch bản 8, SC-006 (tính năng 007; mẫu {@code ConcurrentDishEditTest}): hai tab cùng {@code version} cho đúng
  * một {@code 200} và một {@code 409 STALE_VERSION}; tệp của yêu cầu thua bị xóa; không bao giờ có hai logo; sau mỗi vòng
  * số tệp trong {@code restaurants/} bằng số cột ảnh khác {@code NULL}. Mỗi kịch bản đua lặp {@value #ROUNDS} vòng.
+ * Phase 4 (T067): logo song song với mô tả cùng {@code version}, và hai tab cùng sửa mô tả, không mất cập nhật.
  */
 class ConcurrentRestaurantMediaTest extends MerchantIntegrationTest {
 
@@ -71,6 +72,11 @@ class ConcurrentRestaurantMediaTest extends MerchantIntegrationTest {
 
     private Response clear(String slot, long version) {
         return delete(ME + "/" + slot + "?version=" + version, owner());
+    }
+
+    private Response describe(long version, String description) {
+        return putJson(ME + "/description", owner(),
+                JSON.writeValueAsString(Map.of("version", version, "description", description)));
     }
 
     private long version() {
@@ -154,6 +160,50 @@ class ConcurrentRestaurantMediaTest extends MerchantIntegrationTest {
             assertThat(StoreState.restaurantImageFiles(dishImagesDir())).as("vòng %d: không bao giờ hai logo", round)
                     .hasSizeLessThanOrEqualTo(1);
             assertStoreMatchesColumns(round);
+        }
+    }
+
+    @Test
+    void theLogoAndTheDescriptionInParallelWithTheSameVersionGiveExactlyOneSuccess() throws Exception {
+        for (int round = 1; round <= ROUNDS; round++) {
+            long version = version();
+            Object logoBefore = restaurantRow(id).get("logo_url");
+            Object descriptionBefore = restaurantRow(id).get("description");
+            String description = "Mô tả vòng " + round;
+
+            List<Response> responses = race(() -> put("logo", version, TestFiles.jpeg(), "image/jpeg"),
+                    () -> describe(version, description));
+
+            assertOneWinnerOneStale(responses, round);
+            Map<String, Object> row = restaurantRow(id);
+            if (responses.get(0).status() == 200) {
+                assertThat(row.get("logo_url")).as("vòng %d: logo của bên thắng", round).isNotEqualTo(logoBefore)
+                        .isNotNull();
+                assertThat(row.get("description")).as("vòng %d: mô tả không đổi", round).isEqualTo(descriptionBefore);
+            } else {
+                assertThat(row.get("description")).as("vòng %d: mô tả của bên thắng", round).isEqualTo(description);
+                assertThat(row.get("logo_url")).as("vòng %d: logo không đổi", round).isEqualTo(logoBefore);
+            }
+            assertThat(version()).isEqualTo(version + 1);
+            assertStoreMatchesColumns(round);
+        }
+    }
+
+    @Test
+    void twoTabsEditingTheDescriptionGiveOneSuccessAndTheWinnerText() throws Exception {
+        for (int round = 1; round <= ROUNDS; round++) {
+            long version = version();
+            String first = "Tab một, vòng " + round;
+            String second = "Tab hai, vòng " + round;
+
+            List<Response> responses = race(() -> describe(version, first), () -> describe(version, second));
+
+            assertOneWinnerOneStale(responses, round);
+            String winner = responses.get(0).status() == 200 ? first : second;
+            assertThat(restaurantRow(id).get("description")).as("vòng %d", round).isEqualTo(winner);
+            Response okOne = responses.stream().filter(r -> r.status() == 200).findFirst().orElseThrow();
+            assertThat(okOne.json().get("description").asString()).isEqualTo(winner);
+            assertThat(version()).isEqualTo(version + 1);
         }
     }
 }

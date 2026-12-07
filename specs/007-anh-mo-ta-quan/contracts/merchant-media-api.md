@@ -57,7 +57,7 @@ Kiểm loại giống ảnh món (005): chữ ký tệp quyết định; nội d
 | 7 | hồ sơ `PENDING` | `409 RESTAURANT_LOCKED` |
 | 8 | thành công | `200` `RestaurantView` với `version` mới (= cũ + 1), cờ tương ứng `true` |
 
-Thông điệp tại `image` (C3, giống 005): "Thiếu ảnh" (thiếu phần tệp; đây là chuỗi mới, 005 nói "Thiếu ảnh món"), "Ảnh không được rỗng", "Ảnh phải là JPEG hoặc PNG", "Ảnh vượt quá 5 MiB". Thân quá `max-request-size` (21 MiB) cấp framework → `413` không có `errors[]` (như 005). Đã qua bậc 3–4 thì ảnh mới đã nằm trong kho; mọi lỗi từ bậc 5 trở đi **xóa ảnh mới** và để nguyên ảnh cũ.
+Thông điệp tại `image` (C3, giống 005): "Thiếu ảnh" (thiếu phần tệp; đây là chuỗi mới, 005 nói "Thiếu ảnh món"), "Ảnh không được rỗng", "Ảnh phải là JPEG hoặc PNG", "Ảnh vượt quá 5 MiB", "Chỉ được gửi một ảnh" (hai phần `image` trở lên, bậc 2; chốt sau việc đo #1: Spring không tự báo lỗi mà lấy một phần). Thân quá `max-request-size` (21 MiB) cấp framework → `413` không có `errors[]` (như 005). Đã qua bậc 3–4 thì ảnh mới đã nằm trong kho; mọi lỗi từ bậc 5 trở đi **xóa ảnh mới** và để nguyên ảnh cũ.
 
 Hiệu ứng khi thành công: khóa tệp mới vào cột; tệp cũ (nếu có) bị xóa **sau commit**; `version` tăng 1; đệm công khai của quán bị làm mất hiệu lực (W18, W20). Thay ảnh bằng đúng byte đang có vẫn là thao tác ghi (khóa tệp mới, `version` tăng).
 
@@ -101,13 +101,13 @@ Giao diện biết quán có ảnh hay không từ `hasLogo`, `hasCover` của `
 { "version": 7, "description": "Quán phở gia truyền.\nMở cửa từ sáng." }
 ```
 
-Chuẩn hóa (D74, theo thứ tự): (1) đổi `\r\n` thành `\n`; (2) còn ký tự điều khiển (nhóm Unicode `Cc`: U+0000–U+001F, U+007F–U+009F) khác `\n`, kể cả tab, `\r` đứng riêng, NUL → `400`; (3) cắt khoảng trắng hai đầu; (4) trống → **xóa mô tả** (lưu `NULL`, không lưu chuỗi rỗng); (5) quá **500 ký tự** (đếm code point; xuống dòng tính một ký tự) → `400`. `<`, `&`, emoji, chữ có dấu được nhận và trả nguyên văn.
+Chuẩn hóa (D74, theo thứ tự): (1) đổi `\r\n` thành `\n`; (2) còn ký tự điều khiển (nhóm Unicode `Cc`: U+0000–U+001F, U+007F–U+009F) khác `\n`, kể cả tab, `\r` đứng riêng, NUL → `400`; cùng bước, sau nhóm `Cc`: ký tự thay thế (surrogate, U+D800–U+DFFF) đứng riêng, kể cả hai nửa đảo thứ tự → `400` (thêm sau việc đo #3: trình điều khiển JDBC đổi nó thành `?` âm thầm; cặp thay thế hợp lệ như emoji vẫn nhận); (3) cắt khoảng trắng hai đầu; (4) trống → **xóa mô tả** (lưu `NULL`, không lưu chuỗi rỗng); (5) quá **500 ký tự** (đếm code point; xuống dòng tính một ký tự) → `400`. `<`, `&`, emoji, chữ có dấu được nhận và trả nguyên văn.
 
 | Bậc | Lỗi | Phản hồi |
 |-----|-----|----------|
 | 1 | `401`, `403` | như trên |
 | 2 | thân thiếu hoặc không phải JSON đối tượng; `version` thiếu hoặc sai; `description` **vắng, `null`, hoặc không phải chuỗi** (D65, **CẦN DUYỆT**) | `400` tại `version` và/hoặc `description` |
-| 3 | mô tả có ký tự điều khiển; quá 500 code point | `400` tại `description` ("Mô tả không được chứa ký tự điều khiển (kể cả tab)"; "Mô tả tối đa 500 ký tự") |
+| 3 | mô tả có ký tự điều khiển; có ký tự thay thế đứng riêng; quá 500 code point | `400` tại `description` ("Mô tả không được chứa ký tự điều khiển (kể cả tab)"; "Mô tả chứa ký tự không hợp lệ"; "Mô tả tối đa 500 ký tự") |
 | 4 | chưa có quán | `404` |
 | 5 | `version` lệch | `409 STALE_VERSION` |
 | 6 | hồ sơ `PENDING` | `409 RESTAURANT_LOCKED` |

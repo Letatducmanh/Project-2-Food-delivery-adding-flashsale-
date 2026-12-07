@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,7 +18,7 @@ import vn.giaodoan.restaurant.security.CurrentUser;
 /**
  * Logo và ảnh bìa của chủ quán (tính năng 007, D63, D64; contracts/merchant-media-api.md mục 0 đến 4): M1
  * {@code PUT /restaurants/me/logo}, M2 {@code DELETE /restaurants/me/logo?version=N}, M3 {@code GET /restaurants/me/logo},
- * M4 đến M6 tương tự cho {@code /cover}. Quán luôn suy ra từ {@link CurrentUser#userId()}, không nhận mã quán. Đường nằm
+ * M4 đến M6 tương tự cho {@code /cover}; M7 {@code PUT /restaurants/me/description} (mục 5). Quán luôn suy ra từ {@link CurrentUser#userId()}, không nhận mã quán. Đường nằm
  * dưới {@code /restaurants/me/**} nên vai trò {@code MERCHANT} do {@code RoleInterceptor} kiểm sẵn. {@code HEAD} đi cùng
  * {@code GET}; phương thức khác {@code 405}.
  */
@@ -55,6 +56,17 @@ public class MerchantRestaurantMediaController {
     @DeleteMapping("/cover")
     public RestaurantView clearCover(CurrentUser user, HttpServletRequest request) {
         return service.clearImage(user.userId(), ImageSlot.COVER, request.getParameterValues("version"));
+    }
+
+    /**
+     * M7: đặt, sửa hoặc xóa mô tả. Như {@code PUT /restaurants/me/operating-status}: không khai báo {@code consumes}, thân
+     * không bắt buộc ở tầng gắn dữ liệu, nên thân thiếu, rỗng hay hỏng đều {@code 400} (không phải {@code 415}).
+     * {@code GET} và phương thức khác trên đường này {@code 405}.
+     */
+    @PutMapping("/description")
+    public RestaurantView setDescription(CurrentUser user,
+            @RequestBody(required = false) RestaurantDescriptionRequest request) {
+        return service.setDescription(user.userId(), request);
     }
 
     /** M3: xem logo của mình. */

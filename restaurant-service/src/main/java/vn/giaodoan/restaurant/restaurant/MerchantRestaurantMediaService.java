@@ -22,11 +22,11 @@ import vn.giaodoan.restaurant.web.ErrorCode;
 import vn.giaodoan.restaurant.web.FieldError;
 
 /**
- * Logo và ảnh bìa của chủ quán (tính năng 007, research.md D66; contracts/merchant-media-api.md mục 2 đến 4). Hàm này
+ * Logo, ảnh bìa và mô tả của chủ quán (tính năng 007, research.md D65, D66; contracts/merchant-media-api.md mục 2 đến 5). Hàm này
  * KHÔNG gắn {@code @Transactional}: tệp được ghi vào kho ngoài giao dịch, phần ghi DB ở {@link RestaurantMediaWriter}.
  * Đặt ảnh theo các bậc của hợp đồng: biểu mẫu (bậc 2–4) → quán tồn tại, đọc KHÔNG khóa (bậc 5, để không ghi tệp vô ích)
  * → ghi tệp → giao dịch (bậc 6–8). Mọi lỗi sau khi tệp mới đã ghi đều xóa tệp mới rồi ném lại. Không bao giờ ghi log
- * khóa tệp hay tên tệp gốc.
+ * khóa tệp hay tên tệp gốc; không bao giờ ghi log nội dung mô tả.
  */
 @Service
 public class MerchantRestaurantMediaService {
@@ -93,6 +93,29 @@ public class MerchantRestaurantMediaService {
             throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESTAURANT_NOT_FOUND, slot.missingMessage());
         }
         return images.serve(key, restaurant.getId(), DishImageService.Mode.PRIVATE, ifNoneMatch);
+    }
+
+    /**
+     * M7: đặt, sửa hoặc xóa mô tả. Bậc 2: thân, {@code version}, kiểu {@code description} (gom lỗi); bậc 3: chuẩn hóa D74
+     * ({@code 400} tại {@code description}); rồi giao dịch: trống sau chuẩn hóa là xóa (W23), còn lại là đặt (W22).
+     */
+    public RestaurantView setDescription(long ownerId, RestaurantDescriptionRequest request) {
+        List<FieldError> typeErrors = RestaurantDescriptionRequest.typeErrors(request);
+        if (!typeErrors.isEmpty()) {
+            throw invalid(typeErrors);
+        }
+        long version = request.parsedVersion().getAsLong();
+        InputNormalizer.RestaurantDescription normalized = InputNormalizer.restaurantDescription(
+                request.rawDescription());
+        if (!normalized.errors().isEmpty()) {
+            throw invalid(normalized.errors());
+        }
+        return normalized.value() == null ? writer.clearDescription(ownerId, version)
+                : writer.setDescription(ownerId, version, normalized.value());
+    }
+
+    private static ApiException invalid(List<FieldError> errors) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Dữ liệu không hợp lệ", errors);
     }
 
     private static long parseVersion(String[] values) {

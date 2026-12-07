@@ -161,6 +161,41 @@ class RestaurantDescriptionRulesTest {
         assertAccepted(normalise(text), text);
     }
 
+    // ----- ký tự thay thế đứng riêng (sau việc đo #3, T064) -----
+
+    private static final FieldError INVALID_CHARACTER_ERROR = new FieldError("description",
+            "Mô tả chứa ký tự không hợp lệ");
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "a\uD800b", "a\uDC00b", "a\uDC00\uD800b", "\uD800", "abc\uDBFF", "\uDFFFabc",
+            "  \uD800  " })
+    void aLoneSurrogateIsRejected(String raw) {
+        assertRejected(normalise(raw), INVALID_CHARACTER_ERROR);
+    }
+
+    @Test
+    void theMessageConstantMatchesTheContract() {
+        assertThat(InputNormalizer.DESCRIPTION_INVALID_CHARACTER_MESSAGE).isEqualTo("Mô tả chứa ký tự không hợp lệ");
+    }
+
+    @Test
+    void aValidSurrogatePairAndAccentsAreAccepted() {
+        assertAccepted(normalise("Phở " + EMOJI + " ngon"), "Phở " + EMOJI + " ngon");
+        assertAccepted(normalise("😀"), EMOJI);
+        assertAccepted(normalise("􏿿"), "􏿿");
+    }
+
+    @Test
+    void aControlCharacterIsReportedBeforeALoneSurrogate() {
+        assertRejected(normalise("a\t\uD800b"), CONTROL_ERROR);
+        assertRejected(normalise("a\uD800\tb"), CONTROL_ERROR);
+    }
+
+    @Test
+    void aLoneSurrogateWinsOverTheLengthCheck() {
+        assertRejected(normalise("a".repeat(600) + "\uD800"), INVALID_CHARACTER_ERROR);
+    }
+
     @Test
     void theErrorListHoldsExactlyOneEntryForTheDescriptionField() {
         assertThat(normalise("a\tb").errors()).hasSize(1).extracting(FieldError::field)

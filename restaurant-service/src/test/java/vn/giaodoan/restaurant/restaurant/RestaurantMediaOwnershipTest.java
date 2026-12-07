@@ -17,8 +17,8 @@ import vn.giaodoan.restaurant.support.TableDump;
 import vn.giaodoan.restaurant.support.TestFiles;
 
 /**
- * Story 1 kịch bản 10, FR-006 (tính năng 007): quán luôn suy ra từ {@code X-User-Id}; không đường nào M1 đến M6 nhận mã
- * quán. Chủ quán B chỉ động vào quán B; trường {@code restaurantId} hay {@code ownerId} gửi kèm bị bỏ qua. Thiếu danh tính
+ * Story 1 kịch bản 10, FR-006 (tính năng 007): quán luôn suy ra từ {@code X-User-Id}; không đường nào M1 đến M7 nhận mã
+ * quán (M7 là {@code PUT /restaurants/me/description}, Phase 4, T066). Chủ quán B chỉ động vào quán B; trường {@code restaurantId} hay {@code ownerId} gửi kèm bị bỏ qua. Thiếu danh tính
  * {@code 401}, sai vai trò {@code 403}, phương thức khác {@code 405}.
  */
 class RestaurantMediaOwnershipTest extends MerchantIntegrationTest {
@@ -64,6 +64,45 @@ class RestaurantMediaOwnershipTest extends MerchantIntegrationTest {
     }
 
     @Test
+    void ownerBOnlyTouchesTheDescriptionOfRestaurantBEvenWhenSendingTheIdOfA() {
+        long a = restaurantOf(OWNER);
+        long b = restaurantOf(OWNER_B);
+        Map<String, Object> rowA = restaurantRow(a);
+        long versionB = versionSeenBy(ownerB());
+        String body = JSON.writeValueAsString(Map.of("version", versionB, "description", "Mô tả của B",
+                "restaurantId", a, "ownerId", OWNER, "id", a));
+
+        Response put = putJson(ME + "/description?restaurantId=" + a + "&ownerId=" + OWNER, ownerB(), body);
+
+        assertThat(put.status()).as(put.text()).isEqualTo(200);
+        assertThat(put.json().get("id").asLong()).isEqualTo(b);
+        assertThat(restaurantRow(b).get("description")).isEqualTo("Mô tả của B");
+        assertThat(restaurantRow(a)).as("quán A không đổi").isEqualTo(rowA);
+    }
+
+    @Test
+    void withoutARestaurantTheDescriptionRouteIs404() {
+        restaurantOf(OWNER_B);
+        Map<String, List<Map<String, Object>>> before = TableDump.take(jdbc);
+
+        Response response = call("PUT description", owner());
+
+        assertError(response, 404, "RESTAURANT_NOT_FOUND");
+        assertThat(response.json().get("message").asString()).isEqualTo("Bạn chưa nộp hồ sơ nhà hàng");
+        assertThat(TableDump.take(jdbc)).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "{0} /restaurants/me/description: 405")
+    @ValueSource(strings = { "GET", "POST", "PATCH", "DELETE" })
+    void otherMethodsOnTheDescriptionRouteAre405(String method) {
+        restaurantOf(OWNER);
+        Map<String, List<Map<String, Object>>> before = TableDump.take(jdbc);
+
+        assertError(call(method, ME + "/description", owner()), 405, "METHOD_NOT_ALLOWED");
+        assertThat(TableDump.take(jdbc)).isEqualTo(before);
+    }
+
+    @Test
     void theOwnerImageRouteAlwaysServesTheirOwnRestaurant() {
         long a = restaurantOf(OWNER);
         restaurantOf(OWNER_B);
@@ -77,7 +116,8 @@ class RestaurantMediaOwnershipTest extends MerchantIntegrationTest {
     }
 
     @ParameterizedTest(name = "{0} không danh tính: 401")
-    @ValueSource(strings = { "PUT logo", "DELETE logo", "GET logo", "PUT cover", "DELETE cover", "GET cover" })
+    @ValueSource(strings = { "PUT logo", "DELETE logo", "GET logo", "PUT cover", "DELETE cover", "GET cover",
+            "PUT description" })
     void withoutIdentityEveryRouteIs401(String route) {
         restaurantOf(OWNER);
         Map<String, List<Map<String, Object>>> before = TableDump.take(jdbc);
@@ -89,7 +129,8 @@ class RestaurantMediaOwnershipTest extends MerchantIntegrationTest {
     }
 
     @ParameterizedTest(name = "{0} với CUSTOMER và ADMIN: 403")
-    @ValueSource(strings = { "PUT logo", "DELETE logo", "GET logo", "PUT cover", "DELETE cover", "GET cover" })
+    @ValueSource(strings = { "PUT logo", "DELETE logo", "GET logo", "PUT cover", "DELETE cover", "GET cover",
+            "PUT description" })
     void otherRolesAre403(String route) {
         restaurantOf(OWNER);
         Map<String, List<Map<String, Object>>> before = TableDump.take(jdbc);
@@ -113,6 +154,9 @@ class RestaurantMediaOwnershipTest extends MerchantIntegrationTest {
     private Response call(String route, Identity who) {
         String[] parts = route.split(" ");
         String path = ME + "/" + parts[1];
+        if (route.equals("PUT description")) {
+            return putJson(path, who, JSON.writeValueAsString(Map.of("version", 0, "description", "Mô tả")));
+        }
         return switch (parts[0]) {
             case "PUT" -> putMultipart(path, who, form(0));
             case "DELETE" -> delete(path + "?version=0", who);

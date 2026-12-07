@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.JsonNode;
 import vn.giaodoan.restaurant.storage.RestaurantImageStorage;
 import vn.giaodoan.restaurant.support.MerchantIntegrationTest;
 import vn.giaodoan.restaurant.support.RestaurantRequests.Multipart;
@@ -21,17 +22,20 @@ import vn.giaodoan.restaurant.support.TableDump;
 import vn.giaodoan.restaurant.support.TestFiles;
 
 /**
- * Story 1 kịch bản 6 và 7, FR-006, FR-007 (tính năng 007): ma trận trạng thái hồ sơ × bốn thao tác ảnh = 12 ca.
+ * Story 1 kịch bản 6 và 7, Story 2, FR-006, FR-007 (tính năng 007): ma trận trạng thái hồ sơ × bốn thao tác ảnh và hai
+ * thao tác mô tả = 18 ca.
  * {@code PENDING} bị khóa ({@code 409 RESTAURANT_LOCKED}, không đổi gì, kể cả xóa ảnh chưa có); {@code REJECTED} và
  * {@code APPROVED} được ({@code 200}). {@code STALE_VERSION} đứng trước {@code RESTAURANT_LOCKED}; chưa có quán là
  * {@code 404}. Sau mỗi ca bị từ chối bảng và kho không đổi.
  */
 class RestaurantMediaStateMatrixTest extends MerchantIntegrationTest {
 
-    /** Bốn thao tác ảnh. */
+    /** Bốn thao tác ảnh và hai thao tác mô tả (Phase 4, T065). */
     enum Operation {
-        SET_LOGO, CLEAR_LOGO, SET_COVER, CLEAR_COVER
+        SET_LOGO, CLEAR_LOGO, SET_COVER, CLEAR_COVER, SET_DESCRIPTION, CLEAR_DESCRIPTION
     }
+
+    private static final String OLD_DESCRIPTION = "Mô tả đang có";
 
     @Autowired
     private RestaurantImageStorage storage;
@@ -58,7 +62,13 @@ class RestaurantMediaStateMatrixTest extends MerchantIntegrationTest {
             case CLEAR_LOGO -> delete(ME + "/logo?version=" + version, who);
             case SET_COVER -> putMultipart(ME + "/cover", who, form);
             case CLEAR_COVER -> delete(ME + "/cover?version=" + version, who);
+            case SET_DESCRIPTION -> putJson(ME + "/description", who, descriptionBody(version, "Mô tả mới"));
+            case CLEAR_DESCRIPTION -> putJson(ME + "/description", who, descriptionBody(version, ""));
         };
+    }
+
+    private static String descriptionBody(long version, String description) {
+        return JSON.writeValueAsString(java.util.Map.of("version", version, "description", description));
     }
 
     private record Snapshot(Map<String, List<Map<String, Object>>> tables, List<String> files) {
@@ -69,8 +79,8 @@ class RestaurantMediaStateMatrixTest extends MerchantIntegrationTest {
     }
 
     private long withBothImages(ApprovalStatus approval) {
-        return fixtures().restaurant(OWNER).approval(approval).logoImage(storage).coverImage(storage).create()
-                .restaurant().getId();
+        return fixtures().restaurant(OWNER).approval(approval).logoImage(storage).coverImage(storage)
+                .description(OLD_DESCRIPTION).create().restaurant().getId();
     }
 
     @ParameterizedTest(name = "{0} × {1}")
@@ -89,11 +99,24 @@ class RestaurantMediaStateMatrixTest extends MerchantIntegrationTest {
             assertThat(response.status()).as(response.text()).isEqualTo(200);
             assertThat(response.json().get("version").asLong()).isEqualTo(version + 1);
             assertThat(response.json().get("approvalStatus").asString()).isEqualTo(approval.name());
-            boolean logo = operation == Operation.SET_LOGO || operation == Operation.CLEAR_LOGO;
-            boolean set = operation == Operation.SET_LOGO || operation == Operation.SET_COVER;
-            assertThat(response.json().get(logo ? "hasLogo" : "hasCover").asBoolean()).isEqualTo(set);
-            assertThat(response.json().get(logo ? "hasCover" : "hasLogo").asBoolean()).isTrue();
-            assertThat(StoreState.restaurantImageFiles(dishImagesDir())).hasSize(set ? 2 : 1);
+            if (operation == Operation.SET_DESCRIPTION || operation == Operation.CLEAR_DESCRIPTION) {
+                JsonNode description = response.json().get("description");
+                if (operation == Operation.SET_DESCRIPTION) {
+                    assertThat(description.asString()).isEqualTo("Mô tả mới");
+                } else {
+                    assertThat(description.isNull()).isTrue();
+                }
+                assertThat(response.json().get("hasLogo").asBoolean()).isTrue();
+                assertThat(response.json().get("hasCover").asBoolean()).isTrue();
+                assertThat(StoreState.restaurantImageFiles(dishImagesDir())).hasSize(2);
+            } else {
+                boolean logo = operation == Operation.SET_LOGO || operation == Operation.CLEAR_LOGO;
+                boolean set = operation == Operation.SET_LOGO || operation == Operation.SET_COVER;
+                assertThat(response.json().get(logo ? "hasLogo" : "hasCover").asBoolean()).isEqualTo(set);
+                assertThat(response.json().get(logo ? "hasCover" : "hasLogo").asBoolean()).isTrue();
+                assertThat(StoreState.restaurantImageFiles(dishImagesDir())).hasSize(set ? 2 : 1);
+                assertThat(restaurantRow(id).get("description")).isEqualTo(OLD_DESCRIPTION);
+            }
         }
         assertThat(restaurantRow(id).get("approval_status")).isEqualTo(approval.name());
     }
@@ -106,6 +129,37 @@ class RestaurantMediaStateMatrixTest extends MerchantIntegrationTest {
         Snapshot before = snapshot();
 
         assertError(run(operation, version), 409, "RESTAURANT_LOCKED");
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "PENDING khóa cả khi gửi mô tả y hệt hoặc xóa mô tả chưa có ({0})")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = { true, false })
+    void aPendingRestaurantIsLockedForANoOpDescription(boolean hasDescription) {
+        var builder = fixtures().restaurant(OWNER).approval(ApprovalStatus.PENDING);
+        if (hasDescription) {
+            builder.description(OLD_DESCRIPTION);
+        }
+        builder.create();
+        long version = versionSeenBy(owner());
+        Snapshot before = snapshot();
+
+        Response response = putJson(ME + "/description", owner(),
+                descriptionBody(version, hasDescription ? OLD_DESCRIPTION : ""));
+
+        assertError(response, 409, "RESTAURANT_LOCKED");
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void theSameDescriptionOnAnApprovedRestaurantDoesNotBumpTheVersion() {
+        withBothImages(ApprovalStatus.APPROVED);
+        long version = versionSeenBy(owner());
+        Snapshot before = snapshot();
+
+        Response response = putJson(ME + "/description", owner(), descriptionBody(version, OLD_DESCRIPTION));
+
+        assertThat(response.status()).as(response.text()).isEqualTo(200);
+        assertThat(response.json().get("version").asLong()).isEqualTo(version);
         assertThat(snapshot()).isEqualTo(before);
     }
 

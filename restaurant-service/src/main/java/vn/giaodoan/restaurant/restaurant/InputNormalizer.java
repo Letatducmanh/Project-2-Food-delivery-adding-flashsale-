@@ -39,6 +39,8 @@ public final class InputNormalizer {
     public static final int RESTAURANT_DESCRIPTION_MAX_LENGTH = 500;
     /** Thông điệp lỗi tại trường {@code description} khi có ký tự điều khiển khác {@code \n}. */
     public static final String DESCRIPTION_CONTROL_MESSAGE = "Mô tả không được chứa ký tự điều khiển (kể cả tab)";
+    /** Thông điệp lỗi tại trường {@code description} khi có ký tự thay thế (surrogate) đứng riêng. */
+    public static final String DESCRIPTION_INVALID_CHARACTER_MESSAGE = "Mô tả chứa ký tự không hợp lệ";
     /** Thông điệp lỗi tại trường {@code description} khi quá 500 ký tự. */
     public static final String RESTAURANT_DESCRIPTION_TOO_LONG_MESSAGE = "Mô tả tối đa 500 ký tự";
     /** Giá món nhỏ nhất, đồng ({@code ck_dishes_price CHECK (price > 0)}). */
@@ -115,8 +117,10 @@ public final class InputNormalizer {
      * Chuẩn hóa mô tả quán, theo đúng thứ tự: (1) đổi {@code \r\n} thành {@code \n}; (2) từ chối ký tự điều khiển Unicode
      * nhóm {@code Cc} khác {@code \n} (kể cả tab, {@code \r} đứng riêng, NUL) trên CẢ chuỗi, trước khi cắt khoảng trắng;
      * (3) bỏ khoảng trắng hai đầu; (4) trống thì {@code value = null}; (5) quá
-     * {@link #RESTAURANT_DESCRIPTION_MAX_LENGTH} code point thì lỗi. Chỉ nhóm {@code Cc} bị loại: ký tự định dạng
-     * ({@code Cf}), U+2028 và U+2029 được nhận. {@code null} coi như trống.
+     * {@link #RESTAURANT_DESCRIPTION_MAX_LENGTH} code point thì lỗi. Cùng bước (2), sau nhóm {@code Cc}: ký tự thay thế
+     * đứng riêng (U+D800 đến U+DFFF không thành cặp, kể cả hai nửa đảo thứ tự) bị từ chối, vì trình điều khiển JDBC đổi
+     * nó thành {@code ?} một cách âm thầm (việc đo #3, T064); cặp thay thế hợp lệ (emoji) được nhận. Ngoài hai nhóm đó, ký
+     * tự định dạng ({@code Cf}), U+2028 và U+2029 được nhận. {@code null} coi như trống.
      */
     public static RestaurantDescription restaurantDescription(String raw) {
         if (raw == null) {
@@ -127,6 +131,12 @@ public final class InputNormalizer {
                 .anyMatch(codePoint -> codePoint != '\n' && Character.getType(codePoint) == Character.CONTROL);
         if (hasControl) {
             return new RestaurantDescription(null, List.of(new FieldError("description", DESCRIPTION_CONTROL_MESSAGE)));
+        }
+        boolean hasLoneSurrogate = text.codePoints()
+                .anyMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE);
+        if (hasLoneSurrogate) {
+            return new RestaurantDescription(null,
+                    List.of(new FieldError("description", DESCRIPTION_INVALID_CHARACTER_MESSAGE)));
         }
         String stripped = text.strip();
         if (stripped.isEmpty()) {
