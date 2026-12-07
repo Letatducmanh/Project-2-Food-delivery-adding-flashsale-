@@ -32,8 +32,8 @@
 ## Notes
 
 - C1–C4 đã chốt ở `/speckit-clarify` (2026-12-06): C1 không kiểm điểm ảnh; C2 xóa ảnh chưa có → `200` không đổi gì; C3 bám 005, trường `image`, hai đường riêng; C4 cho `\n`, ký tự điều khiển khác → `400`, đếm code point.
-- Đánh số đã chốt (sinh viên): `007` là tính năng này; giao diện khách là `008`; giao diện chủ quán và Admin là `009`. `docs/tien-do-thiet-ke-csdl.md` và `docs/quyet-dinh-con-treo.md` còn gọi giao diện khách là "007": chưa sửa, cập nhật khi kết thúc tính năng (đã ghi ở Assumptions của spec).
-- Dữ liệu mẫu (FR-017, SC-008): chỉ 11 quán mẫu công khai có ảnh và mô tả; quán mẫu 155 "Hải Sản Biển Xanh" đang `PENDING` nên bị khóa theo FR-006, không có ảnh và mô tả là cố ý.
+- Đánh số (sinh viên): `007` là tính năng này. Khi duyệt plan, sinh viên chốt **không đánh số trước** cho các giao diện: gọi "giao diện khách", "giao diện chủ quán và Admin"; số hiệu do Spec Kit đặt khi tạo từng tính năng. Các tài liệu gọi giao diện bằng số đã sửa ở T101 (Phase 7); `spec.md` dòng 29, 94, 200 còn số, giữ nguyên vì `spec.md` chỉ được sửa ở T002.
+- Dữ liệu mẫu (FR-017, SC-008): chỉ 11 quán mẫu công khai có ảnh và mô tả; quán mẫu thứ 12 (mã đổi theo mỗi lần seed) "Hải Sản Biển Xanh" đang `PENDING` nên bị khóa theo FR-006, không có ảnh và mô tả là cố ý.
 - Thao tác ghi (FR-014, SC-005): 6 loại, dự kiến W18–W23; cách đánh số W chốt ở plan theo các đường API thật.
 - C4 mở rộng: ký tự NUL và ký tự điều khiển khác (trừ xuống dòng) → `400` tại trường mô tả, không được thành `500`; độ dài đếm theo code point.
 - Entity `Restaurant` chưa ánh xạ `description`, `logo_url`, `cover_image_url`; plan phải thêm ánh xạ; chưa kết luận cần `V4`.

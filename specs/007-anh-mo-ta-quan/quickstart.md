@@ -48,7 +48,7 @@ Dùng tài khoản quán mẫu `mau.quan01@example.com` (quán `APPROVED`) và `
 | 8 | `PUT .../restaurants/me/description` `{"version": N, "description": "   "}` | `200`, `description: null` |
 | 9 | `DELETE .../restaurants/me/cover?version=N` khi chưa có ảnh bìa | `200`, `version` **không đổi** |
 | 10 | `PUT .../restaurants/me/logo` bằng tệp `.txt` đổi đuôi `.jpg` | `400` tại `image` |
-| 11 | `GET .../restaurants/155/logo` (hoặc mã quán chờ duyệt) | `404`, cùng thân với quán không tồn tại |
+| 11 | `GET .../restaurants/{mã}/logo` với quán mẫu thứ 12 (mã đổi theo mỗi lần seed) hoặc quán chờ duyệt bất kỳ | `404`, cùng thân với quán không tồn tại |
 | 12 | tài khoản quán 12 (`PENDING`) `PUT .../restaurants/me/logo` | `409 RESTAURANT_LOCKED` |
 
 ## 4. Đầu-cuối: `scripts/smoke-007.ps1`

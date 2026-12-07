@@ -117,4 +117,4 @@ Ghi chú: ở đường ảnh (M1, M4) bước `400`/`413` chạy **trước** k
 | `PublicRestaurantItem` (P1) | `boolean hasLogo` | Không |
 | `PublicRestaurantDetail` (P3) | `boolean hasLogo`, `boolean hasCover`, `String description` | Không |
 
-`toString` của `RestaurantView` không đổi (không lộ mô tả vào log). Mô tả là văn bản thuần; mọi nơi hiển thị phải thoát (giao diện 008, 009); service trả nguyên văn, không biến đổi `<`, `&`.
+`toString` của `RestaurantView` không đổi (không lộ mô tả vào log). Mô tả là văn bản thuần; mọi nơi hiển thị phải thoát (giao diện khách, giao diện chủ quán và Admin); service trả nguyên văn, không biến đổi `<`, `&`.

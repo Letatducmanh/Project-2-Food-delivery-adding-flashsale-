@@ -205,7 +205,7 @@ Mục 0 ghi những gì **đã đối chiếu trên mã thật của `main` (đ�
 - Đường công khai: thông điệp "Không tìm thấy ảnh quán"; **cùng một thân lỗi** cho quán không tồn tại, `PENDING`, `REJECTED`, chưa có ảnh đó, mã không phải số.
 - Đường của chủ quán (M3, M6): quán chưa nộp hồ sơ → "Bạn chưa nộp hồ sơ nhà hàng" (như 004); đã có quán nhưng chưa có ảnh → "Quán chưa có logo" hoặc "Quán chưa có ảnh bìa", cùng code `RESTAURANT_NOT_FOUND`.
 
-**Lý do.** Spec C3 và `public-api.md` mục 7 của 006 đều chủ trương không thêm mã lỗi; D55 của 006 đã dùng lại `RESTAURANT_NOT_FOUND`. Giao diện chủ quán (009) biết quán có ảnh hay không từ `hasLogo`, `hasCover` nên không cần phân biệt bằng mã.
+**Lý do.** Spec C3 và `public-api.md` mục 7 của 006 đều chủ trương không thêm mã lỗi; D55 của 006 đã dùng lại `RESTAURANT_NOT_FOUND`. Giao diện chủ quán biết quán có ảnh hay không từ `hasLogo`, `hasCover` nên không cần phân biệt bằng mã.
 
 **Phương án đã loại.**
 
@@ -311,7 +311,7 @@ Phạm vi đã yêu cầu: bỏ từng lời gọi xóa đệm (6). Plan thêm b
 
 ### D79. Việc tài liệu cuối
 
-Liệt kê ở [plan.md](plan.md) mục "Việc tài liệu". Số đếm "007" → "008", "008" → "009" **chưa chắc làm được ngay** vì `docs/cat-giam-pham-vi.md` đặt 008 là đơn hàng (Điểm cần xem lại số 6).
+Liệt kê ở [plan.md](plan.md) mục "Việc tài liệu". **Sinh viên điều chỉnh khi duyệt plan: không đổi số.** Chỗ nào gọi giao diện khách hoặc giao diện chủ quán, Admin bằng số thì đổi thành cách gọi không số ("giao diện khách", "giao diện chủ quán và Admin"); số hiệu do Spec Kit đặt khi tạo từng tính năng (giải quyết Điểm cần xem lại số 6 của plan).
 
 ## 2. Chưa đo, cách đo
 
