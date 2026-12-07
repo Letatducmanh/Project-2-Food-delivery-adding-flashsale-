@@ -1,5 +1,9 @@
 package vn.giaodoan.restaurant.storage;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+
 import org.springframework.stereotype.Component;
 import vn.giaodoan.restaurant.config.DishImageProperties;
 
@@ -22,5 +26,17 @@ public class RestaurantImageStorage extends FileStore {
 
     public RestaurantImageStorage(DishImageProperties properties) {
         super(properties.dir().resolve(SUBDIRECTORY), properties.maxFileBytes(), "ảnh quán");
+    }
+
+    /**
+     * Dung lượng tệp theo khóa, để đường phục vụ ảnh đặt {@code Content-Length} (contracts/public-image-api.md mục 3).
+     * Tệp không còn thì {@link FileMissingException}; lỗi hệ thống tệp khác cũng coi như tệp không đọc được. Không log.
+     */
+    public long size(String key) {
+        try {
+            return Files.size(resolve(key));
+        } catch (IOException | UncheckedIOException e) {
+            throw new FileMissingException();
+        }
     }
 }

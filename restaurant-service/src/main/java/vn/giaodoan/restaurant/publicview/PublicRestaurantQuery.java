@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.giaodoan.restaurant.restaurant.CuisineView;
+import vn.giaodoan.restaurant.restaurant.ImageSlot;
 import vn.giaodoan.restaurant.restaurant.OperatingStatus;
 
 /**
@@ -62,6 +63,13 @@ class PublicRestaurantQuery {
                     + " FROM dishes d LEFT JOIN menu_categories c ON c.id = d.category_id"
                     + " WHERE d.restaurant_id = :id AND " + PublicSql.DISH_VISIBLE
                     + " ORDER BY (c.id IS NULL), c.display_order, c.id, d.display_order, d.id";
+
+    /**
+     * Khóa tệp ảnh của quán cho đường ảnh công khai (tính năng 007, D69): một câu theo khóa chính. Điều kiện
+     * {@code approval_status = 'APPROVED'} viết HẰNG ở đây, không nhận từ tham số; cột ảnh lấy từ {@link ImageSlot#column()}
+     * (hằng trong mã).
+     */
+    private static final String IMAGE_KEY_FROM = " FROM restaurants r WHERE r.id = :id AND r.approval_status = 'APPROVED'";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -167,5 +175,15 @@ class PublicRestaurantQuery {
                     row.getString("description"), row.getLong("price"), row.getBoolean("is_available")));
         });
         return Optional.of(new PublicMenu(restaurantId, groups));
+    }
+
+    /**
+     * Khóa tệp logo hoặc ảnh bìa của quán {@code APPROVED}; rỗng khi không có quán, quán chưa duyệt hay bị từ chối, hoặc
+     * quán chưa có ảnh đó (mọi trường hợp như nhau với người gọi).
+     */
+    Optional<String> imageKey(long restaurantId, ImageSlot slot) {
+        return jdbc.query("SELECT r." + slot.column() + " AS image_key" + IMAGE_KEY_FROM,
+                new MapSqlParameterSource("id", restaurantId), (row, number) -> row.getString("image_key")).stream()
+                .filter(Objects::nonNull).findFirst();
     }
 }
