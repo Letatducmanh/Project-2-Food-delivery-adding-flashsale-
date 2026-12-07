@@ -32,6 +32,11 @@
   Ảnh món: nếu có scripts/seed/anh/<tên-món-không-dấu-nối-bằng-gạch>.jpg hoặc .png thì dùng; không thì sinh ảnh giữ chỗ trung
   tính (nền nhạt có tên món, JPEG). Xem scripts/seed/anh/README.md.
 
+  Ảnh và mô tả quán (tính năng 007, FR-017): quán 1–11 có logo 256×256 và ảnh bìa 1200×400 (ảnh giữ chỗ JPEG: nền nhạt, tên
+  quán, chữ "Ảnh giữ chỗ") cùng mô tả 1–3 câu, đặt qua PUT /restaurants/me/logo, /cover, /description sau khi quán đã duyệt và đã
+  đặt tình trạng nhận đơn. Idempotent: đã có logo, ảnh bìa và đúng mô tả thì bỏ qua (chạy lại không đổi version). Quán 12 (PENDING)
+  bị khóa nên cố ý không có ảnh và mô tả.
+
   Chế độ -WhatIf: chỉ in kế hoạch (và đọc danh sách loại hình công khai); không đăng nhập, không ghi gì, không cần mật khẩu.
 
   Số điện thoại và địa chỉ là giả: điện thoại dạng 0900 1xx xxx (quán), 0900 2xx xxx (chủ quán); địa chỉ là hẻm và số nhà tự đặt.
@@ -251,6 +256,25 @@ foreach ($r in $Restaurants) {
     $r.Province = 'TP. Hồ Chí Minh'
 }
 
+# Mô tả quán (tính năng 007, FR-017): 1–3 câu, không quá 500 ký tự, đã ở dạng chuẩn hóa (không khoảng trắng hai đầu, xuống dòng
+# là `n) để so sánh y hệt với giá trị đã lưu. Quán 12 (PENDING) cố ý không có mô tả và ảnh.
+$Descriptions = @{
+    1  = 'Cơm niêu nấu từng nồi đất, cháy giòn dưới đáy. Món kho và món canh đổi theo mùa.'
+    2  = "Phở bát đá giữ nóng tới thìa cuối.`nNước dùng hầm xương bò 12 tiếng, không dùng bột ngọt."
+    3  = 'Bánh mì nướng lại bằng lò than mỗi sáng, nhân làm tại quán. Xôi nấu nếp cái hoa vàng.'
+    4  = 'Đồ ăn vặt chiên tại chỗ, giao nóng giòn. Nước chấm và tương ớt pha theo công thức riêng.'
+    5  = "Trà ủ lạnh mỗi ngày, trân châu nấu mới từng mẻ.`nĐường và đá chọn theo ý bạn."
+    6  = 'Cà phê rang mộc, pha phin hoặc máy. Một góc hiên nhỏ cho buổi sáng chậm rãi.'
+    7  = "Lẩu và đồ nướng than hoa cho nhóm bạn.`nThịt ướp trong ngày, rau rửa sạch ba lần.`nGọi trước một tiếng để quán chuẩn bị đủ phần."
+    8  = 'Gà rán hai lần cho da giòn lâu, sốt mắm tỏi làm từ nước mắm Phú Quốc.'
+    9  = 'Pizza đế mỏng nướng lò đá, mì Ý sốt nấu mới. Phô mai mozzarella kéo sợi.'
+    10 = "Món chay thanh đạm từ rau củ và nấm.`nKhông dùng hành, tỏi theo yêu cầu."
+    11 = 'Bánh ngọt làm trong ngày, ít đường. Tiệm đang tạm ngưng nhận đơn, mời bạn quay lại sau.'
+}
+foreach ($r in $Restaurants) {
+    $r.Description = $(if ($r.PendingOnly) { $null } else { $Descriptions[[int]$r.N] })
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Hàm xử lý dữ liệu mẫu
 # ---------------------------------------------------------------------------------------------------------------
@@ -318,6 +342,12 @@ function Test-SeedData {
     if (@($q[6] | Where-Object { $_.Delete }).Count -ne 1) { $errors.Add('(i) quán 6 cần đúng 1 món xóa mềm') }
     if (@($q[10] | Where-Object { $_.State -ne 'PENDING' }).Count -ne 0 -or $q[10].Count -eq 0) { $errors.Add('(c) quán 10 cần mọi món PENDING') }
     if (-not $Restaurants[10].PausedAfterApproval) { $errors.Add('(b) quán 11 cần PausedAfterApproval') }
+    # Mô tả quán (007): quán công khai có mô tả 1–500 code point, đã chuẩn hóa, không ký tự điều khiển ngoài \n; quán 12 không có
+    foreach ($r in $Restaurants) {
+        $d = $r.Description
+        if ($r.PendingOnly) { if ($null -ne $d) { $errors.Add("Quán $($r.N) chờ duyệt không được có mô tả") } ; continue }
+        if (-not $d -or $d.Trim() -ne $d -or $d.Length -gt 500 -or $d -match '[\x00-\x09\x0B-\x1F\x7F]' -or $d.Contains("`r")) { $errors.Add("Quán $($r.N) mô tả trống, quá 500 ký tự, có khoảng trắng hai đầu hoặc ký tự điều khiển") }
+    }
     if (-not $Restaurants[11].PendingOnly) { $errors.Add('(a) quán 12 cần PendingOnly') }
     if ($errors.Count -gt 0) { throw ("Dữ liệu mẫu trong script sai:`n  - " + ($errors -join "`n  - ")) }
 }
@@ -418,15 +448,18 @@ function Write-Plan {
             Mon = $specs.Count; Duyet = $c.APPROVED; Cho = $c.PENDING; TuChoi = $c.REJECTED; Go = $c.REMOVED
             Het = @($specs | Where-Object { -not $_.Avail }).Count; KhongDM = @($specs | Where-Object { $_.Category -eq '' -and -not $_.Delete }).Count
             XoaMem = @($specs | Where-Object { $_.Delete }).Count; AnhThat = $withReal
+            Anh = $(if ($r.PendingOnly) { 'không (bị khóa)' } else { 'logo+bìa' })
+            MoTa = $(if ($r.PendingOnly) { 'không (bị khóa)' } else { "$($r.Description.Length) ký tự" })
         }
     }
-    Write-Grid $rows @("So", "Quan", "Phi", "TrangThai", "Mon", "Duyet", "Cho", "TuChoi", "Go", "Het", "KhongDM", "XoaMem", "AnhThat")
+    Write-Grid $rows @("So", "Quan", "Phi", "TrangThai", "Mon", "Duyet", "Cho", "TuChoi", "Go", "Het", "KhongDM", "XoaMem", "AnhThat", "Anh", "MoTa")
 
     $total = ($rows | Measure-Object Mon -Sum).Sum
     $real = ($rows | Measure-Object AnhThat -Sum).Sum
     Write-Host ''
     Write-Host ("Tổng: 12 tài khoản chủ quán, 12 quán (11 duyệt, 1 chờ duyệt), 24 giấy tờ giả, {0} món ({1} có ảnh thật trong scripts/seed/anh, {2} dùng ảnh giữ chỗ)." -f $total, $real, ($total - $real))
-    Write-Host 'Mỗi quán đã duyệt: Admin duyệt 2 giấy tờ rồi hồ sơ; chủ quán bật nhận đơn (quán 11 sau đó tạm ngưng); tạo danh mục; tạo món; Admin duyệt, từ chối hoặc gỡ món theo ca biên.'
+    Write-Host 'Mỗi quán đã duyệt: Admin duyệt 2 giấy tờ rồi hồ sơ; chủ quán bật nhận đơn (quán 11 sau đó tạm ngưng); đặt logo 256×256, ảnh bìa 1200×400 (ảnh giữ chỗ) và mô tả nếu còn thiếu hoặc khác; tạo danh mục; tạo món; Admin duyệt, từ chối hoặc gỡ món theo ca biên.'
+    Write-Host 'Quán 12 (PENDING) bị khóa: cố ý không đặt ảnh và mô tả.'
     Write-Host ''
     foreach ($r in $Restaurants) {
         Write-Host ("  Quán {0,2} – {1} | {2}, {3}, {4} | ĐT {5} | chủ: {6} ({7})" -f $r.N, $r.Name, $r.Street, $r.Ward, $r.Province, $r.Phone, $r.OwnerName, $r.OwnerPhone)
@@ -600,6 +633,34 @@ function Get-DishImage([string]$DishName) {
     return @{ Path = (New-PlaceholderImage $DishName); Type = 'image/jpeg'; Source = 'giữ chỗ' }
 }
 
+# Ảnh giữ chỗ của quán (tính năng 007): logo vuông 256×256 hoặc ảnh bìa 1200×400, nền trung tính, tên quán và "Ảnh giữ chỗ".
+function New-RestaurantPlaceholder([string]$RestaurantName, [int]$Width, [int]$Height) {
+    $hash = 0
+    foreach ($ch in $RestaurantName.ToCharArray()) { $hash = ($hash * 31 + [int]$ch) % 1000003 }
+    $bg = [System.Drawing.ColorTranslator]::FromHtml($palette[$hash % $palette.Count])
+    $bmp = New-Object System.Drawing.Bitmap($Width, $Height)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    try {
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+        $g.Clear($bg)
+        $ink = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#3F3A34'))
+        $faint = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#8B847A'))
+        $pad = [int]($Width * 0.08)
+        $noteH = [int]([Math]::Max(24, $Height * 0.12))
+        $nameRect = New-Object System.Drawing.RectangleF($pad, $pad, ($Width - 2 * $pad), ($Height - 2 * $pad - $noteH))
+        $noteRect = New-Object System.Drawing.RectangleF($pad, ($Height - $pad - $noteH), ($Width - 2 * $pad), $noteH)
+        $start = [float]([Math]::Min(64, $Height * 0.2))
+        Add-FittedText $g $RestaurantName $nameRect $ink $start 12 ([System.Drawing.FontStyle]::Bold)
+        Add-FittedText $g 'Ảnh giữ chỗ' $noteRect $faint ([float]([Math]::Min(22, $noteH * 0.7))) 10 ([System.Drawing.FontStyle]::Regular)
+    }
+    finally { $g.Dispose() }
+    $path = Join-Path $tmpDir ([guid]::NewGuid().ToString('N') + '.jpg')
+    Save-Jpeg $bmp $path
+    $bmp.Dispose()
+    return $path
+}
+
 # Giấy tờ giả: ảnh nhỏ ghi rõ là dữ liệu mẫu, không có giá trị pháp lý.
 function New-FakeDocument([string]$Title, [string]$RestaurantName, [string]$Format) {
     $bmp = New-Object System.Drawing.Bitmap(595, 842)
@@ -680,6 +741,34 @@ function Set-Operating($Account, [string]$Status, [string]$Label) {
     Assert-Status (Invoke-Api -Method PUT -Url "$rsGw/restaurants/me/operating-status" -Account $Account -Body ([ordered]@{ status = $Status })) @(200) "Đặt nhận đơn $Status của $Label" | Out-Null
 }
 
+# Logo, ảnh bìa, mô tả của quán (tính năng 007, FR-017). Idempotent: so hasLogo, hasCover, description với mong muốn và chỉ đặt
+# phần còn thiếu hoặc khác; chạy lần hai không ghi gì nên không đổi version. Luôn đọc lại GET /restaurants/me để lấy version
+# hiện tại ngay trước mỗi lần ghi. Trả danh sách việc đã làm.
+function Sync-RestaurantMedia($Account, $R, [string]$Label) {
+    $done = New-Object System.Collections.Generic.List[string]
+    $slots = @(
+        @{ Slot = 'logo'; Flag = 'hasLogo'; W = 256; H = 256; Text = 'logo' },
+        @{ Slot = 'cover'; Flag = 'hasCover'; W = 1200; H = 400; Text = 'ảnh bìa' }
+    )
+    foreach ($s in $slots) {
+        $rest = Get-MyRestaurant $Account
+        if ($rest.($s.Flag)) { continue }
+        $img = New-RestaurantPlaceholder $R.Name $s.W $s.H
+        $resp = Invoke-Multipart -Method PUT -Url "$rsGw/restaurants/me/$($s.Slot)" -Fields ([ordered]@{ version = [string]$rest.version }) -Files ([ordered]@{ image = @{ Path = $img; Type = 'image/jpeg' } }) -Account $Account
+        Assert-Status $resp @(200) "Đặt $($s.Text) của $Label" | Out-Null
+        $done.Add($s.Text)
+    }
+    $rest = Get-MyRestaurant $Account
+    $want = [string]$R.Description
+    $have = if ($null -eq $rest.description) { '' } else { [string]$rest.description }
+    if ($have -cne $want) {
+        $resp = Invoke-Api -Method PUT -Url "$rsGw/restaurants/me/description" -Account $Account -Body ([ordered]@{ version = [long]$rest.version; description = $want })
+        Assert-Status $resp @(200) "Đặt mô tả của $Label" | Out-Null
+        $done.Add('mô tả')
+    }
+    return ,$done.ToArray()
+}
+
 # --- Danh mục và món --------------------------------------------------------------------------------------------
 
 function Get-OwnCategories($Account) {
@@ -756,7 +845,7 @@ try {
         Write-Host ''
         Write-Host "-- $label" -ForegroundColor Cyan
         $row = [ordered]@{ So = $r.N; Quan = $r.Name; LoaiHinh = (($r.Cuisines | ForEach-Object { $cuisines[$_ - 1].name }) -join ' + '); MaQuan = ''; TrangThai = ''
-            PENDING = 0; APPROVED = 0; REJECTED = 0; REMOVED = 0; Het = 0; KhongDM = 0; GhiChu = '' }
+            PENDING = 0; APPROVED = 0; REJECTED = 0; REMOVED = 0; Het = 0; KhongDM = 0; Anh = ''; MoTa = ''; Version = ''; GhiChu = '' }
         try {
             # Đăng nhập lại Admin mỗi quán: access token chỉ sống 15 phút
             $adminLogin = Get-Login $adminEmail $AdminPassword
@@ -787,7 +876,13 @@ try {
                 throw "Quán đang $($rest.approvalStatus), không tự xử lý được; cần xem tay."
             }
 
+            if ($r.PendingOnly) { Write-Host '   ảnh và mô tả quán: quán PENDING bị khóa, cố ý không đặt' }
+
             if (-not $r.PendingOnly -and $rest.approvalStatus -eq 'APPROVED') {
+                # Ảnh và mô tả quán (tính năng 007): sau khi đã duyệt và đã đặt tình trạng nhận đơn
+                $media = Sync-RestaurantMedia $owner $r $label
+                Write-Host ("   ảnh và mô tả quán: {0}" -f $(if ($media.Count -gt 0) { 'đã đặt ' + ($media -join ', ') } else { 'đã đủ, bỏ qua' }))
+
                 # Danh mục
                 $catIds = @{}
                 foreach ($c in (Get-OwnCategories $owner)) { $catIds[([string]$c.name).Normalize()] = [long]$c.id }
@@ -830,6 +925,10 @@ try {
             $final = Get-MyRestaurant $owner
             $row.MaQuan = $final.id
             $row.TrangThai = "$($final.approvalStatus)/$($final.operatingStatus)"
+            $row.Anh = (@($(if ($final.hasLogo) { 'logo' }), $(if ($final.hasCover) { 'bìa' })) | Where-Object { $_ }) -join '+'
+            if ($row.Anh -eq '') { $row.Anh = 'không' }
+            $row.MoTa = $(if ($null -eq $final.description) { 'không' } else { "$(([string]$final.description).Length) ký tự" })
+            $row.Version = [string]$final.version
             if ($final.approvalStatus -eq 'APPROVED') {
                 $dishes = Get-OwnDishes $owner
                 foreach ($d in $dishes) {
@@ -856,7 +955,7 @@ finally {
 
 Write-Host ''
 Write-Host '== TÓM TẮT ==' -ForegroundColor Yellow
-Write-Grid $summary.ToArray() @("So", "MaQuan", "Quan", "TrangThai", "APPROVED", "PENDING", "REJECTED", "REMOVED", "Het", "KhongDM", "GhiChu")
+Write-Grid $summary.ToArray() @("So", "MaQuan", "Quan", "TrangThai", "APPROVED", "PENDING", "REJECTED", "REMOVED", "Het", "KhongDM", "Anh", "MoTa", "Version", "GhiChu")
 Write-Host ""
 Write-Grid $summary.ToArray() @("So", "LoaiHinh")
 Write-Host ("Thời gian: {0:N0} giây" -f $clock.Elapsed.TotalSeconds)
