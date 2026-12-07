@@ -54,6 +54,10 @@ Dựng module mới `order-service` (Spring Boot 4.1.2, cổng 8086) với `orde
   *Lý do:* đường công khai thiếu `ownerId`, ảnh món và bị đệm; đặt hàng cần giá mới nhất. Một lời gọi cho cả giỏ.
 - **Chặn từ ngoài:** thêm `/api/*/internal` và `/api/*/internal/**` vào `app.gateway.denied-paths` (luôn 403, kiểm trước xác thực, mọi phương thức), nên route bắt-tất-cả `/api/restaurant-service/**` không chuyển tiếp được. Test G1–G8 ở [contracts/gateway-delta.md](contracts/gateway-delta.md) (research.md D84).
   *Lý do:* dùng lại cơ chế đã có cho actuator; che sẵn cho `/internal` của mọi service sau. `public-paths` khớp mọi phương thức nhưng không có mẫu nào trùng `/internal`, và `denied-paths` được kiểm trước.
+- **Bổ sung khi lập task (sinh viên, 2026-12-07): test G9** cho các biến dạng đường dẫn tới `/internal`:
+  - các dạng thử: `//internal`, `/./internal`, `/restaurants/../internal`, `%2e%2e`, `%69nternal`, chữ hoa;
+  - kỳ vọng: bị chặn (`403` hoặc `400`) và máy chủ giả không nhận yêu cầu nào;
+  - G9 thất bại thì **ghi rõ trong báo cáo**, không tự sửa Gateway ngoài phạm vi task.
 - **Ảnh món trong bản chụp:** lưu **đường ảnh công khai** `/api/restaurant-service/dishes/{dishId}/image` (hoặc `NULL`), không lưu khóa tệp (research.md D85).
   *Lý do:* order-service không phục vụ được khóa tệp, và khóa chết khi quán thay ảnh. Hạn chế: đường này hiện ảnh hiện tại, 404 khi món bị gỡ.
 
@@ -73,6 +77,10 @@ Dựng module mới `order-service` (Spring Boot 4.1.2, cổng 8086) với `orde
   | Retry | không |
 
   Mọi lỗi của lời gọi → `503 RESTAURANT_SERVICE_UNAVAILABLE`, không đổi dữ liệu.
+- **Bổ sung khi lập task (sinh viên, 2026-12-07): Circuit Breaker bỏ qua lỗi 4xx**, có test:
+  - `ignoreExceptions: feign.FeignException$FeignClientException`, nên mã 4xx không được tính là lỗi làm mở mạch;
+  - 4xx từ đường nội bộ là lỗi hợp đồng giữa hai service, không phải lỗi sẵn sàng, nên order-service trả `500 INTERNAL_ERROR` (không phải `503`);
+  - 5xx, hết giờ và lỗi nối vẫn được tính vào mạch và trả `503`.
   *Lý do:* đường nội bộ trong cùng mạng và luôn trả 200 khi khỏe, nên lỗi nào cũng là lỗi thật; mạch mở nhanh để demo thấy được pattern.
 
 ### P3. Mã đơn
@@ -111,7 +119,7 @@ Chép mẫu của restaurant-service gồm `ApiError` (`code`, `message`, `times
 
 | Phase | Nội dung | Ước lượng |
 |---|---|---|
-| Setup + Foundational | Module, pom, Dockerfile (+ dòng COPY ở 3 Dockerfile cũ), compose, cấu hình, V2; danh tính, lỗi, phân trang; đường nội bộ restaurant-service + test; Gateway deny + luật vai trò + test G1–G8; Feign client + CB/Bulkhead + test D82 | ~24 |
+| Setup + Foundational | Module, pom, Dockerfile (+ dòng COPY ở 4 Dockerfile cũ), compose, cấu hình, V2; danh tính, lỗi, phân trang; đường nội bộ restaurant-service + test; Gateway deny + luật vai trò + test G1–G9; Feign client + CB/Bulkhead + test D82 | ~24 |
 | US1 (P1) | Giỏ: Lua, chuẩn hóa, 5 đường, test; đặt hàng: kiểm theo D88, mã đơn, ghi giao dịch, chống trùng, test đồng thời; xem đơn: danh sách, chi tiết | ~30 |
 | US2 (P2) | Máy trạng thái + test mọi cặp; cập nhật có điều kiện; 7 đường của quán; outbox; test đồng thời, quyền | ~14 |
 | US3 (P3) | Hủy của khách + test | ~4 |

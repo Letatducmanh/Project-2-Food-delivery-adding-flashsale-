@@ -70,5 +70,5 @@ Thân tùy chọn (có thể không gửi thân). `reason`: bỏ khoảng trắn
 | Trường hợp | Phản hồi |
 |---|---|
 | Thành công | `200 OrderDetail` |
-| Không có / của khách khác | `404 ORDER_NOT_FOUND` |
+| Không có / của khách khác / `orderId` không phải số nguyên dương | `404 ORDER_NOT_FOUND` |
 | Trạng thái khác (đã xác nhận trở đi, đã hủy) hoặc thua khi tranh với quán | `409 INVALID_STATUS_TRANSITION`, `details.currentStatus`, message "Không thể hủy: quán đã xác nhận đơn" khi `currentStatus` từ `CONFIRMED` trở đi, "Đơn đã bị hủy" khi `CANCELLED` |

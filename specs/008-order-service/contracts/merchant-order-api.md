@@ -25,7 +25,7 @@ Cùng tham số và dạng phần tử (hai trường hạn là `null`). Đơn `
 
 ## 3. `GET /merchant/orders/{orderId}` — chi tiết
 
-`200 OrderDetail` ở **mọi trạng thái** (kể cả `COMPLETED`, `CANCELLED`; clarify A4). Không có → `404 ORDER_NOT_FOUND`; có nhưng `merchant_id ≠ X-User-Id` → `403 FORBIDDEN`.
+`200 OrderDetail` ở **mọi trạng thái** (kể cả `COMPLETED`, `CANCELLED`; clarify A4). Không có → `404 ORDER_NOT_FOUND`; có nhưng `merchant_id ≠ X-User-Id` → `403 FORBIDDEN`. `orderId` không phải số (ví dụ `abc`) → `404 ORDER_NOT_FOUND` (không phải `400`); quy tắc này áp dụng cho mọi đường có `{orderId}`, kể cả các đường đổi trạng thái ở mục 4.
 
 ## 4. Đổi trạng thái
 

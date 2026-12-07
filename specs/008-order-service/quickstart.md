@@ -65,4 +65,4 @@ Kiểm database (`order_db`): mỗi đơn có đủ `order_items`, dòng `order_
 
 ## 5. Smoke
 
-`scripts/smoke-008.ps1` chạy E1–E15 tự động qua Gateway (chế độ chạy từ máy host), ghi kết quả vào `specs/008-order-service/ket-qua-smoke.md`. Chạy chế độ Docker một lần khi dựng demo (quy trình gọn mục 6 điều 4).
+`scripts/smoke-008.ps1` chạy E1–E15 tự động qua Gateway (chế độ chạy từ máy host), ghi kết quả vào `specs/008-order-service/ket-qua-smoke.md`. E16 chạy tay một lần ở chế độ host (tắt tiến trình restaurant-service, hỏi sinh viên trước), ghi kết quả vào cùng tệp (tasks.md T066). Chạy chế độ Docker một lần khi dựng demo (quy trình gọn mục 6 điều 4).

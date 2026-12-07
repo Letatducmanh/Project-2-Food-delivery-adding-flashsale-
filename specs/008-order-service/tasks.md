@@ -120,6 +120,7 @@
   - lỗi không dự kiến → `500 INTERNAL_ERROR`, thông báo chung, log không chứa thông báo gốc;
   - `PageResponse.validate`: `page < 0` và `size` ngoài `1..100` gom vào một `400` với đúng thông điệp của 006.
 - [ ] T012 Tạo `<main>/web/ApiError.java` (thêm `details`, `@JsonInclude(NON_NULL)`), `ApiException.java` (mang `details`), `ErrorCode.java` (đủ mã của [contracts/common.md](contracts/common.md) mục 3), `FieldError.java`, `GlobalExceptionHandler.java`, `PageResponse.java`, theo mẫu `<rmain>/web/`.
+  - `GlobalExceptionHandler`: lỗi sai kiểu tham số đường dẫn `{orderId}` (không phải số, `MethodArgumentTypeMismatchException`) → `404 ORDER_NOT_FOUND`, không phải `400` ([contracts/merchant-order-api.md](contracts/merchant-order-api.md) mục 3, [contracts/order-api.md](contracts/order-api.md) mục 3–4).
 - [ ] T013 [P] Tạo `<main>/config/OrderProperties.java` (`confirm-timeout` dương, `code-zone` là `ZoneId` hợp lệ; sai thì không khởi động), `<main>/config/ClockConfig.java` (bean `Clock.systemUTC()`), `<main>/config/RedisClientConfig.java` (`disconnectedBehavior=REJECT_COMMANDS`, như D45 của 006).
 - [ ] T014 [P] Viết `<rtest>/internal/InternalOrderLookupTest.java` (đỏ trước, [contracts/restaurant-internal-api.md](contracts/restaurant-internal-api.md) mục "Test"):
   - đủ trạng thái thô của món (`APPROVED`/`PENDING`/`REJECTED`/`REMOVED`, xóa mềm, hết món, có và không có ảnh);
@@ -159,7 +160,8 @@
   - 5 lần 500 liên tiếp → mạch mở; lời gọi thứ 6 trả `503` mà máy chủ giả **không** nhận thêm yêu cầu; sau `waitDurationInOpenState` (đặt ngắn trong test) mạch thử lại;
   - **10 lần 400 liên tiếp → mạch vẫn đóng** (bổ sung của sinh viên): mỗi lần `500 INTERNAL_ERROR`, lời gọi đúng sau đó vẫn tới máy chủ giả;
   - bulkhead đầy (21 lời gọi chậm đồng thời) → có lời gọi nhận `503` ngay;
-  - không thử lại: một lỗi tương ứng đúng một yêu cầu tới máy chủ giả.
+  - không thử lại: một lỗi tương ứng đúng một yêu cầu tới máy chủ giả;
+  - **restaurant-service tắt hẳn** (tắt máy chủ giả, kết nối bị từ chối) → `503 RESTAURANT_SERVICE_UNAVAILABLE` trong vài giây (dưới 3,5 s), không treo (SC-007).
 - [ ] T021 Tạo:
   - `<main>/restaurant/RestaurantLookupClient.java` (`@FeignClient(name = "restaurant-service")`, `GET /internal/order-lookup`);
   - `OrderLookupResult.java` (record món, quán);
@@ -199,8 +201,8 @@
   - **xóa**: xóa dòng cuối thì xóa cả trường `restaurant`; `removeLines` loại đúng các dòng chỉ định;
   - **hạn**: mỗi lần ghi đặt `EXPIRE` 86400 (PTTL trong `(86 390 000, 86 400 000]` ms); đặt PTTL tay về 100 000 rồi **đọc** thì PTTL không tăng; khóa hết hạn thì đọc ra giỏ trống;
   - **đồng thời**: 40 luồng cùng thêm 40 món khác nhau → đúng 30 dòng, 10 lần `CART_FULL`;
-  - **Redis dừng** (dừng container trong lớp test riêng, `@DirtiesContext`) → `CartStoreUnavailableException`.
-- [ ] T026 [US1] Tạo `<main>/cart/CartScripts.java` (các script Lua: `add`, `update`, `removeLine`, `removeLines`; mỗi script kiểm luật rồi `EXPIRE` 86400), `<main>/cart/CartStore.java` (`read` bằng `HGETALL` không gia hạn, `add`, `update`, `removeLine`, `removeLines`, `clear` bằng `DEL`) và `<main>/cart/CartLine.java`.
+  - **Redis dừng** → `CartStoreUnavailableException`. Ca này nằm trong lớp test riêng, dùng **một container Redis riêng** của lớp đó, **không** dùng container chung của T007: `@DirtiesContext` chỉ làm mới context, không dựng lại container, nên dừng container chung làm hỏng các lớp test chạy sau.
+- [ ] T026 [US1] Tạo `<main>/cart/CartScripts.java` (các script Lua: `add`, `update`, `removeLine`, `removeLines`; mỗi script kiểm luật rồi `EXPIRE` 86400), `<main>/cart/CartStore.java` (`read` bằng `HGETALL` không gia hạn, `add`, `update`, `removeLine`, `removeLines`, `clear` bằng `DEL`), `<main>/cart/CartLine.java` và `<main>/cart/CartStoreUnavailableException.java` (kế thừa `ApiException`, `503 CART_STORE_UNAVAILABLE`).
 - [ ] T027 [P] [US1] Viết `<test>/cart/CartApiTest.java` kế thừa `OrderIntegrationTest` (đỏ trước, [contracts/cart-api.md](contracts/cart-api.md), US1 kịch bản 1–10):
   - **thứ tự kiểm của `POST /cart/items`**: lỗi trường → `404 DISH_NOT_FOUND` (món không có / chưa duyệt / bị gỡ / xóa mềm / quán chưa duyệt) → `409 RESTAURANT_NOT_ACCEPTING_ORDERS` (quán `PAUSED`) → `409 DISH_UNAVAILABLE` (hết món, không có `details`) → `409 CART_RESTAURANT_CONFLICT` với `details.currentRestaurant {id, name}` → `CART_QUANTITY_EXCEEDED` → `CART_FULL`;
   - **`GET /cart`**: trả giá và tên **mới** sau khi máy chủ giả đổi giá; dòng không còn bán có `available = false`, giá `null` và không tính vào `subtotal`; `total = subtotal + shippingFee`; giỏ trống trả dạng rỗng mà máy chủ giả **không** nhận yêu cầu; `expiresAt` có giá trị;
@@ -225,7 +227,7 @@
   - khóa `order:code-seq:261207` có hạn khoảng 48 giờ;
   - 100 luồng đồng thời → 100 mã khác nhau;
   - đặt tay bộ đếm về 9999 → lần kế `OrderCodeExhaustedException` (`503 ORDER_CODE_EXHAUSTED`).
-- [ ] T035 [US1] Tạo `<main>/order/OrderCodeGenerator.java` (`INCR`, `EXPIRE ... NX` 172 800 s, `ZoneId` từ `OrderProperties`).
+- [ ] T035 [US1] Tạo `<main>/order/OrderCodeGenerator.java` (`INCR`, `EXPIRE ... NX` 172 800 s, `ZoneId` từ `OrderProperties`) và `<main>/order/OrderCodeExhaustedException.java` (kế thừa `ApiException`, `503 ORDER_CODE_EXHAUSTED`).
 - [ ] T036 [US1] Tạo thực thể và kho theo [data-model.md](data-model.md) mục 1, khớp V1 + V2:
   - `<main>/order/Order.java`: `version` là cột thường, **không** `@Version` (D93); `idempotencyKey` `VARCHAR(64)`.
   - `<main>/order/OrderItem.java`, `<main>/order/OrderStatusHistory.java`.
@@ -309,7 +311,7 @@
   - `in-progress` gồm `CONFIRMED`, `PREPARING`, `DELIVERING`, sắp `created_at` tăng dần;
   - đơn của quán khác không xuất hiện; phân trang;
   - chi tiết xem được ở `COMPLETED` và `CANCELLED`;
-  - đơn quán khác → `403 FORBIDDEN`; không tồn tại → `404 ORDER_NOT_FOUND`;
+  - đơn quán khác → `403 FORBIDDEN`; không tồn tại → `404 ORDER_NOT_FOUND`; `orderId=abc` → `404 ORDER_NOT_FOUND`;
   - chủ quán chưa có đơn thì trang rỗng.
 - [ ] T052 [P] [US2] Viết `<test>/order/MerchantOrderTransitionTest.java` kế thừa `OrderIntegrationTest` (đỏ trước, FR-041–FR-047, US2 kịch bản 3–9):
   - **mỗi thao tác hợp lệ**: `200 OrderDetail`; ghi đúng cột thời điểm; `version` +1; `updated_at`; đúng một mốc lịch sử (`MERCHANT`, `actor_id`); outbox đúng bảng (`start-preparing` **không** có dòng);
@@ -377,6 +379,7 @@
 - [ ] T066 Chạy `scripts/smoke-008.ps1` ở chế độ chạy từ máy host. **Hỏi sinh viên trước** khi dựng hạ tầng hoặc nạp dữ liệu mẫu. Ghi `specs/008-order-service/ket-qua-smoke.md` (ngày, lệnh, kết quả từng bước). Không chạy chế độ Docker (để lúc dựng demo).
   - **Build image**: hỏi sinh viên. Nếu đồng ý, chạy `docker compose --profile gateway build` cho cả năm module (`discovery-server`, `api-gateway`, `identity-service`, `restaurant-service`, `order-service`), vì T004 sửa bốn Dockerfile cũ. Ghi kết quả build từng image vào `ket-qua-smoke.md`. Không đồng ý thì ghi "chưa dựng" cùng rủi ro: bốn Dockerfile cũ chưa được kiểm sau khi POM cha có module mới, có thể hỏng lúc dựng demo.
   - **Kiểm lại ca chữ hoa của G9** (T017) qua Gateway thật: `/api/restaurant-service/INTERNAL/order-lookup?dishIds=1` và `/Internal/...`. Ghi mã nhận được (kỳ vọng `404` từ restaurant-service nếu Gateway cho qua).
+  - **E16 chạy tay một lần** (chế độ host, [quickstart.md](quickstart.md) mục 4): **hỏi sinh viên trước khi tắt** tiến trình restaurant-service; có giỏ rồi đặt hàng → kỳ vọng `503 RESTAURANT_SERVICE_UNAVAILABLE` trong vài giây, giỏ còn nguyên, không có đơn mới. Ghi kết quả vào `ket-qua-smoke.md`, rồi bật lại restaurant-service.
 - [ ] T067 [P] Viết `specs/008-order-service/giai-thich-kiem-thu.md`, **một trang**: bảng truy vết từ FR, SC và 11 điểm đột biến 6A tới lớp test và task đột biến (T029–T031, T044–T047, T056–T058, T062), cùng kết quả đỏ/xanh; ghi Kết quả G9 (T017).
 - [ ] T068 [P] Cập nhật `docs/tien-do-thiet-ke-csdl.md` (CLAUDE.md bắt buộc khi xong tính năng): thêm mục ngắn "18. Tính năng 008 order-service" gồm:
   - đã xong gì, số test;
