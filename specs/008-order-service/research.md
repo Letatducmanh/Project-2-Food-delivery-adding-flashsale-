@@ -51,7 +51,9 @@ Giữ **Spring Cloud 2025.1.4** (đã ghim ở `pom.xml` gốc, CLAUDE.md); khô
 | Bulkhead | Semaphore (`enableSemaphoreDefaultBulkhead=true`), `maxConcurrentCalls` 20, `maxWaitDuration` 100 ms | Servlet đã có luồng riêng; thread pool bulkhead thêm một lớp luồng không cần |
 | Retry | Không | Thử lại khi restaurant-service quá tải làm tải tệ hơn; khách tự thử lại |
 
-Mọi lỗi của lời gọi (hết giờ, lỗi nối, mã khác 2xx, mạch mở `CallNotPermittedException`, bulkhead đầy `BulkheadFullException`) → `503 RESTAURANT_SERVICE_UNAVAILABLE` "Chưa kiểm tra được thông tin quán, vui lòng thử lại", không đổi dữ liệu (FR-003). Đường nội bộ luôn trả `200` khi chạy đúng (D83), nên mọi mã khác 2xx đều là lỗi thật, đếm vào mạch.
+**Bổ sung (sinh viên, khi lập task):** Circuit Breaker đặt `ignoreExceptions: feign.FeignException$FeignClientException`. Mã 4xx không tính vào mạch và trả `500 INTERNAL_ERROR`, vì đó là lỗi hợp đồng giữa hai service. Có test riêng.
+
+Mọi lỗi khác của lời gọi (hết giờ, lỗi nối, 5xx, mạch mở `CallNotPermittedException`, bulkhead đầy `BulkheadFullException`) → `503 RESTAURANT_SERVICE_UNAVAILABLE` "Chưa kiểm tra được thông tin quán, vui lòng thử lại", không đổi dữ liệu (FR-003). Đường nội bộ luôn trả `200` khi chạy đúng (D83), nên mọi mã khác 2xx đều là lỗi thật, đếm vào mạch.
 
 **Phương án đã loại:** fallback trả dữ liệu cũ (đặt hàng phải dùng giá mới; spec E1 yêu cầu không tạo đơn).
 

@@ -53,7 +53,7 @@ Thiếu hoặc sai `X-User-Id` → `401 UNAUTHENTICATED`; sai vai trò → `403 
 | 503 | `RESTAURANT_SERVICE_UNAVAILABLE` | Lời gọi `order-lookup` lỗi, hết giờ, mạch mở, bulkhead đầy | — |
 | 503 | `CART_STORE_UNAVAILABLE` | Redis lỗi khi thao tác giỏ hoặc đặt hàng | — |
 | 503 | `ORDER_CODE_EXHAUSTED` | Quá 9999 đơn trong ngày | — |
-| 500 | `INTERNAL_ERROR` | Lỗi không dự kiến, thông báo chung | — |
+| 500 | `INTERNAL_ERROR` | Lỗi không dự kiến, thông báo chung; cả khi `order-lookup` trả 4xx (lỗi hợp đồng, không tính vào Circuit Breaker) | — |
 
 `DISH_NOT_FOUND` khi thêm món cố ý gộp "không tồn tại" và "quán chưa duyệt", như đường công khai của 006 ẩn quán chưa duyệt.
 

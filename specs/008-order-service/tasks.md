@@ -51,12 +51,12 @@
 
 **Mục tiêu**: module `order-service` build được; Flyway chạy V1 + V2 trên PostgreSQL thật; có đồ nghề test.
 
-- [ ] T001 Thêm `<module>order-service</module>` vào `pom.xml` gốc. Tạo `order-service/pom.xml` theo mẫu `restaurant-service/pom.xml`:
+- [X] T001 Thêm `<module>order-service</module>` vào `pom.xml` gốc. Tạo `order-service/pom.xml` theo mẫu `restaurant-service/pom.xml`:
   - **dependency chính**: `spring-boot-starter-webmvc`, `-data-jpa`, `-validation`, `-flyway`, `flyway-database-postgresql`, `postgresql` (runtime), `-actuator`, `-data-redis`, `spring-cloud-starter-netflix-eureka-client`, `spring-cloud-starter-openfeign`, `spring-cloud-starter-circuitbreaker-resilience4j`, `io.github.resilience4j:resilience4j-bulkhead`. **Không ghi phiên bản** (BOM, research.md D80).
   - **dependency test**: giống restaurant-service (`-webmvc-test`, `-data-jpa-test`, `-flyway-test`, `-validation-test`, `-actuator-test`, `spring-boot-testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-postgresql`).
   - **build**: khối `resources` lấy `${project.basedir}/../database/order-service/V*.sql` vào `db/migration`; surefire `-Duser.timezone=UTC`.
   - **Không** thêm `spring-boot-starter-security`, `spring-kafka`, WebClient (`spring-boot-starter-webflux`).
-- [ ] T002 Tạo `<main>/OrderServiceApplication.java` (`@SpringBootApplication`, `@EnableFeignClients`, `@ConfigurationPropertiesScan`) và `order-service/src/main/resources/application.yml`:
+- [X] T002 Tạo `<main>/OrderServiceApplication.java` (`@SpringBootApplication`, `@EnableFeignClients`, `@ConfigurationPropertiesScan`) và `order-service/src/main/resources/application.yml`:
   - **Tên ứng dụng**: `spring.application.name: order-service` (Gateway định tuyến `lb://order-service`, Eureka đăng ký theo tên này).
   - **Cổng**: `server.port: 8086`, `management.server.port: 8087`, `management.health.redis.enabled: false`.
   - **Database**: datasource `${ORDER_DB_URL:jdbc:postgresql://localhost:5434/order_db}`, user `order_svc`, mật khẩu `${ORDER_DB_PASSWORD:order_dev_pwd}`. `ddl-auto: validate`, `open-in-view: false`, `hibernate.jdbc.time_zone: UTC`, Flyway bật.
@@ -70,33 +70,35 @@
     - `bulkhead`: `maxConcurrentCalls` 20, `maxWaitDuration` 100ms.
   - **Nghiệp vụ**: `app.order.confirm-timeout: 7m`, `app.order.code-zone: Asia/Ho_Chi_Minh`.
   - **Log**: khóa log như restaurant-service, gồm `org.hibernate.orm.jdbc.error: "OFF"` (lỗi PostgreSQL có số điện thoại, địa chỉ).
-- [ ] T003 [P] Tạo `order-service/Dockerfile` theo mẫu `restaurant-service/Dockerfile`:
+- [X] T003 [P] Tạo `order-service/Dockerfile` theo mẫu `restaurant-service/Dockerfile`:
   - COPY đủ pom của 5 module;
   - COPY `database/order-service`;
   - `mvn -pl order-service -am package -DskipTests`;
   - user `app`, `EXPOSE 8086`.
-- [ ] T004 [P] Sửa bốn Dockerfile cũ `discovery-server/Dockerfile`, `api-gateway/Dockerfile`, `identity-service/Dockerfile`, `restaurant-service/Dockerfile`: thêm dòng `COPY order-service/pom.xml order-service/` cạnh các dòng COPY pom khác (POM cha có module mới, research.md D96). Kiểm bằng `docker compose --profile gateway build` **chỉ khi sinh viên đồng ý**; nếu không, ghi "chưa dựng" ở dòng Kết quả.
-- [ ] T005 [P] Sửa `docker-compose.yml`: thêm service `order-service` ở profile `gateway`.
+- [X] T004 [P] Sửa bốn Dockerfile cũ `discovery-server/Dockerfile`, `api-gateway/Dockerfile`, `identity-service/Dockerfile`, `restaurant-service/Dockerfile`: thêm dòng `COPY order-service/pom.xml order-service/` cạnh các dòng COPY pom khác (POM cha có module mới, research.md D96). Kiểm bằng `docker compose --profile gateway build` **chỉ khi sinh viên đồng ý**; nếu không, ghi "chưa dựng" ở dòng Kết quả.
+  - **Kết quả**: đã thêm dòng COPY vào bốn Dockerfile; **chưa dựng** (chưa hỏi sinh viên, `docker compose build` để dành tới T066). Rủi ro: lỗi COPY hay build ảnh chỉ lộ ra khi dựng.
+- [X] T005 [P] Sửa `docker-compose.yml`: thêm service `order-service` ở profile `gateway`.
   - **Không** publish cổng.
   - `depends_on`: postgres, redis, discovery-server (`service_healthy`).
   - Biến môi trường: `ORDER_DB_URL=jdbc:postgresql://postgres:5432/order_db`, `ORDER_DB_PASSWORD=${ORDER_DB_PASSWORD:-order_dev_pwd}`, `REDIS_HOST=redis`, `REDIS_PORT=6379`, `EUREKA_URL`.
   - Healthcheck cổng 8087.
   - Sửa chú thích đầu tệp (danh sách service, cổng quản trị không publish).
-- [ ] T006 [P] Tạo `database/order-service/V2__order_idempotency_and_merchant_index.sql` đúng nguyên văn data-model.md mục 3:
+- [X] T006 [P] Tạo `database/order-service/V2__order_idempotency_and_merchant_index.sql` đúng nguyên văn data-model.md mục 3:
   - `ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(64)`;
   - `CREATE UNIQUE INDEX uq_orders_customer_idempotency ON orders (customer_id, idempotency_key) WHERE idempotency_key IS NOT NULL`;
   - `COMMENT ON COLUMN`;
   - `CREATE INDEX idx_orders_merchant_status ON orders (merchant_id, status, created_at)`.
   - **Không sửa V1.**
-- [ ] T007 Tạo hạ tầng test:
+- [X] T007 Tạo hạ tầng test:
   - `<test>/support/OrderIntegrationTest.java`: lớp cha `@SpringBootTest` + `@AutoConfigureMockMvc`; PostgreSQL 16 và Redis 8 bằng Testcontainers, dùng chung mỗi JVM; `eureka.client.enabled=false`; `spring.cloud.discovery.client.simple.instances.restaurant-service[0].uri` trỏ tới máy chủ giả; tiện ích `asCustomer(id)` và `asMerchant(id)` gắn `X-User-Id` và `X-User-Roles`.
   - `<test>/support/FakeRestaurantServer.java`: máy chủ giả dùng `com.sun.net.httpserver.HttpServer` của JDK (D82). Nạp được dữ liệu món và quán, ép trả 4xx, 5xx, chậm N ms, đếm số yêu cầu nhận được.
   - `<test>/support/MutableClock.java`: `Clock` đổi được trong test.
   - `order-service/src/test/resources/application-test.yml`.
-- [ ] T008 Viết `<test>/SchemaMigrationTest.java`:
+- [X] T008 Viết `<test>/SchemaMigrationTest.java`:
   - context khởi động, Flyway áp **V1 và V2**, Hibernate `validate` đạt;
   - có cột `orders.idempotency_key` và hai chỉ mục mới;
   - chèn hai đơn cùng `(customer_id, idempotency_key)` bằng JDBC thì vi phạm `uq_orders_customer_idempotency`; khóa `NULL` hai lần thì không vi phạm.
+  - **Kết quả**: 6 test, 0 lỗi (PostgreSQL 16 qua Testcontainers). Ghi chú T007: `OrderIntegrationTest` gọi service thật qua `HttpClient` của JDK (`RANDOM_PORT`) thay cho `@AutoConfigureMockMvc`, theo mẫu restaurant-service, để đường lạ như `//cart` đi qua Tomcat thật.
 
 **Điểm commit gợi ý (Phase 1):** `feat(008): module order-service, migration V2, Docker và hạ tầng test (Phase 1)`
 
@@ -106,23 +108,23 @@
 
 **Mục tiêu**: mọi khối dùng chung cho US1–US3 chạy và có test. **Chặn** mọi user story.
 
-- [ ] T009 [P] Viết `<test>/security/RoleInterceptorTest.java` (đỏ trước, research.md D90, [contracts/common.md](contracts/common.md) mục 1):
+- [X] T009 [P] Viết `<test>/security/RoleInterceptorTest.java` (đỏ trước, research.md D90, [contracts/common.md](contracts/common.md) mục 1):
   - `/cart`, `/cart/items/x`, `/orders`, `/orders/1/cancel` cần `CUSTOMER`;
   - `/merchant/orders`, `/merchant/orders/1/confirm` cần `MERCHANT`;
   - thiếu, rỗng, `0`, âm, chữ, vượt `long` ở `X-User-Id` → `401 UNAUTHENTICATED`, và 401 đứng **trước** 403;
   - sai vai trò → `403 FORBIDDEN`;
   - `X-User-Roles` có khoảng trắng và nhiều vai trò vẫn đọc đúng;
   - so khớp đường bằng `PathPattern`, nên `/cart/` hay `//cart` không lọt được.
-- [ ] T010 Tạo `<main>/security/CurrentUser.java`, `CurrentUserResolver.java`, `RoleInterceptor.java` theo mẫu `<rmain>/security/` với bảng luật của D90, và `<main>/config/WebConfig.java` đăng ký chúng.
-- [ ] T011 [P] Viết `<test>/web/ErrorEnvelopeTest.java` (đỏ trước, D91):
+- [X] T010 Tạo `<main>/security/CurrentUser.java`, `CurrentUserResolver.java`, `RoleInterceptor.java` theo mẫu `<rmain>/security/` với bảng luật của D90, và `<main>/config/WebConfig.java` đăng ký chúng.
+- [X] T011 [P] Viết `<test>/web/ErrorEnvelopeTest.java` (đỏ trước, D91):
   - phong bì có `code`, `message`, `timestamp`, `traceId`; `errors` chỉ khi có lỗi trường; `details` chỉ khi có;
   - JSON hỏng → `400 VALIDATION_ERROR`; đường không có → `404 NOT_FOUND`; sai phương thức → `405`;
   - lỗi không dự kiến → `500 INTERNAL_ERROR`, thông báo chung, log không chứa thông báo gốc;
   - `PageResponse.validate`: `page < 0` và `size` ngoài `1..100` gom vào một `400` với đúng thông điệp của 006.
-- [ ] T012 Tạo `<main>/web/ApiError.java` (thêm `details`, `@JsonInclude(NON_NULL)`), `ApiException.java` (mang `details`), `ErrorCode.java` (đủ mã của [contracts/common.md](contracts/common.md) mục 3), `FieldError.java`, `GlobalExceptionHandler.java`, `PageResponse.java`, theo mẫu `<rmain>/web/`.
+- [X] T012 Tạo `<main>/web/ApiError.java` (thêm `details`, `@JsonInclude(NON_NULL)`), `ApiException.java` (mang `details`), `ErrorCode.java` (đủ mã của [contracts/common.md](contracts/common.md) mục 3), `FieldError.java`, `GlobalExceptionHandler.java`, `PageResponse.java`, theo mẫu `<rmain>/web/`.
   - `GlobalExceptionHandler`: lỗi sai kiểu tham số đường dẫn `{orderId}` (không phải số, `MethodArgumentTypeMismatchException`) → `404 ORDER_NOT_FOUND`, không phải `400` ([contracts/merchant-order-api.md](contracts/merchant-order-api.md) mục 3, [contracts/order-api.md](contracts/order-api.md) mục 3–4).
-- [ ] T013 [P] Tạo `<main>/config/OrderProperties.java` (`confirm-timeout` dương, `code-zone` là `ZoneId` hợp lệ; sai thì không khởi động), `<main>/config/ClockConfig.java` (bean `Clock.systemUTC()`), `<main>/config/RedisClientConfig.java` (`disconnectedBehavior=REJECT_COMMANDS`, như D45 của 006).
-- [ ] T014 [P] Viết `<rtest>/internal/InternalOrderLookupTest.java` (đỏ trước, [contracts/restaurant-internal-api.md](contracts/restaurant-internal-api.md) mục "Test"):
+- [X] T013 [P] Tạo `<main>/config/OrderProperties.java` (`confirm-timeout` dương, `code-zone` là `ZoneId` hợp lệ; sai thì không khởi động), `<main>/config/ClockConfig.java` (bean `Clock.systemUTC()`), `<main>/config/RedisClientConfig.java` (`disconnectedBehavior=REJECT_COMMANDS`, như D45 của 006).
+- [X] T014 [P] Viết `<rtest>/internal/InternalOrderLookupTest.java` (đỏ trước, [contracts/restaurant-internal-api.md](contracts/restaurant-internal-api.md) mục "Test"):
   - đủ trạng thái thô của món (`APPROVED`/`PENDING`/`REJECTED`/`REMOVED`, xóa mềm, hết món, có và không có ảnh);
   - đủ trạng thái của quán (`PENDING`/`APPROVED`/`REJECTED` × `OPEN`/`PAUSED`), `ownerId`, `deliveryFee`;
   - hai quán trong một lần gọi; mã không tồn tại thì vắng mặt; trùng mã được gộp;
@@ -131,29 +133,32 @@
   - phản hồi **không** có khóa tệp ảnh, số điện thoại, địa chỉ;
   - không cần `X-User-*`;
   - Redis dừng vẫn trả đúng, và đổi giá rồi gọi lại thấy giá mới ngay (không đệm).
-- [ ] T015 Tạo `<rmain>/internal/InternalOrderLookupController.java`, `OrderLookupQuery.java` (một truy vấn `dishes` nối `restaurants`, `@Transactional(readOnly = true)`, **không** dùng `PublicCache`), `OrderLookupResponse.java` (record theo hợp đồng). Kiểm `RoleInterceptor` của restaurant-service **không** có luật cho `/internal/**`.
-- [ ] T016 [P] Viết `<gtest>/security/InternalPathsDeniedTest.java` (đỏ trước, G1–G4 của [contracts/gateway-delta.md](contracts/gateway-delta.md)):
+- [X] T015 Tạo `<rmain>/internal/InternalOrderLookupController.java`, `OrderLookupQuery.java` (một truy vấn `dishes` nối `restaurants`, `@Transactional(readOnly = true)`, **không** dùng `PublicCache`), `OrderLookupResponse.java` (record theo hợp đồng). Kiểm `RoleInterceptor` của restaurant-service **không** có luật cho `/internal/**`.
+  - **Kết quả**: T014 26/26 xanh (đỏ trước: 25 thất bại, 1 lỗi). `RoleInterceptor` của restaurant-service chỉ có luật `/restaurants/me`, `/restaurants/me/**`, `/admin/**`, không có `/internal/**`. Truy vấn dùng `NamedParameterJdbcTemplate` (như `PublicDishQuery` của 006); controller tự kiểm `dishIds` để mọi lỗi (thiếu, rỗng, sai, quá 31) đều trả `errors[].field = dishIds`.
+- [X] T016 [P] Viết `<gtest>/security/InternalPathsDeniedTest.java` (đỏ trước, G1–G4 của [contracts/gateway-delta.md](contracts/gateway-delta.md)):
   - `GET`, `POST`, `HEAD` tới `/api/restaurant-service/internal/order-lookup?dishIds=1`, không token và có token `CUSTOMER`/`MERCHANT`/`ADMIN` → `403 FORBIDDEN`;
   - máy chủ giả **không** nhận yêu cầu nào;
   - `/api/restaurant-service/internal`, `/api/order-service/internal/x/y` → `403`;
   - đường công khai và đường MERCHANT của restaurant-service không hồi quy.
-- [ ] T017 [P] Viết `<gtest>/security/InternalPathVariantsTest.java` (**G9**, bổ sung của sinh viên):
+- [X] T017 [P] Viết `<gtest>/security/InternalPathVariantsTest.java` (**G9**, bổ sung của sinh viên):
   - các biến dạng: `/api/restaurant-service//internal/order-lookup`, `/api/restaurant-service/./internal/order-lookup`, `/api/restaurant-service/restaurants/../internal/order-lookup`, `/api/restaurant-service/restaurants/%2e%2e/internal/order-lookup`, `/api/restaurant-service/%69nternal/order-lookup`, `/api/restaurant-service/INTERNAL/order-lookup`, `/api/restaurant-service/Internal/order-lookup`;
   - mỗi biến dạng thử khi không token và có token `CUSTOMER`;
   - kỳ vọng: `403` hoặc `400`, máy chủ giả **không** nhận yêu cầu.
   - **Ca nào trượt thì ghi rõ trong dòng Kết quả và báo cáo cuối**: tên ca, mã nhận được, máy chủ giả có nhận không. **Không sửa Gateway** ngoài T019. Ca trượt đánh dấu `@Disabled("G9: <lý do>, xem tasks.md T017")` để Phase sau vẫn chạy, kèm ghi chú.
   - **Ca chữ hoa** (`/INTERNAL`, `/Internal`) nếu trượt: chỉ ghi kết quả, kèm ghi chú rằng restaurant-service so khớp đường dẫn phân biệt hoa thường, nên kỳ vọng service thật trả `404`. **Không thêm luật chặn mới ở Gateway.** Kiểm lại ở T066 qua Gateway thật.
-- [ ] T018 [P] Viết `<gtest>/security/OrderRoutesTest.java` (đỏ trước, G5–G8):
+  - **Kết quả G9** (đo 2026-12-07, sau T019): `//internal`, `/./internal`, `/restaurants/../internal`, `/restaurants/%2e%2e/internal` → `400` (tường lửa của Spring Security), không chuyển tiếp; `/%69nternal` → `403 FORBIDDEN` (`denied-paths` khớp sau khi giải mã), không chuyển tiếp; cả hai trường hợp không token và token `CUSTOMER`. **Trượt 4 ca chữ hoa**: `/INTERNAL/order-lookup` và `/Internal/order-lookup` không token → `401` (không chuyển tiếp); có token `CUSTOMER` → máy chủ giả **nhận** yêu cầu (trả `404` vì không có đường chữ hoa). Lý do: `denied-paths` so khớp phân biệt hoa thường. Đã đánh dấu `@Disabled` (`upperCaseVariantsAreBlocked`); không thêm luật Gateway; restaurant-service thật so khớp phân biệt hoa thường nên kỳ vọng `404`, kiểm lại ở T066.
+- [X] T018 [P] Viết `<gtest>/security/OrderRoutesTest.java` (đỏ trước, G5–G8):
   - `CUSTOMER` qua được `/cart`, `/cart/items/x`, `/orders`, `/orders/1/cancel` (máy chủ giả nhận `X-User-Roles: CUSTOMER`); `MERCHANT`, `ADMIN` ở các đường đó → `403`;
   - `MERCHANT` qua được `/merchant/orders/pending`, `/merchant/orders/1/confirm`; `CUSTOMER` ở các đường đó → `403`;
   - không token → `401`.
-- [ ] T019 Sửa `api-gateway/src/main/resources/application.yml` theo [contracts/gateway-delta.md](contracts/gateway-delta.md) mục 2, 3, 5:
+- [X] T019 Sửa `api-gateway/src/main/resources/application.yml` theo [contracts/gateway-delta.md](contracts/gateway-delta.md) mục 2, 3, 5:
   - `denied-paths` thêm `/api/*/internal` và `/api/*/internal/**`;
   - thêm sáu luật vai trò của order-service;
   - thêm chú thích cảnh báo.
   - Kiểm `api-gateway/src/test/resources/application-test.yml`: khóa nào tệp test ghi đè (`denied-paths`, `role-rules`) thì sửa cả ở đó.
   - Chạy T016, T018 cho xanh và T017, ghi Kết quả G9.
-- [ ] T020 [P] Viết `<test>/restaurant/RestaurantLookupClientTest.java` (đỏ trước, D81, D82, dùng `FakeRestaurantServer`):
+  - **Kết quả**: `application-test.yml` chỉ ghi đè `public-paths` (không ghi đè `denied-paths`, `role-rules`) nên không sửa. T016 20/20, T018 60/60 xanh; T017 10 ca xanh, 4 ca chữ hoa `@Disabled` (xem dòng Kết quả G9 ở T017). Trước T019: T016 đỏ 17/20, T018 đỏ 30/60 (ca 403), G9 đỏ 6/14. Thêm `RequestRecorder` (WebFilter ghi đường dẫn thô) vào máy chủ giả `mockservice/` và mở đường echo `/cart/**`, `/orders/**`, `/merchant/**`, `/internal/**` để khẳng định "máy chủ giả không nhận".
+- [X] T020 [P] Viết `<test>/restaurant/RestaurantLookupClientTest.java` (đỏ trước, D81, D82, dùng `FakeRestaurantServer`):
   - dữ liệu đúng được ánh xạ đủ trường;
   - 500 → `503 RESTAURANT_SERVICE_UNAVAILABLE`;
   - chậm 2,5 s → `503` trong khoảng 2–3,5 s;
@@ -162,16 +167,18 @@
   - bulkhead đầy (21 lời gọi chậm đồng thời) → có lời gọi nhận `503` ngay;
   - không thử lại: một lỗi tương ứng đúng một yêu cầu tới máy chủ giả;
   - **restaurant-service tắt hẳn** (tắt máy chủ giả, kết nối bị từ chối) → `503 RESTAURANT_SERVICE_UNAVAILABLE` trong vài giây (dưới 3,5 s), không treo (SC-007).
-- [ ] T021 Tạo:
+- [X] T021 Tạo:
   - `<main>/restaurant/RestaurantLookupClient.java` (`@FeignClient(name = "restaurant-service")`, `GET /internal/order-lookup`);
   - `OrderLookupResult.java` (record món, quán);
   - `RestaurantLookup.java`: bắt `CallNotPermittedException`, `BulkheadFullException`, `FeignServerException`, `RetryableException`, `TimeoutException` → `503`; `FeignClientException` → `500 INTERNAL_ERROR`; log không chứa thân phản hồi;
   - hàm `findLookup(Collection<Long> dishIds)`.
   - Chạy T020 cho xanh. Nếu thuộc tính `resilience4j.*` không được đọc (rủi ro D80), ghi lại và cấu hình bằng `Customizer<Resilience4JCircuitBreakerFactory>`; không đổi ngưỡng.
-- [ ] T022 Điểm kiểm Phase 2:
+  - **Kết quả**: T020 10/10 xanh (đỏ trước: chưa biên dịch được). Thuộc tính `resilience4j.*` **được đọc** (`resilience4j-spring-boot3` 2.3.0 đi theo `spring-cloud-starter-circuitbreaker-resilience4j` 5.0.3): ca `theLiveConfigurationIsThatOfD81` đọc cấu hình đang chạy (COUNT_BASED 10, tối thiểu 5, 50 %, chậm 2 s/100 %, nửa mở 2, bỏ qua 4xx, TimeLimiter 3 s, bulkhead 20/100 ms), nên **không** cần `Customizer`. 10 lần 400 → mạch đóng, 0 lỗi được đếm; máy chủ tắt hẳn → 503 trong khoảng 0,1 s. Ngoài danh sách của T021: ngoại lệ khác không dự kiến của lời gọi cũng trả 503 (D81 "mọi lỗi khác của lời gọi").
+- [X] T022 Điểm kiểm Phase 2:
   - chạy `.\mvnw.cmd -pl order-service test`, `-pl restaurant-service test`, `-pl api-gateway test`; ghi số test và số lỗi;
   - tìm `RestTemplate`, `WebClient` trong `order-service/src/main` phải **không** có;
   - ghi Kết quả G9.
+  - **Kết quả** (2026-12-07): order-service 101 test, 0 lỗi; restaurant-service 2424 test, 0 lỗi; api-gateway 528 test, 0 lỗi, 1 bỏ qua (phương thức `@Disabled` gồm 4 ca chữ hoa của G9). Không có `RestTemplate`, `WebClient` trong `order-service/src/main`. G9: xem dòng Kết quả của T017.
 
 **Điểm commit gợi ý (Phase 2):** `feat(008): danh tính, phong bì lỗi, đường nội bộ restaurant-service, Gateway chặn /internal và luật vai trò, Feign có Circuit Breaker (Phase 2)`
 

@@ -1,18 +1,21 @@
-# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service, restaurant-service.
+# Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service,
+# restaurant-service, order-service.
 #
 # Hai chế độ:
 #   Mặc định (phát triển): docker compose up -d --build
-#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service và restaurant-service
-#       (ba service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
+#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service, restaurant-service
+#       và order-service (bốn service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
 #   Demo / kiểm thử tích hợp: docker compose --profile gateway up -d --build
-#       dựng thêm api-gateway, identity-service và restaurant-service trong container (cùng nhóm service ứng dụng).
+#       dựng thêm api-gateway, identity-service, restaurant-service và order-service trong container (cùng nhóm service
+#       ứng dụng).
 # Dừng:       docker compose down         (giữ dữ liệu; thêm --profile gateway nếu đã bật gateway)
 # Xóa sạch:   docker compose down -v      (xóa cả dữ liệu; bắt buộc sau khi sửa database/postgres-init
 #                                          vì script khởi tạo chỉ chạy lần đầu)
 #
 # Biến môi trường lấy từ tệp .env (mẫu: .env.example). Chỉ bind 127.0.0.1; các service nghiệp vụ
 # về sau KHÔNG mở cổng ra máy host (identity-service chỉ nối được qua Gateway trong mạng Docker). Cổng quản trị
-# 8081 của discovery-server và api-gateway, 8083 của identity-service, 8085 của restaurant-service không publish.
+# 8081 của discovery-server và api-gateway, 8083 của identity-service, 8085 của restaurant-service, 8087 của
+# order-service không publish.
 # Chạy trước lần đầu: .\scripts\gen-dev-keys.ps1 (tạo secrets/jwt-public.pem cho api-gateway và
 # secrets/jwt-private.pem cho identity-service).
 
@@ -205,6 +208,36 @@ services:
       - restaurant_images:/data/restaurant-images
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  order-service:
+    # Tính năng 008. Cùng nhóm service ứng dụng: chỉ dựng khi dùng --profile gateway. KHÔNG publish cổng:
+    # chỉ Gateway trong mạng Docker nối tới (8086 là API, 8087 là cổng quản trị cho healthcheck).
+    # Gọi restaurant-service qua Eureka (OpenFeign) khi xem giỏ và đặt hàng; không cần chờ nó lúc khởi động.
+    profiles: ["gateway"]
+    build:
+      context: .
+      dockerfile: order-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # Redis giữ giỏ hàng và bộ đếm mã đơn
+      redis:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    environment:
+      ORDER_DB_URL: jdbc:postgresql://postgres:5432/order_db
+      # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_dev_pwd}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_URL: http://discovery-server:8761/eureka
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8087/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 12

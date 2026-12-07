@@ -1,0 +1,111 @@
+# order-service (tính năng 008). Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
+# (múi giờ Asia/Saigon bị PostgreSQL 16 từ chối). Trong Docker (Linux, UTC) không cần.
+spring:
+  application:
+    # Gateway định tuyến lb://order-service và Eureka đăng ký theo tên này
+    name: order-service
+  datasource:
+    # Cổng 5434 là cổng host của PostgreSQL trong Docker Compose; Compose đặt lại URL cho container
+    url: ${ORDER_DB_URL:jdbc:postgresql://localhost:5434/order_db}
+    username: order_svc
+    # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
+    password: ${ORDER_DB_PASSWORD:order_dev_pwd}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  # Redis giữ giỏ hàng và bộ đếm mã đơn (research.md D86, D92). Cổng 6380 là cổng host của Redis trong Docker Compose;
+  # Compose đặt lại host và cổng cho container
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      timeout: 500ms
+      connect-timeout: 500ms
+      # Không dùng kho Redis (repository); tắt để Spring Data không quét cạnh JPA
+      repositories:
+        enabled: false
+  cloud:
+    openfeign:
+      # Bọc mọi lời gọi Feign bằng Spring Cloud CircuitBreaker (Resilience4j); tên mạch chỉ gồm chữ và số
+      circuitbreaker:
+        enabled: true
+        alphanumeric-ids:
+          enabled: true
+      client:
+        config:
+          # Ngưỡng của research.md D81: nối 1 giây, đọc 2 giây
+          restaurant-service:
+            connectTimeout: 1000
+            readTimeout: 2000
+    circuitbreaker:
+      resilience4j:
+        # Bulkhead dạng semaphore thay cho thread pool mặc định (research.md D81)
+        enableSemaphoreDefaultBulkhead: true
+
+# Resilience4j (research.md D81). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do Feign báo.
+# Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 2s
+        slowCallRateThreshold: 100
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+        ignoreExceptions:
+          - feign.FeignException$FeignClientException
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 3s
+  bulkhead:
+    configs:
+      default:
+        maxConcurrentCalls: 20
+        maxWaitDuration: 100ms
+
+# Log: lỗi gốc của PostgreSQL chứa nội dung dòng bị từ chối ("Failing row contains (...)"), kể cả số điện thoại và địa chỉ
+# người nhận. Dòng lỗi của chính service (GlobalExceptionHandler) chỉ ghi tên lớp.
+logging:
+  level:
+    org.hibernate.orm.jdbc.error: "OFF"
+    # Dòng DEBUG "Resolved [...]" in ngoại lệ gốc; ghim INFO để dù ai bật DEBUG cho org.springframework.web cũng không in
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+
+server:
+  port: 8086
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose
+management:
+  server:
+    port: 8087
+  # Redis dừng chỉ làm hỏng thao tác giỏ (503 CART_STORE_UNAVAILABLE), không làm container bị đánh dấu unhealthy
+  health:
+    redis:
+      enabled: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Đăng ký bằng IP: chạy từ IDE trên Windows thì tên máy không phân giải được từ gateway/container
+    prefer-ip-address: true
+
+app:
+  order:
+    # Hạn quán xác nhận đơn COD (FR-026): chỉ lưu và hiển thị ở 008 (FR-046); phải dương
+    confirm-timeout: 7m
+    # Múi giờ của ngày trong mã đơn DH + yyMMdd + 4 số (research.md D86)
+    code-zone: Asia/Ho_Chi_Minh

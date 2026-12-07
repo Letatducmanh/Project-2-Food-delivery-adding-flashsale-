@@ -51,6 +51,7 @@ app:
 | G6 | Như G5 với `MERCHANT`, `ADMIN` | `403 FORBIDDEN` |
 | G7 | `/api/order-service/merchant/orders/pending`, `/merchant/orders/1/confirm` với `MERCHANT` | chuyển tiếp; với `CUSTOMER` → `403` |
 | G8 | Đường order-service bất kỳ không token | `401` |
+| G9 | Biến dạng đường tới `/internal` (bổ sung khi lập task): `/api/restaurant-service//internal/order-lookup`, `/api/restaurant-service/./internal/order-lookup`, `/api/restaurant-service/restaurants/../internal/order-lookup`, `/api/restaurant-service/restaurants/%2e%2e/internal/order-lookup`, `/api/restaurant-service/%69nternal/order-lookup`, `/api/restaurant-service/INTERNAL/order-lookup`, `/api/restaurant-service/Internal/order-lookup`; có và không có token | bị chặn (`403` hoặc `400`), máy chủ giả **không** nhận yêu cầu. Ca nào trượt thì ghi rõ trong báo cáo, không tự sửa Gateway ngoài phạm vi task |
 
 ## 5. Ghi chú cảnh báo
 
