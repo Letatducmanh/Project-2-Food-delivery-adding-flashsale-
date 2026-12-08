@@ -183,6 +183,8 @@ app:
     # Hai đường VNPay là TẠM; tên thật do tính năng thanh toán chốt, đổi ở đây.
     # Bốn đường identity-service (đăng ký khách hàng, đăng ký đối tác, đăng nhập, làm mới) là đường chính xác,
     # không dùng /auth/** vì sẽ mở luôn /auth/logout (đăng xuất cần đăng nhập và qua kiểm tra thu hồi).
+    # CẢNH BÁO (tính năng 008): KHÔNG BAO GIỜ đặt /internal hay /internal/** vào đây. Đường nội bộ giữa các service chỉ
+    # dành cho lời gọi trong mạng Docker; denied-paths được kiểm trước nên đằng nào cũng bị chặn.
     public-paths:
       - /api/payment-service/vnpay/ipn
       - /api/payment-service/vnpay/return
@@ -213,6 +215,10 @@ app:
     denied-paths:
       - /api/*/actuator
       - /api/*/actuator/**
+      # 008: đường nội bộ giữa các service (restaurant-service /internal/order-lookup cho order-service, research.md D84).
+      # Luôn 403, kiểm trước xác thực, mọi phương thức; route bắt-tất-cả /api/restaurant-service/** không chuyển tiếp được.
+      - /api/*/internal
+      - /api/*/internal/**
     # Đường WebSocket được đọc token từ tham số access_token trên URL
     ws-token-paths:
       - /api/*/ws/**
@@ -226,6 +232,20 @@ app:
         roles: [MERCHANT]
       - pattern: /api/restaurant-service/admin/**
         roles: [ADMIN]
+      # Tính năng 008 (order-service, research.md D90): giỏ và đơn của khách chỉ CUSTOMER, đơn của quán chỉ MERCHANT.
+      # Liệt kê cả đường gốc lẫn /** như luật của 004. order-service tự kiểm lại vai trò.
+      - pattern: /api/order-service/cart
+        roles: [CUSTOMER]
+      - pattern: /api/order-service/cart/**
+        roles: [CUSTOMER]
+      - pattern: /api/order-service/orders
+        roles: [CUSTOMER]
+      - pattern: /api/order-service/orders/**
+        roles: [CUSTOMER]
+      - pattern: /api/order-service/merchant/orders
+        roles: [MERCHANT]
+      - pattern: /api/order-service/merchant/orders/**
+        roles: [MERCHANT]
     cors:
       # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

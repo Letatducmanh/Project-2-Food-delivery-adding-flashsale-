@@ -815,3 +815,49 @@ Chi tiết và phương án đã loại ở `specs/007-anh-mo-ta-quan/research.m
 - Giao diện chủ quán và Admin (gồm trang đặt ảnh và mô tả quán).
 - Giờ mở cửa (phần còn lại của QĐ9).
 - Các việc còn treo từ 16.4: `InvalidParameterException` thành `400 VALIDATION_ERROR`, lỗi độ dài `search_text` (cần `V4`), kiểm tìm kiếm ở dữ liệu lớn, job phát outbox, dọn dữ liệu thử và đổi mật khẩu dev trước khi demo.
+
+## 18. Tính năng 008-order-service: đã xong phần cài đặt, kiểm thử và smoke (2026-12-08)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/008-order-service/` (`contracts/cart-api.md`, `order-api.md`, `merchant-order-api.md`, `restaurant-internal-api.md`, `gateway-delta.md`, `outbox-events.md`, `common.md`). Giải thích kiểm thử một trang: `giai-thich-kiem-thu.md`. Phiên bản thư viện: `docs/phien-ban-cong-nghe.md` mục 10. Smoke: `ket-qua-smoke.md`.
+
+### 18.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Service | `order-service` (cổng 8087, `order_db`, Redis, Eureka), service đầu tiên dùng OpenFeign và Circuit Breaker. Không có `spring-kafka`, `RestTemplate`, `WebClient` |
+| Giỏ hàng (US1) | Redis HASH `cart:{customerId}`, chỉ lưu quán và dòng `{dishId}\|{ghi chú}` = số lượng, không lưu giá; mọi thao tác ghi là một script Lua đặt lại hạn 24 giờ. Tối đa 30 dòng, số lượng 1–99, ghi chú tối đa 200 ký tự (chuẩn hóa NFC, bỏ khoảng trắng hai đầu), gộp dòng cùng món cùng ghi chú, một quán mỗi giỏ (`409 CART_RESTAURANT_CONFLICT`, `replaceCart`) |
+| Đặt hàng COD (US1) | `POST /orders` với `Idempotency-Key`, `expectedTotal`, người nhận và địa chỉ lưu thành bản chụp trong đơn; kiểm lại quán và món qua đường nội bộ, tính tiền, tạo đơn, dòng, mốc lịch sử và outbox `OrderCreated` trong một giao dịch; xóa giỏ sau khi xác nhận. VNPAY → `400 PAYMENT_METHOD_NOT_SUPPORTED`. Khách xem danh sách (lọc trạng thái, phân trang) và chi tiết kèm dòng thời gian |
+| Xử lý đơn của quán (US2) | `pending`, `in-progress`, chi tiết ở mọi trạng thái, `confirm`, `reject` (lý do 1–255), `start-preparing`, `start-delivering`, `complete`. Phạm vi `merchant_id = X-User-Id`, quán khác `403` |
+| Khách hủy (US3) | `POST /orders/{orderId}/cancel` khi `PENDING_CONFIRMATION`; sau đó `409` |
+| restaurant-service | Đường nội bộ `GET /internal/order-lookup` đọc thẳng database (không qua đệm), trả quán, chủ quán, phí giao, món và trạng thái |
+| api-gateway | Route `lb://order-service`, luật vai trò `CUSTOMER` cho `/cart/**`, `/orders/**`, `MERCHANT` cho `/merchant/orders/**`; `/internal/**` của mọi service bị chặn (`denied-paths`) |
+| Cấu trúc bảng | `V1` không sửa; thêm `V2__order_idempotency_and_merchant_index.sql` (cột `orders.idempotency_key`, chỉ mục duy nhất có điều kiện `uq_orders_customer_idempotency`, chỉ mục `idx_orders_merchant_status`) |
+| Kiểm thử tự động | `.\mvnw test`, 2026-12-08: **3521 test, 0 lỗi, 1 bỏ qua** (`BUILD SUCCESS`, 15 phút 26 giây): `order-service` **393**, `restaurant-service` **2424** (2398 trước 008), `api-gateway` **528** (437 trước 008; 1 bỏ qua là phương thức `@Disabled` gồm 4 ca chữ hoa của G9), `identity-service` **174**, `discovery-server` **2**. PostgreSQL 16 và Redis 8 thật qua Testcontainers; restaurant-service trong test của order-service là máy chủ giả. **11 điểm đột biến 6A, 16 lượt**, đều làm test đỏ; mã băm trước và sau ghi ở `tasks.md` |
+| Smoke | `smoke-008.ps1 -CheckDb` chế độ host (bốn service chạy từ máy host): **34 kịch bản, 34 đạt, 0 trượt**; E16 chạy tay: đặt hàng khi restaurant-service tắt → `503 RESTAURANT_SERVICE_UNAVAILABLE` sau 1,08 giây, giỏ còn nguyên, không có đơn mới. G9 chữ hoa với restaurant-service thật: `/INTERNAL/order-lookup` và `/Internal/order-lookup` có token khách trả `404` (smoke 2026-12-08), không lộ dữ liệu. Build image năm module (`docker compose --profile gateway build`): đạt. Chi tiết: `specs/008-order-service/ket-qua-smoke.md` |
+
+### 18.2 Quyết định mới
+
+| Mã | Quyết định |
+| --- | --- |
+| D80, D81 | OpenFeign 5.0.4, Resilience4j 2.3.0 (bulkhead khai báo riêng). Feign nối 1 s, đọc 2 s; TimeLimiter 3 s; Circuit Breaker cửa sổ 10 lời gọi, tối thiểu 5, ngưỡng lỗi 50 %, mở 10 s, nửa mở 2 lời gọi; Bulkhead semaphore 20 lời gọi đồng thời, chờ 100 ms; không thử lại. Lỗi 4xx (`FeignClientException`) **không** tính vào mạch và trả `500` (lỗi hợp đồng); lỗi khác → `503 RESTAURANT_SERVICE_UNAVAILABLE` |
+| D83, D84 | Đường đọc nội bộ ở restaurant-service, chặn từ ngoài bằng `denied-paths` của Gateway (kiểm trước xác thực) |
+| D86 | Mã đơn `DH` + `yyMMdd` (giờ Việt Nam) + 4 số; bộ đếm Redis `INCR order:code-seq:{yyMMdd}` hạn 48 giờ; vượt 9999 → `503 ORDER_CODE_EXHAUSTED`; trùng mã thì thử lại tối đa 3 lần, hết lượt → `500 INTERNAL_ERROR` (sinh viên chốt ở T071: lỗi hệ thống, không phải lỗi tạm thời) |
+| D87 | `Idempotency-Key` 8–64 ký tự `[A-Za-z0-9_-]`, lưu trong đơn, giữ cùng đơn, phạm vi theo khách; yêu cầu thứ hai chờ khóa dòng quá 3 s → `409 ORDER_REQUEST_IN_PROGRESS` |
+| D88, D89 | Thứ tự kiểm khi đặt hàng: khóa, thân, giỏ, quán, món, tổng tiền; ba loại `409` tách mã: `PRICE_CHANGED`, `INVALID_STATUS_TRANSITION`, `ORDER_REQUEST_IN_PROGRESS` |
+| D93 | Đổi trạng thái bằng câu cập nhật có điều kiện `WHERE id AND status AND version`, `version` tăng 1; thua khi tranh → `409` kèm trạng thái hiện tại |
+| Khi implement | Mã `415` giữ `VALIDATION_ERROR` (thêm vào `contracts/common.md` mục 3); `{orderId}` dạng hex như `0x10` được chấp nhận như số; ca chữ hoa của G9 giữ nguyên, không thêm luật Gateway (sinh viên chốt ba điểm này) |
+
+### 18.3 Hạn chế đã biết
+
+- Ảnh món trong bản chụp đơn là đường tới ảnh hiện tại của món, không phải bản chụp thật (D85): quán đổi ảnh thì đơn cũ thấy ảnh mới.
+- ĐM-01 (COD bùng hàng, đơn kẹt ở `DELIVERING`) không làm: từ `DELIVERING` chỉ có `complete`.
+- Không có khóa bí mật giữa các service: đường `/internal` chỉ được bảo vệ bằng việc Gateway chặn và mạng Docker nội bộ.
+- G9: Gateway so khớp `denied-paths` phân biệt hoa thường; `/INTERNAL/...` và `/Internal/...` có token đi qua Gateway, chỉ an toàn nhờ restaurant-service cũng phân biệt hoa thường (trả `404`). Test `upperCaseVariantsAreBlocked` để `@Disabled` có lý do.
+- Hạn xác nhận chỉ lưu và hiển thị; quán vẫn xác nhận được sau hạn; không tự hủy.
+- Thời hạn chờ Redis 500 ms dùng chung với restaurant-service; một lần chạy test từng gặp `503 CART_STORE_UNAVAILABLE` thoáng qua (ghi ở T041).
+
+### 18.4 Việc để lại
+
+- **010:** phát outbox lên Kafka (`order-events`), Idempotent Consumer, payment-service nền cho COD (đổi `paymentStatus` khi giao xong nếu spec 010 chốt).
+- **011:** VNPay, hoàn tiền, bộ lập lịch tự hủy đơn quá `confirmDeadline`, thanh toán hết hạn (`payment_deadline`).
+- **009:** giao diện khách (giỏ hàng, đặt hàng COD, đơn của tôi) dùng các hợp đồng ở `specs/008-order-service/contracts/`; màn hình đơn của quán làm bằng prompt (`docs/cat-giam-pham-vi.md`).

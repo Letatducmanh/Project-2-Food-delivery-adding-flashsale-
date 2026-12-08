@@ -20,6 +20,7 @@
 		<module>api-gateway</module>
 		<module>identity-service</module>
 		<module>restaurant-service</module>
+		<module>order-service</module>
 	</modules>
 
 	<properties>

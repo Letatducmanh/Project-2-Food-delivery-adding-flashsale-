@@ -1,0 +1,5 @@
+# Profile test của order-service. Datasource, Redis và địa chỉ của máy chủ giả restaurant-service do OrderIntegrationTest
+# đặt qua @DynamicPropertySource vì cổng chọn lúc chạy; không đặt ở đây.
+eureka:
+  client:
+    enabled: false

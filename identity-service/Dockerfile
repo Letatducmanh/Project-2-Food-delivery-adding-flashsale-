@@ -9,6 +9,7 @@ COPY api-gateway/pom.xml api-gateway/
 # của mọi module khác), nếu không build trong Docker báo thiếu module.
 COPY identity-service/pom.xml identity-service/
 COPY restaurant-service/pom.xml restaurant-service/
+COPY order-service/pom.xml order-service/
 # Migration Flyway nằm ngoài module (nguồn duy nhất của cấu trúc bảng); Maven chép vào db/migration lúc build
 # (identity-service/pom.xml, khối resources), nên phải có mặt trong tầng build.
 COPY database/identity-service database/identity-service

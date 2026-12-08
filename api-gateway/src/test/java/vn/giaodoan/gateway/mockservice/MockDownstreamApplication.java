@@ -47,6 +47,11 @@ public class MockDownstreamApplication {
             return context.getBean(MockWebSocketHandler.class);
         }
 
+        /** Bộ ghi đường dẫn mọi yêu cầu đã nhận (tính năng 008). */
+        public RequestRecorder requests() {
+            return context.getBean(RequestRecorder.class);
+        }
+
         @Override
         public void close() {
             server.disposeNow();
@@ -64,6 +69,11 @@ public class MockDownstreamApplication {
                 .handle(new ReactorHttpHandlerAdapter(handler))
                 .bindNow();
         return new Running(context, server);
+    }
+
+    @Bean
+    RequestRecorder requestRecorder() {
+        return new RequestRecorder();
     }
 
     @Bean
