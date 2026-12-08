@@ -1,4 +1,4 @@
-# Ghi chú ảnh tham chiếu – tính năng 009 (bản chờ sinh viên duyệt)
+# Ghi chú ảnh tham chiếu – tính năng 009 (đã duyệt 2026-12-08)
 
 Tám ảnh trong `docs/tham-chieu/009-khach/` **chỉ là tham chiếu bố cục và cảm giác**, không phải đặc tả. Khi ảnh khác spec thì theo `specs/009-giao-dien-dat-hang-cod/spec.md`. Không chép hình ảnh, logo, chữ hay ảnh món trong ảnh. Mọi ảnh vẽ ở bề rộng khoảng 1280px (quyết định chỉ làm máy tính, ghi chú mục 0 của `docs/frontend-quy-luat-giao-dien.md`).
 

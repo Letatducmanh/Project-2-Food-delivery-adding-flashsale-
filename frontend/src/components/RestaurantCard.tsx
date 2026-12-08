@@ -69,13 +69,16 @@ function RestaurantTile({ name, categories, rating, deliveryFee, imageUrl, opera
         <h3 className="line-clamp-2 text-base leading-6 font-semibold text-foreground">{name}</h3>
         {/* Huy hiệu ở hàng loại hình để tên quán dùng hết chiều ngang (ảnh duyệt T022). */}
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-sm leading-5 text-foreground-muted">{categories.join(" · ")}</p>
+          <p className="min-w-0 truncate text-sm leading-5 text-foreground-muted" title={categories.join(" · ")}>
+            {categories.join(" · ")}
+          </p>
           {operatingStatus ? (
             <StatusBadge domain="operating" value={operatingStatus} className="shrink-0" />
           ) : null}
         </div>
-        {/* Đánh giá trái, phí giao phải; không dùng dấu "·" để khi xuống dòng không còn dấu treo cuối dòng. */}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 pt-1 text-sm leading-5">
+        {/* Đánh giá và phí giao luôn hai dòng: để xuống dòng tự do thì "Miễn phí giao" nằm cùng dòng còn
+            "Phí giao 15.000₫" xuống dòng, các thẻ cùng hàng lệch nhau (ảnh duyệt T035). */}
+        <div className="mt-auto flex flex-col gap-0.5 pt-1 text-sm leading-5">
           <RatingLine rating={rating} />
           <span className="tabular-nums text-foreground-muted">{feeText(deliveryFee)}</span>
         </div>

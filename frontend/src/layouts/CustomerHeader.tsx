@@ -6,11 +6,12 @@ import { AccountBar } from "@/features/auth/components/AccountBar"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { isCustomer } from "@/features/auth/roles"
 import { CartButton } from "@/features/cart/components/CartButton"
+import { SearchBox } from "@/features/restaurants/components/SearchBox"
 import { cn } from "@/lib/utils"
 
 /**
  * Thanh trên DUY NHẤT của khung khách hàng (specs/009-giao-dien-dat-hang-cod/contracts/ui-routes-delta.md mục 5, D116).
- * - Giữa: ô tìm kiếm (gắn ở T027), ẩn ở `/` vì trang chủ có ô lớn riêng.
+ * - Giữa: ô tìm kiếm `SearchBox` cỡ `header` (T027), ẩn ở `/` vì trang chủ có ô lớn riêng.
  * - Phải: đang khôi phục → khung xương (chưa gọi giỏ); chưa đăng nhập → "Đăng nhập", "Đăng ký";
  *   khách hàng → "Đơn của tôi", nút giỏ, tài khoản; vai trò khác → tài khoản có dòng vai trò.
  * Mọi chỗ đọc người dùng an toàn khi `user == null`.
@@ -26,9 +27,11 @@ export function CustomerHeader() {
     <header className="border-b border-border bg-surface">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-6">
         <Logo size="lg" />
-        {/* Chỗ của ô tìm kiếm cỡ `header` (T027 điền vào); ở `/` chỉ là khoảng trống. */}
+        {/* Ô tìm kiếm cỡ `header` (T027); ở `/` chỉ là khoảng trống vì trang chủ có ô lớn riêng. */}
         {showSearch ? (
-          <div className="flex min-w-0 flex-1 justify-center" data-slot="header-search" />
+          <div className="flex min-w-0 flex-1 justify-center">
+            <SearchBox size="header" className="max-w-md" />
+          </div>
         ) : (
           <div className="flex-1" />
         )}
