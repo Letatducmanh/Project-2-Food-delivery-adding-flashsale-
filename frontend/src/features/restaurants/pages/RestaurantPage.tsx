@@ -1,20 +1,25 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Plus, Store } from "lucide-react"
 import { Link, useLocation, useNavigate, useParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useSession } from "@/features/auth/hooks/useSession"
+import { useCustomer } from "@/features/auth/hooks/useCustomer"
 import { loginRedirectState } from "@/features/auth/redirect"
-import { isCustomer } from "@/features/auth/roles"
+import type { AddToCartBody } from "@/features/cart/api/types"
+import { AddToCartDialog } from "@/features/cart/components/AddToCartDialog"
+import { CartConflictDialog } from "@/features/cart/components/CartConflictDialog"
+import { MiniCart } from "@/features/cart/components/MiniCart"
+import { useAddToCart, type AddResult } from "@/features/cart/hooks/useAddToCart"
+import { useCart } from "@/features/cart/hooks/useCart"
 import type { Menu, MenuDish } from "@/features/restaurants/api/types"
 import { CategoryNav } from "@/features/restaurants/components/CategoryNav"
 import { MenuSections, type MenuSection } from "@/features/restaurants/components/MenuSections"
 import { RestaurantHero } from "@/features/restaurants/components/RestaurantHero"
 import { useMenu, useRestaurant } from "@/features/restaurants/hooks/useRestaurant"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
-import { ApiError } from "@/lib/errors"
+import { ApiError, normalizeAxiosError } from "@/lib/errors"
 
 /** Mã quán trên URL: số nguyên dương (an toàn trong JavaScript); sai → `null`, không gọi server. */
 function parseRestaurantId(raw: string | undefined): number | null {
@@ -40,26 +45,81 @@ function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.code === "RESTAURANT_NOT_FOUND")
 }
 
-/** Câu hiện tại chỗ cạnh nút "Thêm" ở P1 (T034); T041 thay bằng lời gọi thêm giỏ thật. */
-interface AddNotice {
+/** Tài khoản không phải khách hàng bấm "Thêm": câu tại chỗ cạnh nút, không gọi server (T034). */
+interface RoleNotice {
   dishId: number
   text: string
 }
 
+const ADDED_NOTICE_MS = 3000
+
 /**
- * Trang quán `/quan/:id` (ảnh 03; FR-004, FR-012, FR-017–FR-019; US1 kịch bản 12–18; US2 kịch bản 1, 6).
- * Bố cục 3 cột `[220px_1fr_300px]`: danh mục, thực đơn, cột phải để dành cho khung giỏ (T042).
+ * Trang quán `/quan/:id` (ảnh 03; FR-004, FR-012, FR-017–FR-024; US1 kịch bản 12–18; US2 kịch bản 1–10).
+ * Bố cục 3 cột `[220px_1fr_300px]`: danh mục, thực đơn, khung giỏ (chỉ khách hàng).
+ * "Thêm": chưa đăng nhập → đăng nhập rồi quay lại; khách hàng → hộp thoại thêm món; giỏ quán khác → hộp thoại đổi quán.
  */
 export function RestaurantPage() {
   const { id: rawId } = useParams()
   const id = parseRestaurantId(rawId)
   const restaurant = useRestaurant(id)
   const menu = useMenu(id)
-  const session = useSession()
+  const customer = useCustomer()
+  const cart = useCart()
+  const add = useAddToCart(id ?? 0)
   const navigate = useNavigate()
   const location = useLocation()
-  const [notice, setNotice] = useState<AddNotice | null>(null)
+  const [roleNotice, setRoleNotice] = useState<RoleNotice | null>(null)
+  const [addTarget, setAddTarget] = useState<MenuDish | null>(null)
+  const [addError, setAddError] = useState<string | null>(null)
+  const [replaceError, setReplaceError] = useState<string | undefined>(undefined)
+  /** Tên món đang chờ đổi quán, để báo "Đã thêm" sau khi đồng ý. */
+  const [replacingName, setReplacingName] = useState<string | null>(null)
+  const [added, setAdded] = useState<{ seq: number; text: string } | null>(null)
   const sections = useMemo(() => (menu.data ? buildSections(menu.data) : []), [menu.data])
+
+  // "Đã thêm {món} vào giỏ" tự ẩn sau 3 giây (T041).
+  useEffect(() => {
+    if (!added) return
+    const timer = window.setTimeout(() => setAdded(null), ADDED_NOTICE_MS)
+    return () => window.clearTimeout(timer)
+  }, [added])
+
+  function announce(name: string) {
+    setAdded((prev) => ({ seq: (prev?.seq ?? 0) + 1, text: `Đã thêm ${name} vào giỏ` }))
+  }
+
+  function afterAdd(result: AddResult | undefined, name: string) {
+    if (!result) return
+    if (result.kind === "added") {
+      setAddTarget(null)
+      announce(name)
+    } else {
+      // Xung đột: đóng hộp thoại thêm món, `CartConflictDialog` mở theo `add.conflict`.
+      setAddTarget(null)
+      setReplaceError(undefined)
+      setReplacingName(name)
+    }
+  }
+
+  function submitAdd(body: AddToCartBody) {
+    const name = addTarget?.name ?? ""
+    setAddError(null)
+    add.submit(body).then(
+      (result) => afterAdd(result, name),
+      (error: unknown) => setAddError(commerceErrorMessage(normalizeAxiosError(error), "addToCart"))
+    )
+  }
+
+  function confirmReplace() {
+    setReplaceError(undefined)
+    add.confirmReplace().then(
+      (result) => {
+        if (result?.kind === "added") announce(replacingName ?? "")
+        setReplacingName(null)
+      },
+      (error: unknown) => setReplaceError(commerceErrorMessage(normalizeAxiosError(error), "addToCart"))
+    )
+  }
 
   if (id === null || isNotFound(restaurant.error) || isNotFound(menu.error)) {
     return (
@@ -102,19 +162,19 @@ export function RestaurantPage() {
 
   const paused = restaurant.data.operatingStatus === "PAUSED"
 
-  /** P1: chưa đặt món thật. Chưa đăng nhập → đăng nhập rồi quay lại đúng trang quán. */
+  /** Chưa đăng nhập → đăng nhập rồi quay lại đúng trang quán; khách hàng → hộp thoại thêm món. */
   function onAdd(dish: MenuDish) {
-    if (session.status === "restoring") return
-    if (session.status !== "authenticated") {
+    if (customer.status === "restoring") return
+    if (customer.status !== "authenticated") {
       navigate("/dang-nhap", { state: loginRedirectState(location) })
       return
     }
-    setNotice({
-      dishId: dish.id,
-      text: isCustomer(session.roles)
-        ? "Đặt món sẽ có ở bước sau"
-        : "Chỉ tài khoản khách hàng mới đặt món được",
-    })
+    if (!customer.isCustomer) {
+      setRoleNotice({ dishId: dish.id, text: "Chỉ tài khoản khách hàng mới đặt món được" })
+      return
+    }
+    setAddError(null)
+    setAddTarget(dish)
   }
 
   return (
@@ -134,7 +194,7 @@ export function RestaurantPage() {
             renderAction={(dish) => (
               <div className="flex items-center gap-3">
                 <span aria-live="polite" className="text-sm leading-5 text-foreground-muted">
-                  {notice?.dishId === dish.id ? notice.text : ""}
+                  {roleNotice?.dishId === dish.id ? roleNotice.text : ""}
                 </span>
                 <Button variant="outline" size="sm" disabled={paused} onClick={() => onAdd(dish)}>
                   <Plus aria-hidden="true" />
@@ -144,10 +204,42 @@ export function RestaurantPage() {
               </div>
             )}
           />
-          {/* Cột phải: khung giỏ hàng ở P2 (T042). */}
-          <div />
+          {/* Cột phải: khung giỏ (chỉ khách hàng); `self-stretch` để khung `sticky` dính khi cuộn. */}
+          <div className="self-stretch">
+            {customer.isCustomer ? (
+              <MiniCart
+                restaurantId={id}
+                cart={cart.data}
+                isLoading={cart.isPending}
+                isError={cart.isError}
+                onRetry={() => void cart.refetch()}
+                notice={added?.text ?? null}
+              />
+            ) : null}
+          </div>
         </div>
       )}
+
+      <AddToCartDialog
+        dish={addTarget}
+        onOpenChange={(open) => {
+          if (!open) setAddTarget(null)
+        }}
+        onSubmit={submitAdd}
+        pending={add.isPending}
+        error={addError}
+      />
+      <CartConflictDialog
+        open={add.conflict !== null}
+        currentRestaurant={add.conflict?.currentRestaurant ?? null}
+        pending={add.isPending}
+        error={replaceError}
+        onConfirm={confirmReplace}
+        onCancel={() => {
+          add.cancelReplace()
+          setReplacingName(null)
+        }}
+      />
     </div>
   )
 }
