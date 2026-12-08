@@ -11,7 +11,7 @@ import type { AddToCartBody } from "@/features/cart/api/types"
 import { AddToCartDialog } from "@/features/cart/components/AddToCartDialog"
 import { CartConflictDialog } from "@/features/cart/components/CartConflictDialog"
 import { MiniCart } from "@/features/cart/components/MiniCart"
-import { useAddToCart, type AddResult } from "@/features/cart/hooks/useAddToCart"
+import { blocksAddToCart, useAddToCart, type AddResult } from "@/features/cart/hooks/useAddToCart"
 import { useCart } from "@/features/cart/hooks/useCart"
 import type { Menu, MenuDish } from "@/features/restaurants/api/types"
 import { CategoryNav } from "@/features/restaurants/components/CategoryNav"
@@ -71,6 +71,8 @@ export function RestaurantPage() {
   const [roleNotice, setRoleNotice] = useState<RoleNotice | null>(null)
   const [addTarget, setAddTarget] = useState<MenuDish | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
+  /** Món hết hoặc quán nghỉ khi thêm: khóa nút của hộp thoại đang mở; mở lại thì bỏ khóa. */
+  const [addBlocked, setAddBlocked] = useState(false)
   const [replaceError, setReplaceError] = useState<string | undefined>(undefined)
   /** Tên món đang chờ đổi quán, để báo "Đã thêm" sau khi đồng ý. */
   const [replacingName, setReplacingName] = useState<string | null>(null)
@@ -106,7 +108,11 @@ export function RestaurantPage() {
     setAddError(null)
     add.submit(body).then(
       (result) => afterAdd(result, name),
-      (error: unknown) => setAddError(commerceErrorMessage(normalizeAxiosError(error), "addToCart"))
+      (error: unknown) => {
+        const apiError = normalizeAxiosError(error)
+        setAddError(commerceErrorMessage(apiError, "addToCart"))
+        setAddBlocked(blocksAddToCart(apiError))
+      }
     )
   }
 
@@ -174,6 +180,7 @@ export function RestaurantPage() {
       return
     }
     setAddError(null)
+    setAddBlocked(false)
     setAddTarget(dish)
   }
 
@@ -228,6 +235,7 @@ export function RestaurantPage() {
         onSubmit={submitAdd}
         pending={add.isPending}
         error={addError}
+        blocked={addBlocked}
       />
       <CartConflictDialog
         open={add.conflict !== null}

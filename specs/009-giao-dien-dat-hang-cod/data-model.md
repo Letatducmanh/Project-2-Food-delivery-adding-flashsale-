@@ -189,7 +189,7 @@ Giá trị đầu: sáu chuỗi rỗng (không nhớ lần trước). `toPlaceOr
 | Domain | Giá trị → nhãn (tông) |
 |---|---|
 | `operating` | `OPEN` → "Đang mở" (`success`); `PAUSED` → "Tạm nghỉ" (`neutral`) |
-| `orderPayment` | `UNPAID` → "Chưa thanh toán" (`warning`); `PAID` → "Đã thanh toán" (`success`); `REFUNDED` → "Đã hoàn tiền" (`info-light`) |
+| `orderPayment` | `UNPAID` → "Chưa thanh toán" (`warning`); `PAID` → "Đã thanh toán" (`success`); `REFUNDED` → "Đã hoàn tiền" (`info-light`). Trang chi tiết đơn: `paymentMethod = "COD"` chỉ hiện "Thanh toán khi nhận hàng (COD)", không kèm nhãn `orderPayment`; phương thức khác hiện "{phương thức} · {nhãn orderPayment}" |
 | `PAYMENT_METHOD_LABELS` | `COD` → "Thanh toán khi nhận hàng (COD)"; `VNPAY` → "VNPay" |
 
 ## 9. Khóa truy vấn (D102)

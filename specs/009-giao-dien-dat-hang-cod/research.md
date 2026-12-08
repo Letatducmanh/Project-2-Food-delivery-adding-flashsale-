@@ -311,3 +311,10 @@ Món `available=false`: dùng trạng thái `soldOut` sẵn có của `DishCard`
 ## D126. Phiên bản công cụ (tra `frontend/package.json` và `node_modules`, 2026-12-08)
 
 React 19.3.1, React Router 8.5.1, TanStack Query 5.108.0, Axios 1.21.1, zod 4.6.7, react-hook-form 7.92.0, `@hookform/resolvers` ^7.0.7, Tailwind CSS 4.3.5, `radix-ui` 1.8.1, lucide-react 1.74.0, shadcn CLI ^4.23.0 (kiểu `radix-nova`), Vite 8.3.8, TypeScript 7.0.2, Vitest 5.1.0, jsdom ^31.0.1, Testing Library React ^16.3.3, oxlint ^1.90.0. Không đổi phiên bản nào.
+
+## D127. Gateway cho phép header `Idempotency-Key` (ngoại lệ của FR-036, sinh viên duyệt 2026-12-08)
+
+- **Quyết định**: thêm đúng một giá trị `"Idempotency-Key"` vào `setAllowedHeaders` của `api-gateway/src/main/java/vn/giaodoan/gateway/config/CorsConfig.java`, kèm test mới `api-gateway/src/test/java/vn/giaodoan/gateway/config/CorsConfigTest.java` (preflight từ `http://localhost:5173` với `Access-Control-Request-Headers: idempotency-key` trả 200 và `Access-Control-Allow-Headers` có `Idempotency-Key`; header lạ vẫn bị từ chối 403).
+- **Lý do**: `POST /api/order-service/orders` bắt buộc header `Idempotency-Key` (D105) nên trình duyệt gửi preflight; Gateway chỉ cho `Authorization`, `Content-Type`, `X-Correlation-Id` nên preflight bị chặn ("Request header field idempotency-key is not allowed by Access-Control-Allow-Headers in preflight response") và đặt hàng từ giao diện thất bại như mất mạng. Phát hiện khi chụp ảnh P3 (T060); script và test đơn vị không thấy vì không qua trình duyệt.
+- **Phạm vi**: không đổi phương thức, nguồn gốc, header lộ hay thứ tự bộ lọc. Hợp đồng `specs/001-nen-tang-he-thong/contracts/gateway-http.md` và `specs/003-giao-dien-xac-thuc/research.md` (mục 10) đã ghi thêm header này. T065 chỉ chấp nhận hai tệp Gateway trên ngoài `frontend`, `specs`, `docs`, `scripts/seed-sample-orders.ps1`.
+- **Phương án loại**: proxy của Vite (lệch với cách chạy thật, che lỗi); bỏ header khỏi giao diện (mất chống đặt trùng, trái D105).

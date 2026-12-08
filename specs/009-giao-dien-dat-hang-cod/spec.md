@@ -220,8 +220,8 @@ Là khách hàng, tôi xem danh sách đơn đã đặt (lọc theo trạng thá
 
 **Ràng buộc chung**
 
-- **FR-036**: Không thay đổi backend, hợp đồng API, Gateway hay database. Mọi lời gọi đi qua lớp gọi API duy nhất sẵn có của giao diện.
-- **FR-037**: Không thêm thư viện giao diện mới; dùng lại thành phần và quy ước đã có (theme, nguồn chuẩn nhãn, định dạng tiền và giờ, thành phần thẻ quán, thẻ món, giá, huy hiệu trạng thái, hộp thoại xác nhận, đếm ngược, thông báo, khung xương, trạng thái lỗi, ảnh có khung dự phòng). Không chép bố cục, hình ảnh, logo hay chữ của ShopeeFood hay ứng dụng khác.
+- **FR-036**: Không thay đổi backend, hợp đồng API, Gateway hay database. Mọi lời gọi đi qua lớp gọi API duy nhất sẵn có của giao diện. *Ngoại lệ đã duyệt (research.md D127)*: Gateway thêm `Idempotency-Key` vào danh sách header CORS cho phép, để trình duyệt đặt hàng được; không đổi gì khác của Gateway, backend hay database.
+- **FR-037**: Không thêm thư viện giao diện mới; dùng lại thành phần và quy ước đã có (theme, nguồn chuẩn nhãn, định dạng tiền và giờ, thành phần thẻ quán, thẻ món, giá, huy hiệu trạng thái, hộp thoại xác nhận, đếm ngược, thông báo, khung xương, trạng thái lỗi, ảnh có khung dự phòng). Không chép bố cục, hình ảnh, logo hay chữ của ShopeeFood hay ứng dụng khác. *Ghi chú*: ngoại lệ Gateway ở FR-036 (D127) không thêm thư viện nào.
 - **FR-038**: Không có những thứ sau (kể cả khi trông hợp lý): banner hay khối Flash Sale, mã giảm giá, ví điện tử, bản đồ, khoảng cách, thời gian giao dự kiến, nút đặt lại đơn cũ, đánh giá quán (xem hay viết), chuông thông báo, lựa chọn VNPay, sổ địa chỉ.
 
 ### Khác với ảnh tham chiếu (có chủ đích)

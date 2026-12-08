@@ -28,6 +28,17 @@ export function formatDateTime(isoUtc: string): string {
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`
 }
 
+/** Giờ `HH:mm` (24 giờ) theo múi giờ Asia/Ho_Chi_Minh, cùng cách đổi với `formatDateTime` (tiến trình đơn). */
+export function formatTime(isoUtc: string): string {
+  const date = new Date(isoUtc)
+  if (Number.isNaN(date.getTime())) return ""
+  const parts: Record<string, string> = {}
+  for (const part of DATE_TIME_FORMAT.formatToParts(date)) {
+    parts[part.type] = part.value
+  }
+  return `${parts.hour}:${parts.minute}`
+}
+
 /** Điểm đánh giá một chữ số thập phân (dấu phẩy) kèm số lượt: `4,5 (120)`. */
 export function formatRating(score: number, count: number): string {
   return `${score.toFixed(1).replace(".", ",")} (${count})`

@@ -6,7 +6,7 @@ import { cartQueryKey } from "@/features/cart/hooks/useCart"
 import { useCustomer } from "@/features/auth/hooks/useCustomer"
 import { menuQueryKey, restaurantQueryKey } from "@/features/restaurants/hooks/useRestaurant"
 import { conflictDetailsSchema, readDetails } from "@/lib/commerceErrors"
-import { normalizeAxiosError } from "@/lib/errors"
+import { ApiError, normalizeAxiosError } from "@/lib/errors"
 
 export interface CurrentRestaurant {
   id: number
@@ -17,6 +17,13 @@ export type AddResult =
   | { kind: "added"; cart: CartView }
   /** Giỏ đang có món của quán khác; `currentRestaurant` null khi `details` sai hình dạng. */
   | { kind: "conflict"; currentRestaurant: CurrentRestaurant | null }
+
+/** Lỗi khiến hộp thoại "Thêm vào giỏ" khóa nút tới khi đóng và mở lại: bấm lại chắc chắn vẫn lỗi. */
+const BLOCKING_ADD_CODES = new Set(["DISH_UNAVAILABLE", "RESTAURANT_NOT_ACCEPTING_ORDERS"])
+
+export function blocksAddToCart(error: unknown): boolean {
+  return error instanceof ApiError && error.code !== undefined && BLOCKING_ADD_CODES.has(error.code)
+}
 
 /** Lỗi khi thêm cho thấy thực đơn hoặc quán đang xem đã cũ (data-model.md mục 9). */
 const STALE_MENU_CODES = new Set(["DISH_UNAVAILABLE", "DISH_NOT_FOUND", "RESTAURANT_NOT_ACCEPTING_ORDERS"])

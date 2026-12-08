@@ -22,18 +22,20 @@ export interface AddToCartDialogProps {
   pending: boolean
   /** Câu lỗi đã dịch bằng `commerceErrorMessage(…, "addToCart")`; hiện trong hộp thoại, không đóng. */
   error: string | null
+  /** Lỗi món hết hoặc quán nghỉ: khóa nút "Thêm vào giỏ" tới khi đóng và mở lại hộp thoại. */
+  blocked?: boolean
 }
 
 /**
  * Hộp thoại "Thêm vào giỏ" (ảnh 04; FR-010, FR-020, FR-022). Nút chính KHÔNG kèm số tiền:
  * giao diện không tính "đơn giá × số lượng", tổng đúng lấy từ giỏ server trả.
  */
-export function AddToCartDialog({ dish, onOpenChange, onSubmit, pending, error }: AddToCartDialogProps) {
+export function AddToCartDialog({ dish, onOpenChange, onSubmit, pending, error, blocked = false }: AddToCartDialogProps) {
   return (
     <Dialog open={dish !== null} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
       <DialogContent className="max-w-lg" showCloseButton={!pending}>
         {/* Dựng lại mỗi lần mở: số lượng về 1, ghi chú trống. */}
-        {dish ? <AddToCartBodyView key={dish.id} dish={dish} onSubmit={onSubmit} pending={pending} error={error} onCancel={() => onOpenChange(false)} /> : null}
+        {dish ? <AddToCartBodyView key={dish.id} dish={dish} onSubmit={onSubmit} pending={pending} error={error} blocked={blocked} onCancel={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   )
@@ -45,12 +47,14 @@ function AddToCartBodyView({
   onCancel,
   pending,
   error,
+  blocked,
 }: {
   dish: MenuDish
   onSubmit: (body: AddToCartBody) => void
   onCancel: () => void
   pending: boolean
   error: string | null
+  blocked: boolean
 }) {
   const [quantity, setQuantity] = useState(1)
   const [note, setNote] = useState("")
@@ -59,7 +63,7 @@ function AddToCartBodyView({
   const tooLong = length > NOTE_MAX
 
   function submit() {
-    if (tooLong || pending) return
+    if (tooLong || pending || blocked) return
     const trimmed = note.trim()
     onSubmit(trimmed ? { dishId: dish.id, quantity, note: trimmed } : { dishId: dish.id, quantity })
   }
@@ -124,7 +128,7 @@ function AddToCartBodyView({
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
           Hủy
         </Button>
-        <Button type="submit" loading={pending} disabled={tooLong}>
+        <Button type="submit" loading={pending} disabled={tooLong || blocked}>
           Thêm vào giỏ
         </Button>
       </DialogFooter>

@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -21,8 +22,19 @@ export interface ConfirmDialogProps {
   description: string
   confirmLabel: string
   cancelLabel?: string
-  /** Bắt buộc nhập lý do: nút xác nhận khóa tới khi có chữ. */
+  /** Bắt buộc nhập lý do: nút xác nhận khóa tới khi có chữ. Giữ cho 003; tương đương `reasonMode="required"`. */
   reasonRequired?: boolean
+  /**
+   * Ô lý do: `none` không có ô, `optional` có ô không bắt buộc (trống → `onConfirm(undefined)`), `required` như
+   * `reasonRequired`. Không truyền → theo `reasonRequired` (hành vi cũ).
+   */
+  reasonMode?: "none" | "optional" | "required"
+  /** Nhãn ô lý do; mặc định "Lý do (bắt buộc)" hoặc "Lý do (không bắt buộc)". */
+  reasonLabel?: string
+  /** Độ dài tối đa (đếm theo điểm mã), kèm bộ đếm `n/{max}`; vượt thì khóa nút xác nhận. */
+  reasonMaxLength?: number
+  /** Gợi ý trong ô lý do; mặc định giữ câu cũ của 003. */
+  reasonPlaceholder?: string
   /** Đang gửi: nút xác nhận hiện "Đang xử lý…", không đóng được hộp thoại. */
   pending?: boolean
   /** Lỗi từ máy chủ, hiện trong hộp thoại. */
@@ -53,6 +65,10 @@ function ConfirmDialogBody({
   confirmLabel,
   cancelLabel = "Hủy",
   reasonRequired = false,
+  reasonMode,
+  reasonLabel,
+  reasonMaxLength,
+  reasonPlaceholder = "Nhập lý do để người nhận biết",
   pending = false,
   error,
   destructive = false,
@@ -60,8 +76,12 @@ function ConfirmDialogBody({
   onConfirm,
 }: ConfirmDialogProps) {
   const [reason, setReason] = useState("")
+  const mode = reasonMode ?? (reasonRequired ? "required" : "none")
   const trimmed = reason.trim()
-  const blocked = reasonRequired && trimmed.length === 0
+  const length = Array.from(reason).length
+  const tooLong = reasonMaxLength !== undefined && length > reasonMaxLength
+  const blocked = (mode === "required" && trimmed.length === 0) || (mode !== "none" && tooLong)
+  const label = reasonLabel ?? (mode === "required" ? "Lý do (bắt buộc)" : "Lý do (không bắt buộc)")
 
   return (
     <>
@@ -69,16 +89,26 @@ function ConfirmDialogBody({
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
-      {reasonRequired ? (
+      {mode !== "none" ? (
         <div className="flex flex-col gap-2">
-          <Label htmlFor="confirm-reason">Lý do (bắt buộc)</Label>
+          <Label htmlFor="confirm-reason">{label}</Label>
           <Textarea
             id="confirm-reason"
             value={reason}
             disabled={pending}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Nhập lý do để người nhận biết"
+            placeholder={reasonPlaceholder}
+            aria-invalid={tooLong || undefined}
+            aria-describedby={reasonMaxLength !== undefined ? "confirm-reason-count" : undefined}
           />
+          {reasonMaxLength !== undefined ? (
+            <p
+              id="confirm-reason-count"
+              className={cn("self-end text-xs leading-4 tabular-nums", tooLong ? "text-destructive" : "text-foreground-muted")}
+            >
+              {length}/{reasonMaxLength}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {error ? (
@@ -92,7 +122,7 @@ function ConfirmDialogBody({
           variant={destructive ? "destructive" : "default"}
           loading={pending}
           disabled={blocked}
-          onClick={() => onConfirm(reasonRequired ? trimmed : undefined)}
+          onClick={() => onConfirm(mode === "none" ? undefined : mode === "required" ? trimmed : trimmed || undefined)}
         >
           {confirmIcon ?? (destructive ? <Trash2 aria-hidden="true" /> : null)}
           {confirmLabel}
