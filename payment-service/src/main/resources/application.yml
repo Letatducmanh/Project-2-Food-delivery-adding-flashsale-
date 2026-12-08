@@ -1,0 +1,56 @@
+# payment-service (tính năng 010). Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
+# (múi giờ Asia/Saigon bị PostgreSQL 16 từ chối). Trong Docker (Linux, UTC) không cần.
+# Không có đường HTTP nghiệp vụ (FR-031, C5): smoke và demo kiểm bằng truy vấn payment_db và Kafka UI.
+spring:
+  application:
+    # Eureka đăng ký theo tên này
+    name: payment-service
+  datasource:
+    # Cổng 5434 là cổng host của PostgreSQL trong Docker Compose; Compose đặt lại URL cho container
+    url: ${PAYMENT_DB_URL:jdbc:postgresql://localhost:5434/payment_db}
+    username: payment_svc
+    # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
+    password: ${PAYMENT_DB_PASSWORD:payment_dev_pwd}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  kafka:
+    # localhost:9094 là listener HOST của Kafka trong Docker Compose; Compose đặt kafka:19092 cho container (research.md D141)
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      # Nhóm bên nhận riêng của payment-service (FR-032); nhóm mới đọc từ đầu topic (research.md D142)
+      group-id: payment-service
+      auto-offset-reset: earliest
+    listener:
+      # Xác nhận đã đọc theo từng thông điệp, sau khi giao dịch xử lý đã commit (FR-023, research.md D137)
+      ack-mode: record
+
+server:
+  port: 8090
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose (research.md D140)
+management:
+  server:
+    port: 8091
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Đăng ký bằng IP: chạy từ IDE trên Windows thì tên máy không phân giải được từ gateway/container
+    prefer-ip-address: true
+
+app:
+  consumer:
+    retry:
+      # Lỗi tạm thời ở bên nhận: tối đa 3 lần thử, cách nhau 1 giây, rồi vào order-events.payment-service.DLT (research.md D138)
+      interval: 1s
+      max-attempts: 3

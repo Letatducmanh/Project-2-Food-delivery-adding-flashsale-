@@ -1,13 +1,13 @@
 # Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service,
-# restaurant-service, order-service.
+# restaurant-service, order-service, payment-service.
 #
 # Hai chế độ:
 #   Mặc định (phát triển): docker compose up -d --build
-#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service, restaurant-service
-#       và order-service (bốn service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
+#       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service, restaurant-service,
+#       order-service và payment-service (năm service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
 #   Demo / kiểm thử tích hợp: docker compose --profile gateway up -d --build
-#       dựng thêm api-gateway, identity-service, restaurant-service và order-service trong container (cùng nhóm service
-#       ứng dụng).
+#       dựng thêm api-gateway, identity-service, restaurant-service, order-service và payment-service trong container
+#       (cùng nhóm service ứng dụng).
 # Dừng:       docker compose down         (giữ dữ liệu; thêm --profile gateway nếu đã bật gateway)
 # Xóa sạch:   docker compose down -v      (xóa cả dữ liệu; bắt buộc sau khi sửa database/postgres-init
 #                                          vì script khởi tạo chỉ chạy lần đầu)
@@ -15,7 +15,7 @@
 # Biến môi trường lấy từ tệp .env (mẫu: .env.example). Chỉ bind 127.0.0.1; các service nghiệp vụ
 # về sau KHÔNG mở cổng ra máy host (identity-service chỉ nối được qua Gateway trong mạng Docker). Cổng quản trị
 # 8081 của discovery-server và api-gateway, 8083 của identity-service, 8085 của restaurant-service, 8087 của
-# order-service không publish.
+# order-service không publish. payment-service (8090 ứng dụng, 8091 quản trị) không publish cổng nào.
 # Chạy trước lần đầu: .\scripts\gen-dev-keys.ps1 (tạo secrets/jwt-public.pem cho api-gateway và
 # secrets/jwt-private.pem cho identity-service).
 
@@ -229,6 +229,10 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
+      # Tính năng 010: chỉ để thứ tự khởi động (topic order-events được khai báo đúng 3 partition, research.md D131).
+      # Khi đang chạy, Kafka ngừng không làm order-service lỗi (FR-008)
+      kafka:
+        condition: service_healthy
     environment:
       ORDER_DB_URL: jdbc:postgresql://postgres:5432/order_db
       # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
@@ -236,8 +240,40 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       EUREKA_URL: http://discovery-server:8761/eureka
+      # Listener nội bộ của Kafka trong mạng Docker (từ máy host là localhost:9094)
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8087/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  payment-service:
+    # Tính năng 010. Cùng nhóm service ứng dụng: chỉ dựng khi dùng --profile gateway. KHÔNG publish cổng
+    # (8090 là máy chủ web nhúng, không có đường HTTP nghiệp vụ; 8091 là cổng quản trị cho healthcheck).
+    # Nhận order-events từ Kafka; Gateway không định tuyến tới service này.
+    profiles: ["gateway"]
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # Topic order-events và order-events.payment-service.DLT được khai báo lúc khởi động (research.md D131)
+      kafka:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    environment:
+      PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/payment_db
+      # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_pwd}
+      # Listener nội bộ của Kafka trong mạng Docker (từ máy host là localhost:9094)
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      EUREKA_URL: http://discovery-server:8761/eureka
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 12
