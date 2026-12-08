@@ -107,7 +107,7 @@ export function SearchBox({ size, className }: SearchBoxProps) {
             aria-invalid={shownError ? true : undefined}
             aria-describedby={shownError ? errorId : undefined}
             className={cn(
-              "w-full rounded-control border border-input bg-surface pr-10 text-foreground placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring aria-invalid:border-destructive [&::-webkit-search-cancel-button]:hidden",
+              "w-full rounded-control border border-input bg-surface pr-10 text-foreground placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring-field aria-invalid:border-destructive [&::-webkit-search-cancel-button]:hidden",
               hero ? "h-12 pl-10 text-base leading-6" : "h-11 pl-9 text-base leading-6"
             )}
           />

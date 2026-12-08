@@ -244,6 +244,12 @@ Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đú
 
 **Thanh toán (`payments.status`):** `PENDING` "Chờ thanh toán"; `PAID` "Đã thanh toán"; `FAILED` "Thất bại"; `CANCELLED` "Đã hủy"; `REFUNDED` "Đã hoàn tiền".
 
+**Mở cửa của quán (`restaurants.operating_status`, thêm ở tính năng 009):** `OPEN` "Đang mở" (xanh lá); `PAUSED` "Tạm nghỉ" (xám). Quán tạm nghỉ vẫn xem được thực đơn nhưng nút "Thêm" bị khóa.
+
+**Thanh toán của đơn (`orders.payment_status`, thêm ở tính năng 009):** `UNPAID` "Chưa thanh toán" (vàng cam); `PAID` "Đã thanh toán" (xanh lá); `REFUNDED` "Đã hoàn tiền" (xanh dương nhạt). Đơn COD **không** hiện nhãn này (chỉ hiện phương thức), vì tiền thu khi giao nên "Chưa thanh toán" gây hiểu nhầm (specs/009-giao-dien-dat-hang-cod/data-model.md, `orderPayment`).
+
+**Phương thức thanh toán (`orders.payment_method`, thêm ở tính năng 009):** `COD` "Thanh toán khi nhận hàng (COD)"; `VNPAY` "VNPay". Hiện bằng chữ thường, không phải huy hiệu (`PAYMENT_METHOD_LABELS` trong `status.ts`). Giao diện khách của 009 chỉ cho chọn COD.
+
 ## 7. Thời gian thực
 
 - Thông báo cá nhân qua WebSocket (STOMP) tới `/user/{id}/queue/notifications`; thông báo mở phiên Flash Sale chung qua `/topic/flash-sale`. Kết nối **một lần** cho cả ứng dụng sau khi đăng nhập, tự nối lại khi mất mạng.

@@ -20,7 +20,7 @@ export function ConfirmCountdown({ remainingSeconds }: { remainingSeconds: numbe
       )}
     >
       <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-      {expired ? "Đã quá giờ chờ quán xác nhận" : `Quán còn ${formatCountdown(left)} để xác nhận`}
+      {expired ? "Đã quá thời gian chờ quán xác nhận" : `Quán còn ${formatCountdown(left)} để xác nhận`}
     </p>
   )
 }

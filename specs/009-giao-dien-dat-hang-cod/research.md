@@ -318,3 +318,10 @@ React 19.3.1, React Router 8.5.1, TanStack Query 5.108.0, Axios 1.21.1, zod 4.6.
 - **Lý do**: `POST /api/order-service/orders` bắt buộc header `Idempotency-Key` (D105) nên trình duyệt gửi preflight; Gateway chỉ cho `Authorization`, `Content-Type`, `X-Correlation-Id` nên preflight bị chặn ("Request header field idempotency-key is not allowed by Access-Control-Allow-Headers in preflight response") và đặt hàng từ giao diện thất bại như mất mạng. Phát hiện khi chụp ảnh P3 (T060); script và test đơn vị không thấy vì không qua trình duyệt.
 - **Phạm vi**: không đổi phương thức, nguồn gốc, header lộ hay thứ tự bộ lọc. Hợp đồng `specs/001-nen-tang-he-thong/contracts/gateway-http.md` và `specs/003-giao-dien-xac-thuc/research.md` (mục 10) đã ghi thêm header này. T065 chỉ chấp nhận hai tệp Gateway trên ngoài `frontend`, `specs`, `docs`, `scripts/seed-sample-orders.ps1`.
 - **Phương án loại**: proxy của Vite (lệch với cách chạy thật, che lỗi); bỏ header khỏi giao diện (mất chống đặt trùng, trái D105).
+
+## D128. Viền focus riêng cho ô nhập (Phase cuối, yêu cầu của sinh viên, 2026-12-08)
+
+- **Quyết định**: thêm token `--color-ring-field: #1d4ed8` (tương phản 6,70:1 trên nền trắng) vào `frontend/src/styles/theme.css`; ô nhập `ui/input.tsx`, ô nhiều dòng `ui/textarea.tsx` (tệp chung của 003) và ô tìm kiếm `features/restaurants/components/SearchBox.tsx` dùng `focus-visible:outline-ring-field`. Ghi dòng `ring-field` vào `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md`.
+- **Lý do**: sinh viên yêu cầu xét lại viền focus ở T061; vòng `ring` cũ dễ lẫn với viền lỗi đỏ `destructive` của ô nhập. Màu xanh tách rõ khỏi viền lỗi và đủ tương phản 3:1 với nền (WCAG 1.4.11).
+- **Phạm vi**: chỉ ô nhập; nút, liên kết, thẻ giữ `ring`. Sửa tệp chung nên đã chạy lại test của 003 (cùng `npm test`) và ghi vào `ket-qua.md`. Ảnh của 003 chưa chụp lại với viền mới (ghi ở điểm nghi ngờ).
+- **Phương án loại**: đổi luôn `--color-ring` (ảnh hưởng mọi nút và liên kết của 003, phạm vi rộng hơn yêu cầu).
