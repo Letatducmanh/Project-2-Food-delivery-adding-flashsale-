@@ -100,11 +100,11 @@ Test: mỗi mã trong `common.md` mục 3 mà khách gặp được có một ca
 ```text
 Attempt = { key: string, fingerprint: string } | null
 fingerprint(body) = JSON ổn định của thân yêu cầu đã chuẩn hóa (gồm expectedTotal và mọi trường biểu mẫu)
-isRetryable(err) = err.kind ∈ {network, timeout} ∨ err.status = 503 ∨ err.code = "ORDER_REQUEST_IN_PROGRESS"
+isRetryableOrderError(err) = err.kind ∈ {network, timeout} ∨ err.status = 503 ∨ err.code = "ORDER_REQUEST_IN_PROGRESS"   (ở lib/commerceErrors.ts)
 keyFor(prev, body):   prev ≠ null ∧ prev.fingerprint = fingerprint(body) → prev.key; ngược lại khóa mới
 afterResult(prev, outcome):
    thành công (200/201)          → null
-   lỗi isRetryable               → prev (giữ để "Thử lại" dùng lại)
+   lỗi isRetryableOrderError     → prev (giữ để "Thử lại" dùng lại)
    lỗi khác (PRICE_CHANGED, DISH_UNAVAILABLE, 4xx, 500…) → null
 ```
 
@@ -146,7 +146,7 @@ Test: bảng quyết định đủ nhánh (khóa giữ/không giữ theo từng 
 | `/don-hang` | `trang-thai` | `cho-xac-nhan`, `da-xac-nhan`, `dang-chuan-bi`, `dang-giao`, `hoan-tat`, `da-huy`; vắng = tất cả | `status` = `PENDING_CONFIRMATION`…`CANCELLED` |
 | `/don-hang` | `trang` | ≥ 1, mặc định 1 | `page` |
 
-Giá trị sai (chữ, âm, quá dài, slug lạ ở `trang-thai`, `gia-den < gia-tu`) → bỏ qua, dùng mặc định (FR-008); slug `loai` lạ thì vẫn gửi và để server trả `400` → hiện lỗi tại bộ lọc kèm "Xóa bộ lọc" (server là nguồn chuẩn danh sách slug). Đổi bộ lọc hay tab → bỏ `trang`. `trang` vượt `totalPages` → hiện trạng thái rỗng có nút về trang 1. Test: đọc và ghi khứ hồi, từng giá trị sai.
+Giá trị sai (chữ, âm, quá dài, slug lạ ở `trang-thai`, `gia-den < gia-tu`) → bỏ qua, dùng mặc định (FR-008). Slug `loai` được đối chiếu với danh sách `/cuisine-types` đã tải (hàm thuần `resolveCuisine(loai, cuisineTypes)` trong `searchParams.ts`): khớp `slug` → gửi `cuisine`; không khớp → bỏ qua về mặc định "tất cả", không gửi lên server (FR-008; sinh viên chọn ở bước analyze 2026-12-08); danh sách chưa tải xong → **chưa gửi** yêu cầu lọc theo loại (truy vấn `enabled: false`) cho tới khi có danh sách. Lỗi `400` của server ở `cuisine` (hiếm, ví dụ loại hình vừa bị đổi) vẫn hiện tại bộ lọc kèm "Xóa bộ lọc". Đổi bộ lọc hay tab → bỏ `trang`. `trang` vượt `totalPages` → hiện trạng thái rỗng có nút về trang 1. Test: đọc và ghi khứ hồi, từng giá trị sai, `loai` lạ → bỏ qua, danh sách loại hình chưa tải → chờ. Ô tìm kiếm **không** dùng thuộc tính `maxLength` của HTML để chặn (HTML đếm theo đơn vị UTF-16, khác cách đếm điểm mã); chỉ `isValidKeyword` quyết định.
 
 ## D108. Tự làm mới chi tiết đơn mỗi 5 giây
 
@@ -223,7 +223,7 @@ Danh sách đơn không làm mới định kỳ (FR-034). Test: hàm thuần đ�
 | `components/Pagination.tsx` | thành phần dự án | phân trang số (D111) | không |
 | `components/EmptyState.tsx` | thành phần dự án | đã liệt kê ở mục 5.3 nhưng chưa dựng | không |
 
-Kiểm sau khi chép: `package.json` và `package-lock.json` **không đổi**. Nếu lệnh `shadcn add` đòi thêm gói thì dừng và hỏi. Nút radio cho chọn loại hình ở bộ lọc dùng `<input type="radio">` thuần (không cần `radio-group`). Thông báo ngắn ("Đã thêm vào giỏ", "Đã hủy đơn") là vùng `aria-live` tại chỗ, tự ẩn sau 3 giây; **không** thêm thư viện toast.
+Kiểm sau khi chép: `package.json` và `package-lock.json` **không đổi**. Nếu lệnh `shadcn add` đòi thêm gói thì dừng và hỏi. Nếu lệnh đổi `package.json`, `package-lock.json`, `components.json` hoặc `src/index.css` thì hoàn lại tệp đó, chỉ giữ `ui/dialog.tsx`, `ui/tabs.tsx`. Nút radio cho chọn loại hình ở bộ lọc dùng `<input type="radio">` thuần (không cần `radio-group`). Thông báo ngắn ("Đã thêm {món} vào giỏ", "Đã hủy đơn") là vùng `aria-live` tại chỗ, tự ẩn sau 3 giây; **không** thêm thư viện toast.
 
 ## D115. Biểu tượng loại hình
 
@@ -255,7 +255,7 @@ Mô tả quán, tên món, ghi chú hiển thị bằng nút văn bản của Re
 - `PRICE_CHANGED`: ghi `details.cart` vào `["cart", userId]`, hộp thoại `AlertDialog` "Giá đã thay đổi" nêu tổng cũ và `details.cart.total`, một nút "Xem lại"; khóa của lần sau là khóa mới (D105, fingerprint đổi vì `expectedTotal` đổi).
 - `DISH_UNAVAILABLE`: ghi `details.cart`, hộp thoại liệt kê `removedLines[].name ?? "Món không còn bán"` kèm ghi chú; giỏ còn lại trống → về `/gio-hang`.
 - `RESTAURANT_NOT_ACCEPTING_ORDERS`, `CART_EMPTY`: khung `Alert` đầu cột tóm tắt; tải lại giỏ.
-- Lỗi D105 `isRetryable`: khung `Alert` kèm nút "Thử lại" gửi lại đúng thân và khóa cũ.
+- Lỗi D105 `isRetryableOrderError`: khung `Alert` kèm nút "Thử lại" gửi lại đúng thân và khóa cũ.
 - Thành công `201` hoặc `200`: `navigate("/don-hang/" + id, { replace: true })` (bấm quay lại không về trang đặt hàng đã dùng).
 
 ## D120. Tiến trình đơn trên trang chi tiết
@@ -268,7 +268,8 @@ Năm bước và mốc giờ lấy từ các trường thời điểm của `Ord
 
 **Quyết định:** một script dev mới `scripts/seed-sample-orders.ps1`, cùng phong cách `scripts/seed-sample-data.ps1` và `smoke-008.ps1`: **chỉ gọi API qua Gateway**, không INSERT, không đổi backend.
 - Tài khoản khách mẫu `mau.khach01@example.com` (tiền tố `mau.` được `clean-test-data.ps1` giữ lại), mật khẩu `-SeedPassword` / `SEED_PASSWORD`, đăng ký nếu chưa có.
-- Tạo **12 đơn** ở quán mẫu số 1 và số 2 (đủ hai trang với `size` 10), rồi dùng tài khoản chủ quán `mau.quan01`, `mau.quan02` đưa đơn tới: 2 `PENDING_CONFIRMATION`, 1 `CONFIRMED`, 1 `PREPARING`, 2 `DELIVERING`, 3 `COMPLETED`, 2 `CANCELLED` (`RESTAURANT_REJECTED` có lý do), 1 `CANCELLED` (`CUSTOMER_CANCELLED` có lý do). Một đơn có ghi chú món dài và ghi chú giao hàng.
+- Tạo **12 đơn** ở quán mẫu số 1 và số 2 (đủ hai trang với `size` 10), rồi dùng tài khoản chủ quán `mau.quan01`, `mau.quan02` đưa đơn tới: 2 `PENDING_CONFIRMATION`, 1 `CONFIRMED`, 1 `PREPARING`, 2 `DELIVERING`, 3 `COMPLETED`, 2 `CANCELLED` (`RESTAURANT_REJECTED` có lý do), 1 `CANCELLED` (`CUSTOMER_CANCELLED` có lý do). Một đơn ở quán 1 có món "Cơm niêu cá kho tộ" kèm ghi chú món dài và ghi chú giao hàng.
+- Tìm mã quán bằng `GET /api/restaurant-service/restaurants/me` với token chủ quán; chỉ chọn món có `available = true` trong thực đơn công khai, theo tên: quán 1 "Cơm niêu cá kho tộ", "Canh chua cá lóc", "Trà tắc mật ong"; quán 2 "Phở bò tái nạm", "Bún bò Huế giò heo". Không chọn "Miến gà xé", "Hủ tiếu Nam Vang" (hết món) hay món tên rất dài của quán 1.
 - Chạy lại: mỗi lần thêm 12 đơn mới (không xóa đơn cũ); in lệnh SQL để xóa đơn của khách mẫu như `smoke-008.ps1` (không tự chạy).
 - Đơn `PENDING_CONFIRMATION` hết hạn 7 phút sau khi tạo: chụp ảnh đếm ngược ngay sau khi chạy script.
 
@@ -294,7 +295,7 @@ Vitest 5.1.0 + Testing Library như 003 (`src/test/setup.ts`, adapter Axios tự
 
 ## D123. Ngưỡng tách và ước lượng task (điều kiện 4)
 
-Ước lượng: Phase nền ~16, P1 ~20, P2 ~24, P3 ~14, cuối ~8 → **~82 task**, sát ngưỡng ~80 của `docs/cat-giam-pham-vi.md` mục 6A nguyên tắc 4. Quyết ở bước `/speckit-tasks`: nếu `tasks.md` vượt ~80 thì tách tại ranh P1/P2 thành hai tasks (009 gồm nền + P1; phần P2 + P3 thành tasks thứ hai, dùng suất dự phòng), trước khi implement. Cách giảm trước khi tách: gộp task test vào task mã cùng tệp logic, không tách task cho từng thành phần nhỏ.
+**Kết quả (bước tasks, 2026-12-08, sinh viên đã duyệt):** `tasks.md` có **67 task** (Phase nền 23, P1 12, P2 15, P3 10, cuối 7), dưới ngưỡng khoảng 80 của `docs/cat-giam-pham-vi.md` mục 6A nguyên tắc 4; **không tách**. Cách giữ số task thấp: gộp task test vào task mã cùng tệp logic, không tách task cho từng thành phần nhỏ. (Ước lượng ở bước plan cao hơn vì chưa gộp.)
 
 ## D124. Ghi chú tài liệu ở Phase đầu của implement (điều kiện 5)
 

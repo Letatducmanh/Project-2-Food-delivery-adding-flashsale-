@@ -28,7 +28,7 @@ Dựng giao diện khách trong `frontend/` cho luồng COD: trang chủ, tìm k
 
 **Constraints**: không tính tiền ở giao diện; không dùng giờ máy khách cho hạn; khóa chống trùng theo D105; đường công khai giới hạn 10 yêu cầu/giây theo địa chỉ (tìm kiếm chỉ gửi khi bấm); nhãn từ `lib/status.ts`, giá trị thiết kế từ `styles/theme.css`; không chép ShopeeFood
 
-**Scale/Scope**: 7 trang (`/`, `/tim-kiem`, `/quan/:id`, `/gio-hang`, `/thanh-toan`, `/don-hang`, `/don-hang/:id`), 14 lời gọi API và 3 đường ảnh (contracts/api-usage.md), ước lượng ~82 task (D123)
+**Scale/Scope**: 7 trang (`/`, `/tim-kiem`, `/quan/:id`, `/gio-hang`, `/thanh-toan`, `/don-hang`, `/don-hang/:id`), 14 lời gọi API và 3 đường ảnh (contracts/api-usage.md), 67 task trong tasks.md, dưới ngưỡng, không tách (D123)
 
 ## Constitution Check
 
@@ -41,7 +41,7 @@ Dựng giao diện khách trong `frontend/` cho luồng COD: trang chủ, tìm k
 | **III. Xác thực tập trung tại Gateway** | Giao diện gửi `Authorization: Bearer` như 003; không đọc hay giải mã JWT để phân quyền (vai trò lấy từ bản chụp `user.roles` chỉ để trải nghiệm, D101). Không có bí mật mới; địa chỉ Gateway là biến môi trường không bí mật. Script dev D121 đọc mật khẩu từ `SEED_PASSWORD`, không ghi vào Git. | Đạt |
 | **IV. Schema do Flyway quản lý** | Không có migration. Tiền hiển thị từ số nguyên đồng server trả; thời gian từ chuỗi UTC hiển thị theo `Asia/Ho_Chi_Minh` (`lib/format.ts`). | Đạt (không áp dụng thay đổi) |
 | **V. Spec-Driven, từng bước có duyệt** | Đã qua specify, clarify. Plan dừng chờ duyệt; không chạy tasks hay implement. Không làm Should/Could/Won't: không VNPay, Flash Sale, thông báo, sổ địa chỉ, đánh giá (spec FR-038). | Đạt |
-| **VI. Hỏi, không đoán** | Phiên bản tra trong `package.json` và `node_modules` (D126). Tên trường, mã lỗi đối chiếu hợp đồng (research.md đầu tệp). Các điểm cần sinh viên quyết được liệt kê ở mục "Cần sinh viên duyệt" dưới đây, không tự chọn thay: chép `dialog`, `tabs` của shadcn/ui; script `seed-sample-orders.ps1`; ngưỡng tách. Không đụng điểm nào của `docs/quyet-dinh-con-treo.md`. | Đạt |
+| **VI. Hỏi, không đoán** | Phiên bản tra trong `package.json` và `node_modules` (D126). Tên trường, mã lỗi đối chiếu hợp đồng (research.md đầu tệp). Các điểm phải hỏi sinh viên (chép `dialog`, `tabs` của shadcn/ui; script `seed-sample-orders.ps1`; ngưỡng tách) đã được sinh viên duyệt ở bước tasks 2026-12-08, ghi ở mục "Đã duyệt" dưới đây; không tự chọn thay. Không đụng điểm nào của `docs/quyet-dinh-con-treo.md`. | Đạt |
 
 **Sau Phase 1 (thiết kế):** không phát sinh vi phạm; không cần bảng Complexity Tracking.
 
@@ -52,7 +52,7 @@ Dựng giao diện khách trong `frontend/` cho luồng COD: trang chủ, tìm k
 | 1. Vị trí trang chủ | Chuyển sang `features/restaurants/pages/HomePage.tsx`, xóa bản ở `features/auth`; liên kết "Đăng ký đối tác" xuống chân trang | research.md D98 |
 | 2. Quay lại đúng trang sau đăng nhập | Trang cần đăng nhập: `RequireAuth` + `resolveAfterLogin` sẵn có; nút "Thêm": `navigate("/dang-nhap", {state: {from}})` cùng khóa `from`; `canAccess`/`isGuardedPath` thêm ba khu khách hàng | D99, D100, [contracts/ui-routes-delta.md](contracts/ui-routes-delta.md) |
 | 3. Biết vai trò khách hàng | `isCustomer(roles)` + `useCustomer()` từ bản chụp phiên; đang khôi phục thì không gọi giỏ | D101 |
-| 4. Ngưỡng ~80 task | Ước lượng ~82; quyết tách tại ranh P1/P2 ở bước tasks nếu vượt | D123 |
+| 4. Ngưỡng khoảng 80 task | tasks.md có 67 task, dưới ngưỡng; không tách | D123 |
 | 5. Ghi chú ảnh tham chiếu | `docs/tham-chieu/ghi-chu.md` và ghi chú mục 0 của quy luật viết ở Phase nền | D124 |
 | 6. Nhãn thiếu ở `lib/status.ts` | Thêm domain `operating` (OPEN/PAUSED), `orderPayment` (UNPAID/PAID/REFUNDED), `PAYMENT_METHOD_LABELS` | D113 |
 
@@ -65,14 +65,14 @@ Mỗi Phase chạy được, `npm test`, `npm run lint`, `npm run build` xanh r�
 1. Tài liệu (D124): ghi chú mục 0 của `docs/frontend-quy-luat-giao-dien.md`; `docs/tham-chieu/ghi-chu.md` cho tám ảnh.
 2. Tạo `features/restaurants`, `features/cart`, `features/orders` (thư mục con `api`, `hooks`, `components`, `pages`).
 3. Mã chung cộng thêm: `ApiError.details`/`serverMessage` (D103); `lib/commerceErrors.ts` (D104); `lib/imageUrls.ts` (D110); nhãn mới ở `lib/status.ts` (D113); `isCustomer`, `useCustomer`, `loginRedirectState`, ba khu ở `roles.ts` (D99–D101) — kèm test.
-4. Thành phần chung: `QuantityStepper`, `Pagination`, `EmptyState`; chép `ui/dialog.tsx`, `ui/tabs.tsx` (sau khi sinh viên duyệt D114); `RestaurantCard` biến thể `tile`; thêm các trạng thái mới vào trang dev `/dev/thanh-phan`.
+4. Thành phần chung: `QuantityStepper`, `Pagination`, `EmptyState`; chép `ui/dialog.tsx`, `ui/tabs.tsx` (đã duyệt D114; lệnh `shadcn add` đổi tệp nào khác thì hoàn lại tệp đó); `RestaurantCard` biến thể `tile`; thêm các trạng thái mới vào trang dev `/dev/thanh-phan`.
 5. Khung trang: `CustomerHeader`, `CustomerFooter`, `CustomerLayout` viết lại; `CartButton` (gọi `GET /cart` chỉ với khách hàng); router thêm 7 đường với trang giữ chỗ (D99); chuyển `HomePage`.
-6. Script dữ liệu đơn `scripts/seed-sample-orders.ps1` nếu sinh viên duyệt (D121).
-7. **Dừng:** ảnh chụp 1280px của thanh trên ở ba trạng thái (khách, khách hàng có giỏ, chủ quán) và trang dev.
+6. Script dữ liệu đơn `scripts/seed-sample-orders.ps1` (đã duyệt D121).
+7. **Dừng:** ảnh chụp 1280px của thanh trên ở hai trạng thái (khách chưa đăng nhập, chủ quán) và trang dev. Ảnh thanh trên khi khách hàng có giỏ chụp ở cuối P2 (T050), khi đã có giao diện thêm món.
 
 ### Phase P1 – Duyệt quán (US1)
 
-`features/restaurants`: API (`getCuisineTypes`, `listRestaurants`, `searchDishes`, `getRestaurant`, `getMenu`), `searchParams.ts` + test (D107), `cuisineIcons.ts` (D115); trang chủ (phần đầu, chip loại hình, lưới 12 quán, phân trang); `/tim-kiem` (tiêu đề, bộ lọc, tab Quán/Món, rỗng có "Xóa bộ lọc", kiểm từ khóa và khoảng giá); `/quan/:id` (phần đầu có bìa/logo/mô tả, cột danh mục sticky + đánh dấu, thực đơn với `DishCard`, nút "Thêm" ở trạng thái khóa hoặc dẫn đăng nhập, "Không tìm thấy quán"); ô tìm kiếm ở thanh trên. Bốn trạng thái mỗi trang. Ảnh chụp các ca P1 của quickstart mục 5.
+`features/restaurants`: API (`getCuisineTypes`, `listRestaurants`, `searchDishes`, `getRestaurant`, `getMenu`), `searchParams.ts` + test (D107), `cuisineIcons.ts` (D115); trang chủ (phần đầu, chip loại hình, lưới 12 quán, phân trang); `/tim-kiem` (tiêu đề, bộ lọc, tab Quán/Món, rỗng có "Xóa bộ lọc", kiểm từ khóa và khoảng giá); `/quan/:id` (phần đầu có bìa/logo/mô tả, cột danh mục sticky + đánh dấu, thực đơn với `DishCard`, nút "Thêm" ở trạng thái khóa hoặc dẫn đăng nhập, "Không tìm thấy quán"); ô tìm kiếm ở thanh trên. Bốn trạng thái mỗi trang. Ảnh chụp các ca P1 của quickstart mục 5. **Hạn chế khi commit P1:** khách hàng đã đăng nhập bấm "Thêm" chỉ thấy thông báo tại chỗ "Đặt món sẽ có ở bước sau" (không gọi server); P2 thay bằng hộp thoại thêm món và gỡ câu này.
 
 ### Phase P2 – Giỏ và đặt hàng COD (US2)
 
@@ -86,11 +86,11 @@ Mỗi Phase chạy được, `npm test`, `npm run lint`, `npm run build` xanh r�
 
 Chụp lại toàn bộ ảnh 1280px theo quickstart mục 5, tự liệt kê ít nhất 3 điểm chưa tốt mỗi trang và sửa (quy luật 11.3 bước 4); kiểm SC-006 (không cuộn ngang, cỡ chữ); cập nhật bảng mục 6 của quy luật giao diện cho nhãn mới; `specs/009-giao-dien-dat-hang-cod/ket-qua.md` ngắn (ảnh, điểm còn nghi ngờ); cập nhật `docs/tien-do-thiet-ke-csdl.md` (đã xong gì, quyết định D98–D126). **Dừng** cho sinh viên duyệt ảnh.
 
-## Cần sinh viên duyệt (không tự quyết)
+## Đã duyệt (sinh viên, bước tasks 2026-12-08)
 
-1. **Chép `dialog` và `tabs` của shadcn/ui** vào `components/ui/` (D114). Không thêm gói npm: cả hai dựa `radix-ui` 1.8.1 đã có. Nếu không đồng ý: hộp thoại thêm món dựng trên `AlertDialog` sẵn có, tab dựng bằng nút có `role="tab"`.
-2. **Script `scripts/seed-sample-orders.ps1`** (D121) để có đơn ở mọi trạng thái cho ảnh duyệt. Nằm ngoài `frontend/` nhưng không đổi backend (chỉ gọi API). Nếu không đồng ý: dùng lệnh tay ở quickstart mục 3.
-3. **Ngưỡng tách** (D123): ước lượng ~82 task, quyết ở bước tasks.
+1. **Chép `dialog` và `tabs` của shadcn/ui** vào `components/ui/` (D114): **đồng ý**. Không thêm gói npm: cả hai dựa `radix-ui` 1.8.1 đã có.
+2. **Script `scripts/seed-sample-orders.ps1`** (D121): **đồng ý**, kèm nghỉ khoảng 150 ms giữa các lời gọi API và in lệnh SQL xóa đơn của khách mẫu ở cuối, không tự chạy. Chỉ gọi API, không đổi backend. Lệnh tay ở quickstart mục 3 (cách B) vẫn giữ làm phương án dự phòng.
+3. **Ngưỡng tách** (D123): tasks.md có **67 task**, dưới ngưỡng khoảng 80; **không tách**.
 
 ## Điểm cần xem lại
 
@@ -115,7 +115,7 @@ specs/009-giao-dien-dat-hang-cod/
 │   ├── api-client-delta.md    # ApiError.details, serverMessage
 │   └── error-messages.md      # mã lỗi → câu tiếng Việt → nơi hiển thị
 ├── checklists/requirements.md
-└── tasks.md             # /speckit-tasks tạo, chưa có
+└── tasks.md             # 67 task (T001–T067)
 ```
 
 ### Source Code (repository root)
@@ -125,8 +125,10 @@ frontend/src/
 ├── app/router.tsx                      # sửa: 7 đường mới, nhóm RequireAuth + RequireRole CUSTOMER
 ├── components/
 │   ├── RestaurantCard.tsx              # sửa: biến thể "tile", operatingStatus
+│   ├── ConfirmDialog.tsx               # sửa (T058): thêm reasonMode, reasonLabel, reasonMaxLength;
+│   │                                   #   không truyền reasonMode thì giữ đúng hành vi cũ của 003
 │   ├── QuantityStepper.tsx, Pagination.tsx, EmptyState.tsx   # mới
-│   └── ui/dialog.tsx, ui/tabs.tsx      # mới (shadcn, chờ duyệt)
+│   └── ui/dialog.tsx, ui/tabs.tsx      # mới (shadcn, đã duyệt D114)
 ├── dev/DevComponentsPage.tsx           # sửa: trạng thái của thành phần mới
 ├── features/
 │   ├── auth/                           # sửa: roles.ts, redirect.ts, hooks/useCustomer.ts; xóa pages/HomePage.tsx
@@ -135,9 +137,10 @@ frontend/src/
 │   └── orders/{api,hooks,components,pages}/, orderAttempt.ts, checkoutSchema.ts, pollInterval.ts,
 │                                           ordersParams.ts, orderSteps.ts, confirmCountdown.ts
 ├── layouts/CustomerLayout.tsx, CustomerHeader.tsx, CustomerFooter.tsx
-└── lib/errors.ts (sửa), commerceErrors.ts (mới), imageUrls.ts (mới), status.ts (sửa), constants.ts (sửa: năm chân trang)
+└── lib/errors.ts (sửa), commerceErrors.ts (mới), imageUrls.ts (mới), status.ts (sửa), constants.ts (sửa: năm chân trang),
+        format.ts (sửa: thêm formatTime cho mốc HH:mm, T057), format.test.ts (mới)
 
-scripts/seed-sample-orders.ps1          # mới, chờ duyệt (D121)
+scripts/seed-sample-orders.ps1          # mới, đã duyệt (D121)
 docs/frontend-quy-luat-giao-dien.md     # sửa: ghi chú mục 0, bảng nhãn mục 6
 docs/tham-chieu/ghi-chu.md              # mới
 docs/tien-do-thiet-ke-csdl.md           # sửa ở Phase cuối

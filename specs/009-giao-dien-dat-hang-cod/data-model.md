@@ -135,7 +135,9 @@ interface OrdersParams  { status: OrderStatus | null; page: number }            
 
 Mỗi trang có cặp hàm thuần `parseXParams(URLSearchParams) → XParams` và `toXSearch(XParams) → URLSearchParams` (bỏ tham số bằng mặc định). Khứ hồi `parse(to(x)) = x` với mọi `x` hợp lệ.
 
-Chuẩn hóa từ khóa ở giao diện: bỏ U+0000, NFC, gộp khoảng trắng, cắt hai đầu; độ dài tính theo điểm mã; 2–150 mới gửi.
+`cuisine` (từ `loai`) đi qua `resolveCuisine(loai, cuisineTypes)`: khớp `slug` trong danh sách `/cuisine-types` đã tải → slug; không khớp → `null` (bỏ qua về "tất cả", FR-008); danh sách chưa tải → chờ, chưa gửi yêu cầu lọc theo loại.
+
+Chuẩn hóa từ khóa ở giao diện: bỏ U+0000, NFC, gộp khoảng trắng, cắt hai đầu; độ dài tính theo điểm mã; 2–150 mới gửi. Chỉ `isValidKeyword` quyết định; ô nhập không dùng thuộc tính `maxLength` của HTML.
 
 ## 5. Lần đặt hàng (D105)
 
@@ -148,7 +150,7 @@ type AttemptOutcome =
 
 keyFor(prev: OrderAttempt | null, body: PlaceOrderBody): OrderAttempt
 afterResult(prev: OrderAttempt, outcome: AttemptOutcome): OrderAttempt | null
-isRetryable(error: ApiError): boolean
+isRetryableOrderError(error: ApiError): boolean   // ở lib/commerceErrors.ts (T005), orderAttempt.ts import dùng lại
 ```
 
 Vòng đời trong một lần ở `/thanh-toan`:

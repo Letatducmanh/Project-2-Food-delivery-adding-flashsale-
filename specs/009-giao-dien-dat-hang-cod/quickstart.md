@@ -23,14 +23,14 @@ Kiểm không thêm gói: `git diff --stat frontend/package.json frontend/packag
 
 ## 3. Dữ liệu đơn ở mọi trạng thái (cho P3 và ảnh duyệt)
 
-**Cách A (đề xuất, cần duyệt, research.md D121):**
+**Cách A (đã duyệt 2026-12-08, research.md D121):** script chỉ gọi API qua Gateway, nghỉ khoảng 150 ms giữa các lời gọi (Gateway giới hạn khoảng 10 yêu cầu/giây), cuối script in lệnh SQL xóa đơn của khách mẫu nhưng **không tự chạy**.
 
 ```text
 $env:SEED_PASSWORD = '<mật khẩu dữ liệu mẫu>'
 .\scripts\seed-sample-orders.ps1
 ```
 
-Kết quả: khách `mau.khach01@example.com` có 12 đơn ở quán mẫu số 1 và số 2: 2 chờ xác nhận, 1 quán đã xác nhận, 1 đang chuẩn bị, 2 đang giao, 3 hoàn tất, 2 quán từ chối, 1 khách hủy. Đăng nhập giao diện bằng tài khoản này. Hai đơn chờ xác nhận chỉ còn đếm ngược 7 phút: chụp ảnh đếm ngược ngay sau khi chạy.
+Kết quả: khách `mau.khach01@example.com` có 12 đơn ở quán mẫu số 1 ("Cơm Niêu Hương Sen") và số 2 ("Phở Bát Đá Ông Tư"), chỉ gồm món còn bán: 2 chờ xác nhận, 1 quán đã xác nhận, 1 đang chuẩn bị, 2 đang giao, 3 hoàn tất, 2 quán từ chối, 1 khách hủy. Đăng nhập giao diện bằng tài khoản này. Hai đơn chờ xác nhận chỉ còn đếm ngược 7 phút: chụp ảnh đếm ngược ngay sau khi chạy.
 
 **Cách B (lệnh tay, không thêm script):**
 
@@ -71,13 +71,16 @@ Kết quả: khách `mau.khach01@example.com` có 12 đơn ở quán mẫu số 
 | Q7 | Mở quán mẫu số 11 | "Quán đang tạm nghỉ, chưa nhận đơn"; mọi "Thêm" bị khóa |
 | Q8 | Mở `/quan/abc` | "Không tìm thấy quán", không có yêu cầu tới server |
 | Q9 | Bấm "Thêm" khi chưa đăng nhập, rồi đăng nhập khách | quay về đúng `/quan/:id`; giỏ chưa đổi |
+| Q10 | Mở quán mẫu số 10 ("Chay An Nhiên", mọi món đang chờ duyệt nên thực đơn công khai rỗng) | "Quán chưa có món nào"; không có cột danh mục (US1 kịch bản 17) |
+
+Riêng ở P1 (trước P2): khách hàng đã đăng nhập bấm "Thêm" chỉ thấy "Đặt món sẽ có ở bước sau"; từ P2 mở hộp thoại thêm món.
 
 ### US2 – Giỏ và đặt hàng (đăng nhập khách)
 
 | # | Làm | Mong đợi |
 |---|---|---|
-| G1 | Ở quán mẫu số 1 thêm món, số lượng 2, ghi chú "ít hành" | khung giỏ bên phải có dòng; huy hiệu giỏ = 1 |
-| G2 | Thêm món của quán mẫu số 2 | hộp thoại nêu tên quán số 1; "Giữ giỏ cũ" không đổi; "Xóa giỏ và thêm" → giỏ chỉ còn món quán 2 |
+| G1 | Ở quán mẫu số 1 thêm "Cơm niêu cá kho tộ", số lượng 2, ghi chú "ít hành" | khung giỏ bên phải có dòng; "Đã thêm Cơm niêu cá kho tộ vào giỏ"; huy hiệu giỏ = 1 |
+| G2 | Thêm "Phở bò tái nạm" của quán mẫu số 2 | hộp thoại nêu tên quán số 1 ("Cơm Niêu Hương Sen"); "Giữ giỏ cũ" không đổi; "Xóa giỏ và thêm" → giỏ chỉ còn món quán 2 |
 | G3 | `/gio-hang`: tăng số lượng, sửa ghi chú, xóa một dòng, "Xóa giỏ hàng" | số liệu đúng phản hồi server sau mỗi thao tác; xóa giỏ có hộp thoại |
 | G4 | Đặt hàng với số điện thoại "12345" | lỗi tại ô, không gửi |
 | G5 | Đặt hàng hợp lệ | sang `/don-hang/:id`, "Chờ quán xác nhận"; huy hiệu giỏ biến mất |
@@ -106,7 +109,8 @@ Chụp bằng công cụ trình duyệt của phiên (Playwright MCP), lưu ở 
 
 | Trang | Ca thêm |
 |---|---|
-| Thanh trên (Phase nền) | khách, khách hàng có giỏ, chủ quán |
+| Thanh trên (Phase nền, T022) | khách chưa đăng nhập, chủ quán |
+| Thanh trên (cuối P2, T050) | khách hàng có giỏ (thấy huy hiệu) |
 | `/` | lọc một loại hình |
 | `/tim-kiem` | tab Quán, tab Món, rỗng, lỗi bộ lọc |
 | `/quan/:id` | quán có bìa và logo, quán không bìa, quán tạm nghỉ, món tên rất dài, hộp thoại thêm món, hộp thoại đổi quán, khung giỏ ba dạng |
@@ -116,3 +120,5 @@ Chụp bằng công cụ trình duyệt của phiên (Playwright MCP), lưu ở 
 | `/don-hang/:id` | chờ xác nhận (đếm ngược), đang giao, hoàn tất, đã hủy (khách hủy, quán từ chối), hộp thoại hủy, không tìm thấy |
 
 Mỗi trang tự liệt kê ít nhất 3 điểm chưa tốt theo `docs/frontend-quy-luat-giao-dien.md` mục 11.4, sửa rồi chụp lại. Kiểm SC-006: không cuộn ngang ở 1280px; chữ nội dung ≥14px, chữ phụ ≥12px; một hành động chính mỗi màn hình.
+
+Kiểm SC-002 (T061): ở trang quán, giỏ, đặt hàng, chi tiết đơn, so từng số tiền trên ảnh với JSON phản hồi trong tab Network; ghi kết quả vào `ket-qua.md`. Đo SC-001 (T063): một lượt bấm giờ tay, đã đăng nhập `mau.khach01`, từ `/` tới khi thấy `/don-hang/:id` (chọn quán mẫu số 1, thêm 2 món, sửa một ghi chú, nhập địa chỉ, đặt hàng); đạt khi dưới 3 phút.

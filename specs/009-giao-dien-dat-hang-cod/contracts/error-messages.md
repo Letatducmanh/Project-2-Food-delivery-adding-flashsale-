@@ -9,7 +9,7 @@ Hàm thuần `lib/commerceErrors.ts` (`commerceErrorMessage(error, context)`), r
 | `404 RESTAURANT_NOT_FOUND` | "Không tìm thấy quán. Quán có thể đã ngừng hoạt động." | trang "Không tìm thấy quán" + nút về trang chủ |
 | `400 VALIDATION_ERROR` tại `q` | `errors[].message` của server | dưới ô tìm kiếm |
 | `400 VALIDATION_ERROR` tại `cuisine`, `minPrice`, `maxPrice` | `errors[].message` của server | trong khung bộ lọc, kèm "Xóa bộ lọc" |
-| `429 TOO_MANY_REQUESTS` | "Bạn thao tác quá nhanh, thử lại sau giây lát" | `ErrorState` của khối, nút "Thử lại" |
+| `429 TOO_MANY_REQUESTS` | "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút" (đúng câu của `messageFor` trong `lib/errors.ts`; không sửa `errors.ts`) | `ErrorState` của khối, nút "Thử lại" |
 | mạng, hết giờ, 5xx | câu của `messageFor` | `ErrorState` của khối, nút "Thử lại" |
 
 ## 2. Thêm món (`addToCart`) — trong hộp thoại "Thêm vào giỏ"

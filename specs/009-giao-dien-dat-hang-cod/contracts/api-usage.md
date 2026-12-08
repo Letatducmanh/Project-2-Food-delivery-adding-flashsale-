@@ -51,4 +51,4 @@ Mọi `401 UNAUTHENTICATED` đi vào nhánh làm mới phiên của 003; `403 FO
 | `/tim-kiem` | `q`, `loai`, `gia-tu`, `gia-den`, `tab` (`quan`\|`mon`), `trang` | A2 và A3 cùng `q`, `cuisine`, `minPrice`, `maxPrice`; `page` chỉ áp cho tab đang mở, tab kia `page = 0` (lấy `totalElements` cho nhãn tab) |
 | `/don-hang` | `trang-thai` (`cho-xac-nhan`, `da-xac-nhan`, `dang-chuan-bi`, `dang-giao`, `hoan-tat`, `da-huy`), `trang` | O2 `status` (`PENDING_CONFIRMATION`, `CONFIRMED`, `PREPARING`, `DELIVERING`, `COMPLETED`, `CANCELLED`), `page`, `size = 10` |
 
-Quy tắc giá trị sai: research.md D107.
+Quy tắc giá trị sai: research.md D107. `loai` chỉ gửi thành `cuisine` khi khớp `slug` trong danh sách A1 đã tải; lạ thì bỏ qua (không gửi); A1 chưa tải xong thì chưa gửi A2/A3.

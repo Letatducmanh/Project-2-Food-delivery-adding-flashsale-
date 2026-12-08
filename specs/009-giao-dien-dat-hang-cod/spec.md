@@ -75,7 +75,7 @@ Là khách hàng, tôi thêm món vào giỏ kèm ghi chú và số lượng, xe
 
 **Why this priority**: Đây là luồng tạo ra đơn, phần giá trị chính của đồ án ở phía khách. Phụ thuộc P1 (trang quán là nơi thêm món).
 
-**Independent Test**: Đăng nhập bằng một tài khoản khách: ở trang quán mẫu số 1 thêm "Phở bò tái" số lượng 2 ghi chú "ít hành", biểu tượng giỏ ở thanh trên hiện 1, khung giỏ bên phải có dòng đó; thêm một món của quán khác thì hiện hộp thoại hỏi xóa giỏ cũ, đồng ý thì giỏ chỉ còn món quán mới; ở `/gio-hang` tăng số lượng, sửa ghi chú, xóa một dòng; sang `/thanh-toan` nhập thông tin người nhận, bấm "Đặt hàng", được chuyển sang `/don-hang/:id` của đơn vừa tạo ở trạng thái "Chờ quán xác nhận" và biểu tượng giỏ về 0.
+**Independent Test**: Đăng nhập bằng một tài khoản khách: ở trang quán mẫu số 1 thêm "Cơm niêu cá kho tộ" số lượng 2 ghi chú "ít hành", biểu tượng giỏ ở thanh trên hiện 1, khung giỏ bên phải có dòng đó; thêm "Phở bò tái nạm" của quán mẫu số 2 thì hiện hộp thoại hỏi xóa giỏ cũ, đồng ý thì giỏ chỉ còn món quán mới; ở `/gio-hang` tăng số lượng, sửa ghi chú, xóa một dòng; sang `/thanh-toan` nhập thông tin người nhận, bấm "Đặt hàng", được chuyển sang `/don-hang/:id` của đơn vừa tạo ở trạng thái "Chờ quán xác nhận" và biểu tượng giỏ về 0.
 
 **Acceptance Scenarios**:
 
@@ -83,7 +83,7 @@ Là khách hàng, tôi thêm món vào giỏ kèm ghi chú và số lượng, xe
 
 1. **Given** khách chưa đăng nhập ở trang quán, **When** bấm "Thêm" ở một món, **Then** được chuyển sang trang đăng nhập; đăng nhập xong được đưa về đúng trang quán đó (món chưa tự thêm vào giỏ; khách bấm lại).
 2. **Given** khách hàng đã đăng nhập, **When** bấm "Thêm" ở một món còn bán của quán đang mở, **Then** mở hộp thoại "Thêm vào giỏ" có ảnh món, tên, mô tả, đơn giá; ô "Ghi chú cho quán (không bắt buộc)" có bộ đếm ký tự tối đa 200; bộ chọn số lượng 1–99 (mặc định 1, nút giảm khóa ở 1, nút tăng khóa ở 99); nút phụ "Hủy" và nút chính "Thêm vào giỏ" (nút không hiện tiền tự tính).
-3. **Given** hộp thoại đang mở, **When** khách bấm "Thêm vào giỏ" và server nhận, **Then** hộp thoại đóng, khung giỏ bên phải và số trên biểu tượng giỏ cập nhật theo giỏ server trả về, có thông báo ngắn "Đã thêm vào giỏ"; nút bị khóa trong lúc chờ để không gửi hai lần.
+3. **Given** hộp thoại đang mở, **When** khách bấm "Thêm vào giỏ" và server nhận, **Then** hộp thoại đóng, khung giỏ bên phải và số trên biểu tượng giỏ cập nhật theo giỏ server trả về, có thông báo ngắn "Đã thêm {món} vào giỏ"; nút bị khóa trong lúc chờ để không gửi hai lần.
 4. **Given** giỏ đang có món của quán X, **When** khách thêm món của quán Y và server báo giỏ thuộc quán khác, **Then** hiện hộp thoại xác nhận nêu tên quán X đang trong giỏ và hỏi có xóa giỏ cũ để thêm món của quán Y không; chọn "Xóa giỏ và thêm" thì gửi lại đúng món, ghi chú, số lượng kèm xác nhận thay giỏ; chọn "Giữ giỏ cũ" thì không đổi gì.
 5. **Given** server từ chối thêm món (món hết, quán tạm nghỉ, món không còn, giỏ đủ 30 dòng, số lượng gộp vượt 99), **When** khách bấm "Thêm vào giỏ", **Then** hộp thoại hiện đúng lý do bằng câu tiếng Việt cụ thể và không đóng; với món hết hoặc món không còn thì thực đơn được tải lại.
 6. **Given** người dùng đã đăng nhập nhưng không có vai trò khách hàng (chủ quán, Admin), **When** xem trang quán, **Then** không thấy biểu tượng giỏ và khung giỏ; bấm "Thêm" thì thấy thông báo "Chỉ tài khoản khách hàng mới đặt món được", không gọi server.
@@ -152,7 +152,7 @@ Là khách hàng, tôi xem danh sách đơn đã đặt (lọc theo trạng thá
 ### Edge Cases
 
 - **Mất phiên giữa chừng:** access token hết hạn khi đang thao tác giỏ hoặc đặt hàng thì cơ chế làm mới phiên sẵn có (tính năng 003) xử lý trong im lặng; làm mới thất bại thì chuyển sang đăng nhập rồi quay lại trang đang ở. Biểu mẫu đặt hàng chưa gửi có thể mất nội dung (chấp nhận).
-- **Giới hạn tần suất ở đường công khai** (10 yêu cầu/giây theo địa chỉ): khi server trả "quá nhiều yêu cầu" thì hiện "Bạn thao tác quá nhanh, thử lại sau giây lát" kèm nút thử lại; tìm kiếm chỉ gửi khi bấm tìm hoặc Enter (không gửi theo từng phím gõ). Ảnh món, logo, ảnh bìa không bị giới hạn.
+- **Giới hạn tần suất ở đường công khai** (10 yêu cầu/giây theo địa chỉ): khi server trả "quá nhiều yêu cầu" thì hiện "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút" (câu sẵn có của giao diện) kèm nút thử lại; tìm kiếm chỉ gửi khi bấm tìm hoặc Enter (không gửi theo từng phím gõ). Ảnh món, logo, ảnh bìa không bị giới hạn.
 - **Ảnh thiếu hoặc lỗi:** mọi ảnh (logo, ảnh bìa, ảnh món ở thực đơn, kết quả tìm món, giỏ hàng) có khung trung tính thống nhất khi không có hoặc tải lỗi; không dùng ảnh ngẫu nhiên. Danh sách quán và tìm món không có ảnh bìa nên thẻ quán chỉ dùng logo hoặc khung trung tính.
 - **Tên rất dài** (quán, món gần 150 ký tự): cắt bằng "…" ở thẻ và hàng món (tối đa 2 dòng), xem đủ ở chỗ có không gian (tiêu đề trang quán, hộp thoại thêm món); không vỡ bố cục, không cuộn ngang.
 - **Mô tả quán có ký tự đặc biệt hoặc trông như mã HTML:** hiển thị nguyên văn như chữ, không bao giờ diễn giải thành mã.
