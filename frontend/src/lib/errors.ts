@@ -7,6 +7,10 @@ export class ApiError extends Error {
   readonly code?: string
   readonly fieldErrors: Record<string, string>
   readonly traceId?: string
+  /** `details` của thân lỗi khi là đối tượng JSON (009, D103). Người dùng phải kiểm bằng zod trước khi đọc. */
+  readonly details?: Record<string, unknown>
+  /** `message` của thân lỗi máy chủ (chuỗi không rỗng); KHÔNG phải câu hiển thị mặc định. */
+  readonly serverMessage?: string
 
   constructor(init: {
     kind: "network" | "timeout" | "http"
@@ -15,6 +19,8 @@ export class ApiError extends Error {
     code?: string
     fieldErrors?: Record<string, string>
     traceId?: string
+    details?: Record<string, unknown>
+    serverMessage?: string
   }) {
     super(init.message)
     this.name = "ApiError"
@@ -23,6 +29,8 @@ export class ApiError extends Error {
     this.code = init.code
     this.fieldErrors = init.fieldErrors ?? {}
     this.traceId = init.traceId
+    this.details = init.details
+    this.serverMessage = init.serverMessage
   }
 }
 
@@ -101,13 +109,21 @@ export function normalizeAxiosError(error: unknown): ApiError {
     const code = asString(body.code)
     const traceId = asString(body.traceId)
     const fieldErrors = readFieldErrors(body)
+    const serverMessage = asString(body.message)
+    const rawDetails = body.details
+    const details =
+      typeof rawDetails === "object" && rawDetails !== null && !Array.isArray(rawDetails)
+        ? (rawDetails as Record<string, unknown>)
+        : undefined
     return new ApiError({
       kind: "http",
       status,
       code,
       traceId,
       fieldErrors,
-      message: messageFor({ kind: "http", status, code, serverMessage: asString(body.message), fieldErrors }),
+      details,
+      serverMessage,
+      message: messageFor({ kind: "http", status, code, serverMessage, fieldErrors }),
     })
   }
 

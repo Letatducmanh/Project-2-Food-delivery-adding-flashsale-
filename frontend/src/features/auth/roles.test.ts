@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canAccess, homeFor, isGuardedPath } from "@/features/auth/roles"
+import { canAccess, homeFor, isCustomer, isGuardedPath } from "@/features/auth/roles"
 
 describe("homeFor: khu mặc định, ưu tiên ADMIN → MERCHANT → CUSTOMER", () => {
   it("từng vai trò", () => {
@@ -59,5 +59,49 @@ describe("isGuardedPath", () => {
     expect(isGuardedPath("/")).toBe(false)
     expect(isGuardedPath("/dang-nhap")).toBe(false)
     expect(isGuardedPath("/nha-hang-khac")).toBe(false)
+  })
+
+  it("009: thêm ba khu của khách hàng /gio-hang, /thanh-toan, /don-hang (kể cả /don-hang/...)", () => {
+    expect(isGuardedPath("/gio-hang")).toBe(true)
+    expect(isGuardedPath("/thanh-toan")).toBe(true)
+    expect(isGuardedPath("/don-hang")).toBe(true)
+    expect(isGuardedPath("/don-hang/41")).toBe(true)
+    expect(isGuardedPath("/Don-Hang/41?x=1")).toBe(true)
+    expect(isGuardedPath("/don-hang-cu")).toBe(false)
+    expect(isGuardedPath("/quan/5")).toBe(false)
+    expect(isGuardedPath("/tim-kiem")).toBe(false)
+  })
+})
+
+describe("canAccess – ba khu của khách hàng (009)", () => {
+  it("cần CUSTOMER", () => {
+    for (const path of ["/gio-hang", "/thanh-toan", "/don-hang", "/don-hang/41"]) {
+      expect(canAccess(path, ["CUSTOMER"])).toBe(true)
+      expect(canAccess(path, ["MERCHANT"])).toBe(false)
+      expect(canAccess(path, ["ADMIN"])).toBe(false)
+      expect(canAccess(path, [])).toBe(false)
+      expect(canAccess(path, undefined)).toBe(false)
+    }
+  })
+
+  it("trang khách công khai vẫn mở cho mọi vai trò", () => {
+    for (const path of ["/", "/tim-kiem?q=pho", "/quan/5"]) {
+      expect(canAccess(path, ["MERCHANT"])).toBe(true)
+      expect(canAccess(path, [])).toBe(true)
+    }
+  })
+})
+
+describe("isCustomer (009)", () => {
+  it("có CUSTOMER", () => {
+    expect(isCustomer(["CUSTOMER"])).toBe(true)
+    expect(isCustomer(["MERCHANT", "CUSTOMER"])).toBe(true)
+  })
+
+  it("không có CUSTOMER hoặc roles thiếu", () => {
+    expect(isCustomer(["MERCHANT"])).toBe(false)
+    expect(isCustomer([])).toBe(false)
+    expect(isCustomer(undefined)).toBe(false)
+    expect(isCustomer(null)).toBe(false)
   })
 })

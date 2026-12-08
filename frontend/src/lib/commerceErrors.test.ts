@@ -1,0 +1,252 @@
+import { describe, expect, it } from "vitest"
+import { z } from "zod"
+import {
+  commerceErrorMessage,
+  isRetryableOrderError,
+  readDetails,
+  type CommerceContext,
+} from "@/lib/commerceErrors"
+import { ApiError, messageFor } from "@/lib/errors"
+import { currentRestaurantSchema } from "@/features/cart/api/types"
+
+// Bảng câu: specs/009-giao-dien-dat-hang-cod/contracts/error-messages.md. Test theo mã và ngữ cảnh.
+
+function httpErr(status: number, code: string | undefined, extra: Partial<ConstructorParameters<typeof ApiError>[0]> = {}) {
+  return new ApiError({ kind: "http", status, code, message: messageFor({ kind: "http", status, code }), ...extra })
+}
+
+const network = new ApiError({ kind: "network", message: messageFor({ kind: "network" }) })
+const timeout = new ApiError({ kind: "timeout", message: messageFor({ kind: "timeout" }) })
+
+describe("commerceErrorMessage – duyệt quán (browse)", () => {
+  it("404 RESTAURANT_NOT_FOUND", () => {
+    expect(commerceErrorMessage(httpErr(404, "RESTAURANT_NOT_FOUND"), "browse")).toBe(
+      "Không tìm thấy quán. Quán có thể đã ngừng hoạt động."
+    )
+  })
+
+  it("400 VALIDATION_ERROR: dùng lỗi theo trường của server", () => {
+    const err = httpErr(400, "VALIDATION_ERROR", { fieldErrors: { q: "Từ khóa phải có 2–150 ký tự" } })
+    expect(commerceErrorMessage(err, "browse")).toBe("Từ khóa phải có 2–150 ký tự")
+  })
+
+  it("429 TOO_MANY_REQUESTS: đúng câu của messageFor (không sửa errors.ts)", () => {
+    expect(commerceErrorMessage(httpErr(429, "TOO_MANY_REQUESTS"), "browse")).toBe(
+      "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút"
+    )
+  })
+
+  it("404 ORDER_NOT_FOUND khi xem đơn", () => {
+    expect(commerceErrorMessage(httpErr(404, "ORDER_NOT_FOUND"), "browse")).toBe("Không tìm thấy đơn")
+  })
+
+  it("mạng, hết giờ, 5xx: câu của messageFor", () => {
+    expect(commerceErrorMessage(network, "browse")).toBe(messageFor({ kind: "network" }))
+    expect(commerceErrorMessage(timeout, "browse")).toBe(messageFor({ kind: "timeout" }))
+    expect(commerceErrorMessage(httpErr(502, undefined), "browse")).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+  })
+})
+
+describe("commerceErrorMessage – thêm món (addToCart)", () => {
+  it.each([
+    ["DISH_UNAVAILABLE", 409, "Món này vừa hết, bạn chọn món khác nhé"],
+    ["DISH_NOT_FOUND", 404, "Món này không còn bán"],
+    ["RESTAURANT_NOT_ACCEPTING_ORDERS", 409, "Quán đang tạm nghỉ, chưa nhận đơn"],
+    ["CART_FULL", 409, "Giỏ đã đủ 30 món khác nhau. Xóa bớt món trong giỏ rồi thêm lại"],
+    ["CART_QUANTITY_EXCEEDED", 409, "Mỗi món chỉ đặt tối đa 99 phần"],
+    ["CART_STORE_UNAVAILABLE", 503, "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"],
+    ["RESTAURANT_SERVICE_UNAVAILABLE", 503, "Chưa kiểm tra được món, thử lại sau ít phút"],
+  ] as const)("%s", (code, status, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), "addToCart")).toBe(expected)
+  })
+
+  it("409 CART_RESTAURANT_CONFLICT nêu tên quán trong details", () => {
+    const err = httpErr(409, "CART_RESTAURANT_CONFLICT", {
+      details: { currentRestaurant: { id: 144, name: "Cơm Niêu Hương Sen" } },
+    })
+    expect(commerceErrorMessage(err, "addToCart")).toBe(
+      "Giỏ hàng đang có món của Cơm Niêu Hương Sen. Xóa giỏ cũ để thêm món của quán này?"
+    )
+  })
+
+  it("409 CART_RESTAURANT_CONFLICT với details hỏng vẫn ra câu", () => {
+    const err = httpErr(409, "CART_RESTAURANT_CONFLICT", { details: { currentRestaurant: "x" } })
+    expect(commerceErrorMessage(err, "addToCart")).toBe(
+      "Giỏ hàng đang có món của quán khác. Xóa giỏ cũ để thêm món của quán này?"
+    )
+  })
+
+  it("400 VALIDATION_ERROR tại note", () => {
+    const err = httpErr(400, "VALIDATION_ERROR", { fieldErrors: { note: "Ghi chú tối đa 200 ký tự" } })
+    expect(commerceErrorMessage(err, "addToCart")).toBe("Ghi chú tối đa 200 ký tự")
+  })
+})
+
+describe("commerceErrorMessage – sửa giỏ (editCart)", () => {
+  it("404 CART_LINE_NOT_FOUND", () => {
+    expect(commerceErrorMessage(httpErr(404, "CART_LINE_NOT_FOUND"), "editCart")).toBe("Món này không còn trong giỏ")
+  })
+
+  it("409 CART_QUANTITY_EXCEEDED khác câu của lúc thêm món", () => {
+    expect(commerceErrorMessage(httpErr(409, "CART_QUANTITY_EXCEEDED"), "editCart")).toBe(
+      "Gộp với dòng cùng ghi chú sẽ vượt 99 phần"
+    )
+  })
+
+  it("503 CART_STORE_UNAVAILABLE", () => {
+    expect(commerceErrorMessage(httpErr(503, "CART_STORE_UNAVAILABLE"), "editCart")).toBe(
+      "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
+    )
+  })
+})
+
+describe("commerceErrorMessage – đặt hàng (placeOrder)", () => {
+  it.each([
+    ["PRICE_CHANGED", 409, "Giá món hoặc phí giao vừa thay đổi. Kiểm tra lại rồi bấm Đặt hàng."],
+    ["DISH_UNAVAILABLE", 409, "Có món không còn bán. Các món này đã được bỏ khỏi giỏ."],
+    ["RESTAURANT_NOT_ACCEPTING_ORDERS", 409, "Quán đang tạm nghỉ, chưa đặt được"],
+    ["CART_EMPTY", 409, "Giỏ hàng trống hoặc đã hết hạn"],
+    ["ORDER_REQUEST_IN_PROGRESS", 409, "Đơn đang được xử lý, bấm Thử lại sau vài giây"],
+    ["RESTAURANT_SERVICE_UNAVAILABLE", 503, "Chưa kiểm tra được quán và món, thử lại sau ít phút"],
+    ["CART_STORE_UNAVAILABLE", 503, "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"],
+    ["ORDER_CODE_EXHAUSTED", 503, "Hệ thống tạm ngưng nhận đơn trong hôm nay, thử lại sau"],
+    ["PAYMENT_METHOD_NOT_SUPPORTED", 400, "Có lỗi ngoài dự kiến, vui lòng thử lại"],
+    ["INTERNAL_ERROR", 500, "Có lỗi ngoài dự kiến, vui lòng thử lại"],
+  ] as const)("%s", (code, status, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), "placeOrder")).toBe(expected)
+  })
+
+  it("mạng và hết giờ có lời dặn bấm Thử lại", () => {
+    expect(commerceErrorMessage(network, "placeOrder")).toBe(
+      "Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm Thử lại"
+    )
+    expect(commerceErrorMessage(timeout, "placeOrder")).toBe(
+      "Hệ thống phản hồi quá chậm. Bấm Thử lại để gửi lại đúng đơn này"
+    )
+  })
+
+  it("mã lạ khi đặt hàng: câu ngoài dự kiến", () => {
+    expect(commerceErrorMessage(httpErr(409, "SOMETHING_NEW"), "placeOrder")).toBe(
+      "Có lỗi ngoài dự kiến, vui lòng thử lại"
+    )
+  })
+})
+
+describe("commerceErrorMessage – hủy đơn (cancelOrder)", () => {
+  it("409 INVALID_STATUS_TRANSITION dùng serverMessage", () => {
+    const err = httpErr(409, "INVALID_STATUS_TRANSITION", { serverMessage: "Không thể hủy: quán đã xác nhận đơn" })
+    expect(commerceErrorMessage(err, "cancelOrder")).toBe("Không thể hủy: quán đã xác nhận đơn")
+  })
+
+  it("409 INVALID_STATUS_TRANSITION thiếu serverMessage", () => {
+    expect(commerceErrorMessage(httpErr(409, "INVALID_STATUS_TRANSITION"), "cancelOrder")).toBe(
+      "Đơn đã đổi trạng thái, không hủy được"
+    )
+  })
+
+  it("404 ORDER_NOT_FOUND", () => {
+    expect(commerceErrorMessage(httpErr(404, "ORDER_NOT_FOUND"), "cancelOrder")).toBe("Không tìm thấy đơn")
+  })
+
+  it("400 VALIDATION_ERROR tại reason", () => {
+    const err = httpErr(400, "VALIDATION_ERROR", { fieldErrors: { reason: "Lý do tối đa 255 ký tự" } })
+    expect(commerceErrorMessage(err, "cancelOrder")).toBe("Lý do tối đa 255 ký tự")
+  })
+
+  it("mạng: câu của messageFor", () => {
+    expect(commerceErrorMessage(network, "cancelOrder")).toBe(messageFor({ kind: "network" }))
+  })
+})
+
+describe("commerceErrorMessage – mã chung", () => {
+  it("403 FORBIDDEN", () => {
+    expect(commerceErrorMessage(httpErr(403, "FORBIDDEN"), "browse")).toBe(
+      "Bạn không có quyền thực hiện thao tác này"
+    )
+  })
+
+  it("401 UNAUTHENTICATED: câu phiên hết hạn của messageFor", () => {
+    expect(commerceErrorMessage(httpErr(401, "UNAUTHENTICATED"), "editCart")).toBe(
+      messageFor({ kind: "http", status: 401, code: "UNAUTHENTICATED" })
+    )
+  })
+
+  it("không bao giờ trả chuỗi rỗng ở mọi ngữ cảnh", () => {
+    const contexts: CommerceContext[] = ["browse", "addToCart", "editCart", "placeOrder", "cancelOrder"]
+    const codes = [
+      undefined,
+      "VALIDATION_ERROR",
+      "PAYMENT_METHOD_NOT_SUPPORTED",
+      "UNAUTHENTICATED",
+      "FORBIDDEN",
+      "ORDER_NOT_FOUND",
+      "DISH_NOT_FOUND",
+      "CART_LINE_NOT_FOUND",
+      "NOT_FOUND",
+      "CART_RESTAURANT_CONFLICT",
+      "CART_FULL",
+      "CART_QUANTITY_EXCEEDED",
+      "DISH_UNAVAILABLE",
+      "RESTAURANT_NOT_ACCEPTING_ORDERS",
+      "CART_EMPTY",
+      "PRICE_CHANGED",
+      "ORDER_REQUEST_IN_PROGRESS",
+      "INVALID_STATUS_TRANSITION",
+      "RESTAURANT_SERVICE_UNAVAILABLE",
+      "CART_STORE_UNAVAILABLE",
+      "ORDER_CODE_EXHAUSTED",
+      "INTERNAL_ERROR",
+      "RESTAURANT_NOT_FOUND",
+      "TOO_MANY_REQUESTS",
+      "SOMETHING_NEW",
+    ]
+    for (const context of contexts) {
+      for (const code of codes) {
+        for (const status of [400, 404, 409, 429, 500, 503]) {
+          expect(commerceErrorMessage(httpErr(status, code), context).trim().length).toBeGreaterThan(0)
+        }
+      }
+      expect(commerceErrorMessage(network, context).trim().length).toBeGreaterThan(0)
+      expect(commerceErrorMessage(timeout, context).trim().length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe("readDetails: kiểm details bằng zod", () => {
+  const schema = z.object({ currentRestaurant: currentRestaurantSchema })
+
+  it("đúng hình dạng → trả dữ liệu đã kiểm", () => {
+    const err = httpErr(409, "CART_RESTAURANT_CONFLICT", { details: { currentRestaurant: { id: 1, name: "A" } } })
+    expect(readDetails(err, schema)).toEqual({ currentRestaurant: { id: 1, name: "A" } })
+  })
+
+  it("sai hình dạng hoặc thiếu → undefined", () => {
+    expect(readDetails(httpErr(409, "X", { details: { currentRestaurant: { id: "1" } } }), schema)).toBeUndefined()
+    expect(readDetails(httpErr(409, "X"), schema)).toBeUndefined()
+    expect(readDetails(network, schema)).toBeUndefined()
+  })
+})
+
+describe("isRetryableOrderError (D105)", () => {
+  it("mạng, hết giờ, 503, ORDER_REQUEST_IN_PROGRESS → thử lại được", () => {
+    expect(isRetryableOrderError(network)).toBe(true)
+    expect(isRetryableOrderError(timeout)).toBe(true)
+    expect(isRetryableOrderError(httpErr(503, "CART_STORE_UNAVAILABLE"))).toBe(true)
+    expect(isRetryableOrderError(httpErr(503, undefined))).toBe(true)
+    expect(isRetryableOrderError(httpErr(409, "ORDER_REQUEST_IN_PROGRESS"))).toBe(true)
+  })
+
+  it("lỗi khác → không", () => {
+    for (const [status, code] of [
+      [409, "PRICE_CHANGED"],
+      [409, "DISH_UNAVAILABLE"],
+      [409, "RESTAURANT_NOT_ACCEPTING_ORDERS"],
+      [409, "CART_EMPTY"],
+      [400, "VALIDATION_ERROR"],
+      [500, "INTERNAL_ERROR"],
+      [409, "SOMETHING_NEW"],
+    ] as const) {
+      expect(isRetryableOrderError(httpErr(status, code))).toBe(false)
+    }
+  })
+})

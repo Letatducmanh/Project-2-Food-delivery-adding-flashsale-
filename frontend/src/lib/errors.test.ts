@@ -128,6 +128,44 @@ describe("normalizeAxiosError + messageFor (bảng mục 5 của api-client.md)"
   })
 })
 
+describe("ApiError.details và serverMessage (009, contracts/api-client-delta.md mục 1)", () => {
+  it("details là đối tượng → giữ nguyên", () => {
+    const details = { currentRestaurant: { id: 144, name: "Bún Chả Hàng Mành" } }
+    const err = normalizeAxiosError(
+      httpError(409, { code: "CART_RESTAURANT_CONFLICT", message: "Giỏ đang có món của quán khác", details })
+    )
+    expect(err.details).toEqual(details)
+  })
+
+  it("details là mảng hoặc chuỗi → undefined", () => {
+    expect(normalizeAxiosError(httpError(409, { code: "X", details: [1, 2] })).details).toBeUndefined()
+    expect(normalizeAxiosError(httpError(409, { code: "X", details: "hỏng" })).details).toBeUndefined()
+    expect(normalizeAxiosError(httpError(409, { code: "X", details: null })).details).toBeUndefined()
+  })
+
+  it("message của máy chủ → serverMessage; message hiển thị vẫn tính như cũ", () => {
+    const err = normalizeAxiosError(
+      httpError(409, { code: "INVALID_STATUS_TRANSITION", message: "Không thể hủy: quán đã xác nhận đơn" })
+    )
+    expect(err.serverMessage).toBe("Không thể hủy: quán đã xác nhận đơn")
+    expect(err.message).toBe("Đã xảy ra lỗi, vui lòng thử lại")
+  })
+
+  it("message rỗng hoặc không phải chuỗi → serverMessage undefined", () => {
+    expect(normalizeAxiosError(httpError(409, { code: "X", message: "  " })).serverMessage).toBeUndefined()
+    expect(normalizeAxiosError(httpError(409, { code: "X", message: 5 })).serverMessage).toBeUndefined()
+  })
+
+  it("mạng, hết giờ, lỗi lạ: không có details, serverMessage", () => {
+    const network = normalizeAxiosError(new AxiosError("Network Error", AxiosError.ERR_NETWORK, config))
+    expect(network.details).toBeUndefined()
+    expect(network.serverMessage).toBeUndefined()
+    const odd = normalizeAxiosError(new TypeError("boom"))
+    expect(odd.details).toBeUndefined()
+    expect(odd.serverMessage).toBeUndefined()
+  })
+})
+
 describe("messageFor: không nhánh nào trả chuỗi rỗng (SC-003)", () => {
   const statuses = [0, 200, 400, 401, 403, 404, 405, 409, 415, 418, 429, 500, 502, 503, 504, 599]
   const codes = [

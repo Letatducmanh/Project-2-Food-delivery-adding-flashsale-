@@ -1,13 +1,16 @@
-import { CircleAlert, CircleCheck, Info, Trash2 } from "lucide-react"
+import { CircleAlert, CircleCheck, Info, SearchX, ShoppingCart, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { CountdownTimer } from "@/components/CountdownTimer"
 import { DishCard } from "@/components/DishCard"
+import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"
 import { FormField } from "@/components/FormField"
 import { PageSkeleton } from "@/components/PageSkeleton"
+import { Pagination } from "@/components/Pagination"
 import { PasswordField } from "@/components/PasswordField"
 import { PriceTag } from "@/components/PriceTag"
+import { QuantityStepper } from "@/components/QuantityStepper"
 import { RestaurantCard } from "@/components/RestaurantCard"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -17,6 +20,7 @@ import { formatMoney } from "@/lib/format"
 import { CANCEL_REASON_LABELS, STATUS_DOMAIN_TITLES, STATUS_MAP, type StatusDomain } from "@/lib/status"
 import { mockDishes } from "@/mocks/dishes"
 import { mockRestaurants } from "@/mocks/restaurants"
+import sampleLogo from "@/assets/logo-xe-may.png"
 
 // Trang chỉ dành cho nhà phát triển: chỉ nạp khi import.meta.env.DEV (xem app/router.tsx), không có trong bản build.
 
@@ -85,6 +89,8 @@ type DialogKind = null | "plain" | "reason" | "pending" | "error"
 export default function DevComponentsPage() {
   const [dialog, setDialog] = useState<DialogKind>(null)
   const [countdownKey, setCountdownKey] = useState(0)
+  const [quantity, setQuantity] = useState(2)
+  const [page, setPage] = useState(5)
   const restaurantById = Object.fromEntries(mockRestaurants.map((r) => [r.id, r]))
 
   return (
@@ -298,6 +304,121 @@ export default function DevComponentsPage() {
               />
             </Sample>
           ))}
+        </div>
+      </Section>
+
+      <Section
+        id="the-quan-luoi"
+        title="Thẻ quán dạng lưới (tile, 009)"
+        note="Khung trên 16:9 nền xám nhạt, logo 72px ở giữa (chỉ khi quán có logo); quán tạm nghỉ vẫn bấm được."
+      >
+        <div className="grid grid-cols-4 gap-4">
+          <Sample className="flex flex-col gap-1" label="Đang mở, có logo">
+            <RestaurantCard
+              variant="tile"
+              name="Cơm Niêu Hương Sen"
+              categories={["Cơm", "Món Việt"]}
+              rating={null}
+              deliveryFee={15000}
+              operatingStatus="OPEN"
+              imageUrl={sampleLogo}
+            />
+          </Sample>
+          <Sample className="flex flex-col gap-1" label="Đang mở, không logo, có đánh giá">
+            <RestaurantCard
+              variant="tile"
+              name="Bánh Mì Cô Hai Lúa"
+              categories={["Bánh mì & xôi"]}
+              rating={{ score: 4.6, count: 128 }}
+              deliveryFee={0}
+              operatingStatus="OPEN"
+            />
+          </Sample>
+          <Sample className="flex flex-col gap-1" label="Tạm nghỉ">
+            <RestaurantCard
+              variant="tile"
+              name="Tiệm Bánh Hạt Dẻ"
+              categories={["Tráng miệng"]}
+              rating={null}
+              deliveryFee={20000}
+              operatingStatus="PAUSED"
+            />
+          </Sample>
+          <Sample className="flex flex-col gap-1" label="Tên rất dài (tối đa 2 dòng)">
+            <RestaurantCard
+              variant="tile"
+              name="Cơm Tấm Sườn Nướng Than Hồng Đặc Biệt Chị Bảy Sài Gòn Chi Nhánh Võ Văn Tần"
+              categories={["Cơm", "Món Việt"]}
+              rating={{ score: 4.5, count: 1240 }}
+              deliveryFee={25000}
+              operatingStatus="OPEN"
+            />
+          </Sample>
+        </div>
+      </Section>
+
+      <Section id="so-luong" title="Bộ tăng giảm số lượng (009)" note="1–99; nút giảm khóa ở 1, nút tăng khóa ở 99.">
+        <div className="flex flex-wrap items-start gap-6">
+          <Sample label="Bấm thử">
+            <QuantityStepper value={quantity} onChange={setQuantity} />
+          </Sample>
+          <Sample label="Ở 1 (giảm khóa)">
+            <QuantityStepper value={1} onChange={() => undefined} />
+          </Sample>
+          <Sample label="Ở 50">
+            <QuantityStepper value={50} onChange={() => undefined} />
+          </Sample>
+          <Sample label="Ở 99 (tăng khóa)">
+            <QuantityStepper value={99} onChange={() => undefined} />
+          </Sample>
+          <Sample label="Đang gửi (khóa cả hai)">
+            <QuantityStepper value={2} onChange={() => undefined} disabled />
+          </Sample>
+          <Sample label="Cỡ nhỏ (khung giỏ)">
+            <QuantityStepper value={3} onChange={() => undefined} size="sm" />
+          </Sample>
+        </div>
+      </Section>
+
+      <Section id="phan-trang" title="Phân trang (009)" note="Nút số trang và mũi tên; tối đa 7 ô có dấu …; chỉ một trang thì không hiện.">
+        <div className="flex flex-col gap-4">
+          <Sample label={`Bấm thử (trang ${page}/12)`}>
+            <Pagination page={page} totalPages={12} onPageChange={setPage} />
+          </Sample>
+          <Sample label="Trang đầu (mũi tên trước khóa)">
+            <Pagination page={1} totalPages={2} onPageChange={() => undefined} />
+          </Sample>
+          <Sample label="Trang giữa">
+            <Pagination page={6} totalPages={12} onPageChange={() => undefined} />
+          </Sample>
+          <Sample label="Trang cuối (mũi tên sau khóa)">
+            <Pagination page={12} totalPages={12} onPageChange={() => undefined} />
+          </Sample>
+          <Sample label="Chỉ một trang: không hiện gì">
+            <div className="h-10 w-full rounded-control border border-dashed border-border">
+              <Pagination page={1} totalPages={1} onPageChange={() => undefined} />
+            </div>
+          </Sample>
+        </div>
+      </Section>
+
+      <Section id="trang-rong" title="Trạng thái rỗng (009)">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="rounded-card border border-border bg-surface">
+            <EmptyState
+              icon={ShoppingCart}
+              title="Giỏ hàng trống"
+              description="Chọn một quán và bấm “Thêm” để bắt đầu đặt món."
+              action={<Button>Xem quán</Button>}
+            />
+          </div>
+          <div className="rounded-card border border-border bg-surface">
+            <EmptyState
+              icon={SearchX}
+              title="Không tìm thấy quán nào cho “zzzz”"
+              description="Thử đổi từ khóa hoặc bỏ bớt bộ lọc."
+            />
+          </div>
         </div>
       </Section>
 

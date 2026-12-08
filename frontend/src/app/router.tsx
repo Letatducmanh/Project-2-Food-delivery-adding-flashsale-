@@ -6,29 +6,59 @@ import { NotFoundPage } from "@/app/pages/NotFoundPage"
 import { RouteErrorPage } from "@/app/pages/RouteErrorPage"
 import { PageSkeleton } from "@/components/PageSkeleton"
 import { AdminOverviewPlaceholder } from "@/features/auth/pages/AdminOverviewPlaceholder"
-import { HomePage } from "@/features/auth/pages/HomePage"
 import { LoginPage } from "@/features/auth/pages/LoginPage"
 import { RegisterPartnerPage } from "@/features/auth/pages/RegisterPartnerPage"
 import { RegisterCustomerPage } from "@/features/auth/pages/RegisterCustomerPage"
 import { MerchantProfilePlaceholder } from "@/features/auth/pages/MerchantProfilePlaceholder"
+import { CartPage } from "@/features/cart/pages/CartPage"
+import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
+import { OrderDetailPage } from "@/features/orders/pages/OrderDetailPage"
+import { OrdersPage } from "@/features/orders/pages/OrdersPage"
+import { HomePage } from "@/features/restaurants/pages/HomePage"
+import { RestaurantPage } from "@/features/restaurants/pages/RestaurantPage"
+import { SearchPage } from "@/features/restaurants/pages/SearchPage"
 import { AdminLayout } from "@/layouts/AdminLayout"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { CustomerLayout } from "@/layouts/CustomerLayout"
 import { MerchantLayout } from "@/layouts/MerchantLayout"
 
-// Bảng đường dẫn: specs/003-giao-dien-xac-thuc/contracts/ui-routes.md. Không thêm đường nào ngoài bảng đó
+// Bảng đường dẫn: specs/003-giao-dien-xac-thuc/contracts/ui-routes.md và phần thêm của 009
+// (specs/009-giao-dien-dat-hang-cod/contracts/ui-routes-delta.md). Không thêm đường nào ngoài hai bảng đó
 // (ngoài đường dev bên dưới).
 // "Không có quyền" không có đường riêng: RequireRole hiện nó ngay tại đường đang mở.
 const routes: RouteObject[] = [
   {
     errorElement: <RouteErrorPage />,
     children: [
-      // Công khai: `/` và mọi đường không khớp (404).
+      // Công khai: trang chủ, tìm kiếm, chi tiết quán và mọi đường không khớp (404).
       {
         Component: CustomerLayout,
         children: [
           { index: true, Component: HomePage },
+          { path: "tim-kiem", Component: SearchPage },
+          { path: "quan/:id", Component: RestaurantPage },
           { path: "*", Component: NotFoundPage },
+        ],
+      },
+      // Khu khách hàng (009): RequireAuth rồi RequireRole CUSTOMER, khung khách hàng nằm bên trong
+      // (cùng mẫu với /nha-hang, vì khung chờ khôi phục phiên tự có thanh trên).
+      {
+        element: <RequireAuth />,
+        children: [
+          {
+            element: <RequireRole role="CUSTOMER" />,
+            children: [
+              {
+                Component: CustomerLayout,
+                children: [
+                  { path: "gio-hang", Component: CartPage },
+                  { path: "thanh-toan", Component: CheckoutPage },
+                  { path: "don-hang", Component: OrdersPage },
+                  { path: "don-hang/:id", Component: OrderDetailPage },
+                ],
+              },
+            ],
+          },
         ],
       },
       // Chỉ khách: đã đăng nhập thì chuyển về khu mặc định.
