@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-08:** tính năng `009-giao-dien-dat-hang-cod` (giao diện khách: xem quán, giỏ hàng, đặt hàng COD, đơn của tôi) đã làm xong phần cài đặt, ảnh duyệt và tài liệu; kết quả, quyết định D98–D127 và hạn chế ở **mục 19**.
 > **Cập nhật 2026-12-07:** tính năng `007-anh-mo-ta-quan` (ảnh quán và mô tả quán, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định mới, điều lệch so với plan và hạn chế đã biết ở **mục 17**.
 > **Cập nhật 2026-12-04:** tính năng `006-khach-xem-quan` (khách xem quán, đọc công khai và đệm Redis của restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 16**.
 > **Cập nhật 2026-12-01:** tính năng `005-thuc-don` (thực đơn và kiểm duyệt món, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 14**.
@@ -861,3 +862,66 @@ Chi tiết và phương án đã loại ở `specs/007-anh-mo-ta-quan/research.m
 - **010:** phát outbox lên Kafka (`order-events`), Idempotent Consumer, payment-service nền cho COD (đổi `paymentStatus` khi giao xong nếu spec 010 chốt).
 - **011:** VNPay, hoàn tiền, bộ lập lịch tự hủy đơn quá `confirmDeadline`, thanh toán hết hạn (`payment_deadline`).
 - **009:** giao diện khách (giỏ hàng, đặt hàng COD, đơn của tôi) dùng các hợp đồng ở `specs/008-order-service/contracts/`; màn hình đơn của quán làm bằng prompt (`docs/cat-giam-pham-vi.md`).
+
+## 19. Tính năng 009-giao-dien-dat-hang-cod: đã xong phần cài đặt, ảnh duyệt và tài liệu (2026-12-08)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/009-giao-dien-dat-hang-cod/` (`contracts/ui-routes.md`, `error-messages.md`, `data-model.md`, `research.md` D98–D128). Kết quả, ảnh, đo SC-001, đối chiếu SC-002 và hạn chế: `ket-qua.md`. Ảnh cuối: `anh/cuoi-*.png` (68 ảnh 1280×800, hậu tố `-GIA` là ảnh dùng phản hồi giả).
+
+### 19.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| 7 trang khách | `/` trang chủ (lưới quán, chip loại hình `?loai=`), `/tim-kiem` (tab Quán/Món, bộ lọc loại hình và khoảng giá trên URL), `/quan/:id` (thực đơn theo danh mục, khung giỏ bên phải, hộp thoại thêm món và đổi quán), `/gio-hang`, `/thanh-toan` (đặt hàng COD), `/don-hang` (lọc trạng thái, phân trang), `/don-hang/:id` (tiến trình 5 bước, đếm ngược hạn xác nhận, tự làm mới 5 giây, hủy đơn). Thay trang giữ chỗ cũ `features/auth/pages/HomePage.tsx` |
+| Thành phần mới | Dùng chung: `EmptyState`, `Pagination`, `QuantityStepper`, `ui/dialog`, `ui/tabs` (chép shadcn/ui, không thêm gói npm); mở rộng cộng thêm `RestaurantCard` (`variant="tile"`), `ConfirmDialog` (`reasonPlaceholder`). Khung: `CustomerHeader`, `CustomerFooter`. Theo tính năng: `features/restaurants` (chip, ô tìm kiếm, bộ lọc, thực đơn), `features/cart` (dòng giỏ, khung giỏ, tổng tiền, các bước), `features/orders` (biểu mẫu đặt hàng, hộp thoại kết quả, tiến trình, đếm ngược, hộp thoại hủy) |
+| Logic thuần có test | `orderAttempt` (khóa chống trùng), `checkoutSchema`, `ordersParams`, `searchParams`, `pollInterval`, `confirmCountdown`, `orderSteps`, `paymentLine`, `cartReadiness`, `lib/commerceErrors`, `lib/imageUrls`, `lib/format`; `ApiError` thêm `details`, `serverMessage` (cộng thêm) |
+| Nhãn trạng thái | `lib/status.ts` thêm domain `operating`, `orderPayment` và `PAYMENT_METHOD_LABELS`; bảng mục 6 của `docs/frontend-quy-luat-giao-dien.md` đã cập nhật |
+| Script dữ liệu đơn | `scripts/seed-sample-orders.ps1`: 12 đơn COD ở mọi trạng thái cho `mau.khach01@example.com` qua API Gateway (không INSERT), nghỉ ~150 ms giữa lời gọi, in SQL xóa ở cuối, không tự chạy. Lần chạy 2026-12-08: 26 bước, 0 trượt |
+| Gateway (ngoại lệ D127) | `CorsConfig` cho phép thêm header `Idempotency-Key`; test mới `CorsConfigTest` (2 ca). Gateway 530 test, 0 trượt, 1 bỏ qua |
+| Viền focus (Phase cuối) | Token mới `--color-ring-field` `#1D4ED8` (6,70:1) cho ô nhập, ô nhiều dòng, ô tìm kiếm để không trùng màu viền lỗi đỏ; sửa tệp chung `theme.css`, `ui/input.tsx`, `ui/textarea.tsx` của 003, ghi vào `specs/003-giao-dien-xac-thuc/contracts/design-tokens.md`; test 003 chạy lại xanh |
+| Kiểm thử tự động | `npm test` 2026-12-08: **34 tệp, 539 test, 0 trượt** (gồm test cũ của 003); `npm run lint` 0 lỗi; `npm run build` đạt (cảnh báo gói 779 kB có từ trước). `package.json`, `package-lock.json` không đổi |
+
+### 19.2 Quyết định mới
+
+| Mã | Quyết định |
+| --- | --- |
+| D98 | Ba thư mục tính năng `features/restaurants`, `features/cart`, `features/orders`; trang chủ chuyển sang `features/restaurants/pages/HomePage.tsx` |
+| D99 | Cây đường: trang công khai trong `CustomerLayout`; `/gio-hang`, `/thanh-toan`, `/don-hang*` cần đăng nhập và vai trò `CUSTOMER` |
+| D100 | Quay lại đúng trang sau đăng nhập, kể cả khi bấm "Thêm" lúc chưa đăng nhập (dùng khóa `state.from` sẵn có) |
+| D101 | Biết vai trò khách hàng bằng `isCustomer(roles)` và `useCustomer()` từ bản chụp phiên; chỉ để trải nghiệm, bảo mật thật ở Gateway và service |
+| D102 | Dữ liệu máy chủ bằng TanStack Query, khóa theo `userId`; không cập nhật lạc quan cho tiền |
+| D103 | `ApiError` thêm `details` và `serverMessage` (cộng thêm, không phá test 003) |
+| D104 | `commerceErrorMessage(error, context)` ánh xạ mã lỗi 006/008 sang câu tiếng Việt; mã lạ rơi về `messageFor` của 003 |
+| D105 | Khóa chống trùng `Idempotency-Key`: dùng lại chỉ khi thử lại cùng yêu cầu sau mất mạng, hết giờ, 503, `ORDER_REQUEST_IN_PROGRESS`; sinh mới khi thành công, lỗi khác, hoặc tổng và biểu mẫu đổi |
+| D106 | Kiểm biểu mẫu đặt hàng bằng zod và react-hook-form, khớp `order-api.md` |
+| D107 | Bộ lọc, tab, trang nằm trên URL bằng tham số tiếng Việt không dấu (`loai`, `tab`, `trang-thai`, `trang`) |
+| D108 | Chi tiết đơn tự làm mới 5 giây khi chưa ở trạng thái cuối, dừng khi tab ẩn |
+| D109 | Đếm ngược dùng `confirmRemainingSeconds` của server, không dùng giờ máy khách |
+| D110 | Ảnh quán, món đi qua `lib/imageUrls`; món không ảnh vẫn gọi đường ảnh và nhận `404`, hiện khung thay thế |
+| D111 | Kích thước trang: 12 quán ở trang chủ và tab Quán, 10 món ở tab Món, 10 đơn ở "Đơn của tôi"; phân trang bằng nút số (tối đa 7 nút) |
+| D112 | `RestaurantCard` thêm biến thể `tile` và trạng thái mở cửa, giữ hiển thị cũ |
+| D113 | Thêm nhãn `OPEN`/`PAUSED`, `UNPAID`/`PAID`/`REFUNDED` và phương thức thanh toán vào `lib/status.ts` |
+| D114 | Chép `dialog` và `tabs` của shadcn/ui, không thêm gói npm (sinh viên duyệt) |
+| D115 | Biểu tượng loại hình ánh xạ theo `slug` sang lucide-react, không dùng trường `icon` của server |
+| D116 | Một thành phần thanh trên duy nhất; chỉ thiết kế cho cửa sổ ~1280px (lưới cố định cột) |
+| D117 | Chữ người dùng nhập hiển thị bằng nút văn bản React (tự thoát), mô tả giữ xuống dòng |
+| D118 | Giỏ: mỗi lần bấm số lượng một `PATCH`, dòng khóa khi chờ, số hiển thị là số server trả; ghi chú sửa tại dòng |
+| D119 | Đặt hàng: hộp thoại "Giá đã thay đổi" và "Có món không còn bán" dùng `details.cart` của server; 503 và yêu cầu đang xử lý có nút "Thử lại" |
+| D120 | Tiến trình 5 bước lấy mốc giờ từ đơn; đơn hủy hiện khối hủy kèm lý do |
+| D121 | Dữ liệu đơn chụp ảnh bằng `scripts/seed-sample-orders.ps1` (sinh viên duyệt) |
+| D122 | Vitest chỉ test logic; giao diện kiểm bằng ảnh chụp |
+| D123 | 67 task, dưới ngưỡng tách 80; không tách tính năng |
+| D124 | Ghi chú tài liệu ở Phase nền (chỉ máy tính ~1280px, ảnh tham chiếu `009-khach/`) |
+| D125 | Món hết dùng trạng thái `soldOut` của `DishCard`; quán tạm nghỉ hiện thông báo và khóa "Thêm" |
+| D126 | Phiên bản công cụ theo `frontend/package.json` (React 19.3.1, React Router 8.5.1, TanStack Query 5.108.0, Vitest 5.1.0, ...) |
+| D127 | Ngoại lệ FR-036: Gateway cho phép header `Idempotency-Key` trong CORS (một dòng, kèm test; sinh viên duyệt) |
+| D128 | Viền focus ô nhập dùng token mới `ring-field` `#1D4ED8` (sửa tệp chung 003 `theme.css`, `ui/input.tsx`, `ui/textarea.tsx` và `SearchBox.tsx`); thêm ở Phase cuối theo yêu cầu, ghi lại qua converge |
+
+### 19.3 Hạn chế đã biết
+
+Ghi đầy đủ ở `specs/009-giao-dien-dat-hang-cod/ket-qua.md` mục "Hạn chế". Tóm tắt: đơn quá hạn xác nhận chưa tự hủy (UC40, spec sau); gói JS 779 kB chưa tách mã; đơn COD hoàn tất không hiện "Chưa thanh toán" vì 008 giữ `UNPAID`; chỉ thiết kế cho ~1280px, chưa responsive; một số ảnh dùng phản hồi giả.
+
+### 19.4 Việc kế tiếp
+
+- **010:** Kafka, outbox, payment-service nền cho COD.
+- **011:** VNPay, hoàn tiền, bộ lập lịch tự hủy đơn quá hạn xác nhận (sẽ bỏ hạn chế "đơn quá hạn chưa tự hủy").
+- Giao diện chủ quán và Admin (màn hình đơn của quán) làm bằng prompt theo `docs/cat-giam-pham-vi.md`.

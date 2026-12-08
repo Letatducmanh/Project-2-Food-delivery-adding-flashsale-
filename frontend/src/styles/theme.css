@@ -50,6 +50,7 @@
   --color-border: #e5e7eb; /* viền thẻ (trang trí) */
   --color-input: #868c98; /* viền ô nhập (tên token thiết kế: border-input) */
   --color-ring: #ee4d2d; /* vòng focus bàn phím */
+  --color-ring-field: #1d4ed8; /* vòng focus của ô nhập, ô nhiều dòng (tính năng 009): xanh để khác đỏ của viền lỗi; 6,70:1 trên trắng */
   --color-destructive: #b42318; /* chữ lỗi, viền ô lỗi */
   --color-destructive-action: #b91c1c; /* nền nút nguy hiểm (xóa, từ chối, khóa): đỏ sẫm, khác hẳn cam của nút chính */
   --color-destructive-action-hover: #991b1b;

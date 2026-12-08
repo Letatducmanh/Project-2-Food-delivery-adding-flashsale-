@@ -28,9 +28,16 @@ export function homeFor(roles: readonly string[] | null | undefined): string {
   return "/"
 }
 
-/** Đường dẫn dưới `/nha-hang` hoặc `/quan-tri` (khu cần đăng nhập). */
+/** Ba khu của khách hàng (tính năng 009, contracts/ui-routes-delta.md mục 3). */
+const CUSTOMER_SECTIONS = ["/gio-hang", "/thanh-toan", "/don-hang"] as const
+
+function underCustomerSection(path: string): boolean {
+  return CUSTOMER_SECTIONS.some((section) => underSection(path, section))
+}
+
+/** Đường dẫn của khu cần đăng nhập: `/nha-hang`, `/quan-tri` và ba khu khách hàng `/gio-hang`, `/thanh-toan`, `/don-hang`. */
 export function isGuardedPath(path: string): boolean {
-  return underSection(path, "/nha-hang") || underSection(path, "/quan-tri")
+  return underSection(path, "/nha-hang") || underSection(path, "/quan-tri") || underCustomerSection(path)
 }
 
 /** Chỉ để trải nghiệm; bảo mật thật do Gateway và service. */
@@ -38,7 +45,13 @@ export function canAccess(path: string, roles: readonly string[] | null | undefi
   const have = roles ?? []
   if (underSection(path, "/nha-hang")) return have.includes("MERCHANT")
   if (underSection(path, "/quan-tri")) return have.includes("ADMIN")
+  if (underCustomerSection(path)) return have.includes("CUSTOMER")
   return true
+}
+
+/** Người dùng có vai trò khách hàng (đặt món, giỏ, đơn). Chỉ để trải nghiệm. */
+export function isCustomer(roles: readonly string[] | null | undefined): boolean {
+  return (roles ?? []).includes("CUSTOMER")
 }
 
 const ROLE_LABELS: Record<Role, string> = {

@@ -37,6 +37,21 @@ export function resolveAfterLogin(from: unknown, roles: readonly string[] | null
   return homeFor(roles)
 }
 
+/** Vị trí tối thiểu cần để quay lại (khớp `Location` của React Router). */
+export interface LocationLike {
+  pathname: string
+  search: string
+  hash: string
+}
+
+/**
+ * `state` cho `navigate("/dang-nhap", { state })` khi khách chưa đăng nhập bấm "Thêm" (contracts/ui-routes-delta.md mục 4).
+ * Cùng khóa `from` mà `RequireAuth` dùng; sau đăng nhập `resolveAfterLogin` trả lại đúng trang.
+ */
+export function loginRedirectState(location: LocationLike): { from: LocationLike } {
+  return { from: { pathname: location.pathname, search: location.search, hash: location.hash } }
+}
+
 /** Đích sau đăng xuất (spec US7 kịch bản 1): khu cần đăng nhập → `/dang-nhap` (KHÔNG kèm `from`); ngược lại ở lại trang. */
 export function postLogoutDestination(pathname: string): string {
   return isGuardedPath(pathname) ? "/dang-nhap" : pathname

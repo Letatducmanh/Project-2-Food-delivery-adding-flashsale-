@@ -13,6 +13,13 @@
 | Ưu tiên màn hình | **Khách hàng và khách vãng lai: trình duyệt điện thoại là chính** (thiết kế bố cục điện thoại trước, phóng to lên máy tính; đây vẫn là một website, không phải app). **Merchant và Admin: máy tính là chính** (có sidebar, bảng dữ liệu), vẫn xem được trên điện thoại ở mức đọc |
 | Thư viện giao diện | **Tailwind CSS + shadcn/ui** (shadcn/ui là bộ thành phần xây trên Tailwind, chép mã vào dự án, không phải thư viện đóng gói). Icon: lucide-react |
 
+> **Ghi chú tính năng 009 (đã duyệt 2026-12-08):** theo quyết định của sinh viên ngày 2026-12-07 và 2026-12-08, giao diện **chỉ làm cho web máy tính, cửa sổ khoảng 1280px**, kể cả phần khách xem quán và đặt hàng. Vì vậy, đến khi có quyết định khác:
+> - bỏ qua yêu cầu responsive và duyệt ở bề rộng 390px tại mục 0 (dòng "Ưu tiên màn hình"), 3.1, 10 và 11;
+> - không làm thanh tab dưới đáy, thanh giỏ nổi, nút dính đáy, vùng bấm 44px của bố cục điện thoại;
+> - vẫn không làm app native, không làm PWA;
+> - responsive làm sau nếu còn thời gian, và ghi vào phần hạn chế của báo cáo;
+> - ảnh duyệt giao diện chỉ chụp ở khoảng 1280px.
+
 ## 1. Công nghệ và quy ước code frontend
 
 **Bắt buộc dùng:** React + TypeScript (Vite), Tailwind CSS, shadcn/ui, Axios, React Query (TanStack Query), Nginx để phục vụ bản build.
@@ -236,6 +243,12 @@ Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đú
 **Trạng thái đăng ký Flash Sale (`flash_sale_items.status`):** `PENDING` "Chờ duyệt"; `APPROVED` "Được bán"; `REJECTED` "Bị từ chối"; `REMOVED` "Đã gỡ khỏi phiên". Phiên (`flash_sale_sessions.status`): `SCHEDULED` "Sắp diễn ra"; `ACTIVE` "Đang diễn ra"; `ENDED` "Đã kết thúc"; `CANCELLED` "Đã hủy".
 
 **Thanh toán (`payments.status`):** `PENDING` "Chờ thanh toán"; `PAID` "Đã thanh toán"; `FAILED` "Thất bại"; `CANCELLED` "Đã hủy"; `REFUNDED` "Đã hoàn tiền".
+
+**Mở cửa của quán (`restaurants.operating_status`, thêm ở tính năng 009):** `OPEN` "Đang mở" (xanh lá); `PAUSED` "Tạm nghỉ" (xám). Quán tạm nghỉ vẫn xem được thực đơn nhưng nút "Thêm" bị khóa.
+
+**Thanh toán của đơn (`orders.payment_status`, thêm ở tính năng 009):** `UNPAID` "Chưa thanh toán" (vàng cam); `PAID` "Đã thanh toán" (xanh lá); `REFUNDED` "Đã hoàn tiền" (xanh dương nhạt). Đơn COD **không** hiện nhãn này (chỉ hiện phương thức), vì tiền thu khi giao nên "Chưa thanh toán" gây hiểu nhầm (specs/009-giao-dien-dat-hang-cod/data-model.md, `orderPayment`).
+
+**Phương thức thanh toán (`orders.payment_method`, thêm ở tính năng 009):** `COD` "Thanh toán khi nhận hàng (COD)"; `VNPAY` "VNPay". Hiện bằng chữ thường, không phải huy hiệu (`PAYMENT_METHOD_LABELS` trong `status.ts`). Giao diện khách của 009 chỉ cho chọn COD.
 
 ## 7. Thời gian thực
 

@@ -53,6 +53,7 @@ Thứ bậc: tên > giá phụ > mô tả (mục 11.4). Giá sale lớn và đ�
 | `border` | `#E5E7EB` | Viền thẻ (trang trí, không mang thông tin) | |
 | `border-input` | `#868C98` | Viền ô nhập, ô chọn | Trên trắng 3,38:1; trên `background` 3,23:1 (≥3:1 cho thành phần giao diện) |
 | `ring` | `#EE4D2D` | Vòng focus bàn phím: 2px, cách 2px | 3,66:1 trên trắng (≥3:1) |
+| `ring-field` | `#1D4ED8` | Vòng focus của ô nhập, ô nhiều dòng, ô tìm kiếm (thêm ở tính năng 009): xanh để không lẫn với viền lỗi đỏ `destructive`; nút, tab, liên kết vẫn dùng `ring` | 6,70:1 trên trắng (≥3:1) |
 | `destructive` (lỗi) | `#B42318` | Chữ lỗi, viền ô lỗi (**không** còn dùng làm nền nút) | Trên trắng 6,57:1 |
 | `destructive-action` | `#B91C1C` | **Nền nút nguy hiểm** (xóa, từ chối, khóa, gỡ): đỏ sẫm, luôn kèm biểu tượng và nhãn cụ thể | Trắng trên `destructive-action` **6,47:1** |
 | `destructive-action-hover` | `#991B1B` | Nút nguy hiểm khi di chuột/nhấn (giá trị do Claude chọn, đậm hơn một bậc; sinh viên chỉnh nếu muốn) | Trắng trên `destructive-action-hover` **8,31:1** |

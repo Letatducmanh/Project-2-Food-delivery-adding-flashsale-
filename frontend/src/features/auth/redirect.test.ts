@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isSafeInternalPath, postLogoutDestination, resolveAfterLogin } from "@/features/auth/redirect"
+import { isSafeInternalPath, loginRedirectState, postLogoutDestination, resolveAfterLogin } from "@/features/auth/redirect"
 
 describe("isSafeInternalPath: chỉ nhận đường dẫn nội bộ", () => {
   it.each(["/", "/nha-hang/ho-so", "/quan-tri/tong-quan?tab=1#a", "/gio-hang"])("nhận %s", (path) => {
@@ -72,13 +72,37 @@ describe("resolveAfterLogin", () => {
   it("người dùng không có vai trò nào biết: homeFor([]) = /", () => {
     expect(resolveAfterLogin(undefined, [])).toBe("/")
     expect(resolveAfterLogin("/nha-hang/ho-so", [])).toBe("/")
-    expect(resolveAfterLogin("/gio-hang", [])).toBe("/gio-hang")
+    // 009: /gio-hang cần CUSTOMER nên người không vai trò về khu mặc định.
+    expect(resolveAfterLogin("/gio-hang", [])).toBe("/")
   })
 
   it("from có hình dạng lạ không gây lỗi", () => {
     expect(resolveAfterLogin({ pathname: 5 }, ["CUSTOMER"])).toBe("/")
     expect(resolveAfterLogin({}, ["CUSTOMER"])).toBe("/")
     expect(resolveAfterLogin(123, ["CUSTOMER"])).toBe("/")
+  })
+})
+
+describe("loginRedirectState (009, nút Thêm khi chưa đăng nhập)", () => {
+  it("trả { from: { pathname, search, hash } } của vị trí hiện tại", () => {
+    expect(loginRedirectState({ pathname: "/quan/5", search: "?x", hash: "#y" })).toEqual({
+      from: { pathname: "/quan/5", search: "?x", hash: "#y" },
+    })
+  })
+
+  it("from dựng được qua isSafeInternalPath", () => {
+    const { from } = loginRedirectState({ pathname: "/quan/5", search: "?x", hash: "#y" })
+    expect(isSafeInternalPath(`${from.pathname}${from.search}${from.hash}`)).toBe(true)
+  })
+
+  it("khách hàng đăng nhập xong quay lại đúng trang quán", () => {
+    const { from } = loginRedirectState({ pathname: "/quan/5", search: "?x", hash: "#y" })
+    expect(resolveAfterLogin(from, ["CUSTOMER"])).toBe("/quan/5?x#y")
+  })
+
+  it("chủ quán với from=/gio-hang về khu mặc định của mình", () => {
+    const { from } = loginRedirectState({ pathname: "/gio-hang", search: "", hash: "" })
+    expect(resolveAfterLogin(from, ["MERCHANT"])).toBe("/nha-hang/ho-so")
   })
 })
 
@@ -91,5 +115,12 @@ describe("postLogoutDestination (spec US7 kịch bản 1)", () => {
     expect(postLogoutDestination("/nha-hang/ho-so")).toBe("/dang-nhap")
     expect(postLogoutDestination("/quan-tri/tong-quan")).toBe("/dang-nhap")
     expect(postLogoutDestination("/nha-hang/khong-co-trang-nay")).toBe("/dang-nhap")
+  })
+
+  it("009: đăng xuất ở ba khu khách hàng → /dang-nhap; ở trang quán thì ở lại", () => {
+    expect(postLogoutDestination("/gio-hang")).toBe("/dang-nhap")
+    expect(postLogoutDestination("/thanh-toan")).toBe("/dang-nhap")
+    expect(postLogoutDestination("/don-hang/41")).toBe("/dang-nhap")
+    expect(postLogoutDestination("/quan/5")).toBe("/quan/5")
   })
 })

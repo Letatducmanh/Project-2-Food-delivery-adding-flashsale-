@@ -24,6 +24,8 @@ export interface RecordedRequest {
   method: string
   url: string
   authorization: string | null
+  /** Header `Idempotency-Key` (đặt hàng, D105); không có → `null`. */
+  idempotencyKey: string | null
   /** Thân đã giải mã JSON (nếu có). */
   body: unknown
   /** Đã được đánh dấu thử lại sau làm mới (cờ `_retried`). */
@@ -65,10 +67,12 @@ export function createMockAdapter(scenarios: Scenario[]): MockAdapter {
     const url = config.url ?? ""
     const headers = AxiosHeaders.from(config.headers as AxiosHeaders)
     const authorization = headers.get("Authorization")
+    const idempotencyKey = headers.get("Idempotency-Key")
     const record: RecordedRequest = {
       method,
       url,
       authorization: typeof authorization === "string" ? authorization : null,
+      idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey : null,
       body: parseBody(config.data),
       retried: Boolean((config as { _retried?: boolean })._retried),
     }

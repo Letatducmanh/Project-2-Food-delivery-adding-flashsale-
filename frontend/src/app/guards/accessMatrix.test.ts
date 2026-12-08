@@ -21,6 +21,9 @@ function requiredRoleFor(path: string): string | undefined {
   const bare = pathOnly(path)
   if (bare === "/nha-hang" || bare.startsWith("/nha-hang/")) return "MERCHANT"
   if (bare === "/quan-tri" || bare.startsWith("/quan-tri/")) return "ADMIN"
+  for (const section of ["/gio-hang", "/thanh-toan", "/don-hang"]) {
+    if (bare === section || bare.startsWith(`${section}/`)) return "CUSTOMER"
+  }
   return undefined
 }
 
@@ -54,6 +57,30 @@ describe("ma trận truy cập 4×3 (chưa đăng nhập, CUSTOMER, MERCHANT, AD
       expect(outcome(viewer, path).action).toBe(expected)
     })
   }
+
+  // 009: ba khu của khách hàng
+  const CUSTOMER_MATRIX: Array<[Viewer, string, AccessDecision["action"]]> = []
+  for (const path of ["/gio-hang", "/thanh-toan", "/don-hang", "/don-hang/41"]) {
+    CUSTOMER_MATRIX.push(
+      ["anonymous", path, "login"],
+      ["CUSTOMER", path, "allow"],
+      ["MERCHANT", path, "forbidden"],
+      ["ADMIN", path, "forbidden"],
+      ["no-known-role", path, "forbidden"]
+    )
+  }
+  for (const [viewer, path, expected] of CUSTOMER_MATRIX) {
+    it(`009: ${viewer} mở ${path} → ${expected}`, () => {
+      expect(outcome(viewer, path).action).toBe(expected)
+    })
+  }
+
+  it("009: trang khách công khai /tim-kiem, /quan/:id ai cũng xem", () => {
+    for (const viewer of Object.keys(VIEWERS) as Viewer[]) {
+      expect(outcome(viewer, "/tim-kiem?q=pho").action).toBe("allow")
+      expect(outcome(viewer, "/quan/5").action).toBe("allow")
+    }
+  })
 
   it("chưa đăng nhập bị đưa về đăng nhập KÈM from (không đăng xuất)", () => {
     expect(outcome("anonymous", "/nha-hang/ho-so")).toEqual({ action: "login", keepFrom: true })
@@ -97,7 +124,7 @@ describe("người dùng không có vai trò nào biết (roles rỗng)", () => 
 })
 
 describe("quay lại sau đăng nhập: chỉ khi canAccess, ngược lại vào khu mặc định", () => {
-  const FROMS = ["/nha-hang/ho-so", "/quan-tri/tong-quan", "/"] as const
+  const FROMS = ["/nha-hang/ho-so", "/quan-tri/tong-quan", "/", "/gio-hang", "/don-hang/41"] as const
   const ROLES: Array<[string, string[]]> = [
     ["CUSTOMER", ["CUSTOMER"]],
     ["MERCHANT", ["MERCHANT"]],

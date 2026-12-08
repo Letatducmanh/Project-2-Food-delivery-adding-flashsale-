@@ -1,12 +1,20 @@
 /**
- * Nguồn chuẩn của ánh xạ nhãn tiếng Việt và tông màu huy hiệu (24 nhãn + 5 lý do hủy).
+ * Nguồn chuẩn của ánh xạ nhãn tiếng Việt và tông màu huy hiệu (29 nhãn + 5 lý do hủy + 2 phương thức thanh toán).
+ * Tính năng 009 thêm domain `operating` (2) và `orderPayment` (3), cùng `PAYMENT_METHOD_LABELS`.
  * Khóa đúng như giá trị trong cơ sở dữ liệu. Màu của từng tông nằm ở styles/theme.css.
  * Cùng một loại trạng thái luôn cùng một tông ở mọi trang.
  */
 
 export type StatusTone = "warning" | "info-light" | "info" | "success" | "neutral" | "danger"
 
-export type StatusDomain = "order" | "approval" | "flashSaleItem" | "flashSaleSession" | "payment"
+export type StatusDomain =
+  | "order"
+  | "approval"
+  | "flashSaleItem"
+  | "flashSaleSession"
+  | "payment"
+  | "operating"
+  | "orderPayment"
 
 export interface StatusInfo {
   label: string
@@ -54,6 +62,17 @@ export const STATUS_MAP: Record<StatusDomain, Record<string, StatusInfo>> = {
     CANCELLED: { label: "Đã hủy", tone: "neutral" },
     REFUNDED: { label: "Đã hoàn tiền", tone: "info-light" },
   },
+  // restaurants.operating_status (2), tính năng 009
+  operating: {
+    OPEN: { label: "Đang mở", tone: "success" },
+    PAUSED: { label: "Tạm nghỉ", tone: "neutral" },
+  },
+  // orders.payment_status (3), tính năng 009
+  orderPayment: {
+    UNPAID: { label: "Chưa thanh toán", tone: "warning" },
+    PAID: { label: "Đã thanh toán", tone: "success" },
+    REFUNDED: { label: "Đã hoàn tiền", tone: "info-light" },
+  },
 }
 
 /** Tên nhóm hiển thị trên trang dev. */
@@ -63,6 +82,14 @@ export const STATUS_DOMAIN_TITLES: Record<StatusDomain, string> = {
   flashSaleItem: "Đăng ký Flash Sale (flash_sale_items.status)",
   flashSaleSession: "Phiên Flash Sale (flash_sale_sessions.status)",
   payment: "Thanh toán (payments.status)",
+  operating: "Mở cửa của quán (restaurants.operating_status)",
+  orderPayment: "Thanh toán của đơn (orders.payment_status)",
+}
+
+/** Phương thức thanh toán (orders.payment_method): chữ thường, không phải huy hiệu. */
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  COD: "Thanh toán khi nhận hàng (COD)",
+  VNPAY: "VNPay",
 }
 
 /** Lý do hủy đơn (orders.cancel_reason): chữ thường, không phải huy hiệu. */
