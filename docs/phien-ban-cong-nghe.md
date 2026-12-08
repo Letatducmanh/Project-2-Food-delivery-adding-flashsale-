@@ -238,3 +238,19 @@ Ngày tra cứu: **2026-12-08**. Lệnh: `.\mvnw -pl order-service dependency:tr
 **Giữ Spring Cloud 2025.1.4** dù start.spring.io (2026-12-07) gợi ý 2025.1.5 cho Boot 4.1.2: CLAUDE.md và mục 1 chốt dòng 2025.1.x, các service 001–007 đã kiểm với 2025.1.4; đổi phiên bản giữa chừng là việc riêng, không thuộc 008.
 
 **Nguồn tra cứu:** `specs/008-order-service/research.md` D80: start.spring.io (`/pom.xml?bootVersion=4.1.2&dependencies=cloud-feign,cloud-resilience4j,...`, `/metadata/client`), BOM `spring-cloud-dependencies-2025.1.4.pom`, `spring-cloud-openfeign-dependencies-5.0.4.pom` (Feign 13.6.1), `spring-cloud-circuitbreaker-dependencies-5.0.3.pom` (Resilience4j 2.3.0), POM của `spring-cloud-starter-circuitbreaker-resilience4j` 5.0.3 và `spring-cloud-starter-netflix-eureka-client` 5.0.3; tài liệu Spring Cloud OpenFeign (mục "Feign Spring Cloud CircuitBreaker Support") và Spring Cloud CircuitBreaker (mục "Bulkhead pattern supporting").
+
+## 11. Tính năng 010 (Kafka, payment-service, `event-consumer-common`)
+
+Ngày tra cứu: **2026-12-09** (bước plan). Lệnh: `mvnw dependency:tree` trên một dự án thử trong thư mục tạm, parent `spring-boot-starter-parent:4.1.2` và các dependency do start.spring.io sinh cho `kafka,testcontainers` (kho mã không đổi ở bước này). Nền tảng không đổi so với mục 1: Java 21, Spring Boot 4.1.2, Spring Cloud 2025.1.4. Ở bước implement chạy lại `.\mvnw -pl order-service dependency:tree`, `.\mvnw -pl payment-service dependency:tree`, `.\mvnw -pl event-consumer-common dependency:tree` trên module thật và cập nhật mục này (số dòng, phạm vi).
+
+| Thành phần | Phiên bản | Phạm vi / ghi chú |
+|------------|-----------|-------------------|
+| `spring-boot-starter-kafka` → `spring-boot-kafka` | 4.1.2 | `compile`; order-service (phát), payment-service (nhận). Tên starter lấy từ start.spring.io (dependency `kafka`) |
+| `org.springframework.kafka:spring-kafka` | 4.1.2 | `compile`; cũng là dependency của thư viện `event-consumer-common` |
+| `org.apache.kafka:kafka-clients` | 4.2.2 | `compile`; kéo theo `zstd-jni` 1.5.6-10, `lz4-java` (`at.yawk.lz4`) 1.11.2, `snappy-java` 1.1.10.7 ở `runtime` |
+| `org.testcontainers:testcontainers-kafka` | 2.0.5 | `test`; lớp `org.testcontainers.kafka.KafkaContainer`, image `apache/kafka:4.3.1` (cùng Compose) |
+| `spring-boot-starter-kafka-test` / `spring-kafka-test` | 4.1.2 | **không dùng**: kéo broker nhúng `kafka-server`, `kafka_2.13` 4.2.2, không phải bản 4.3.1 đang chạy |
+
+**Client 4.2.2 với broker 4.3.1:** Boot 4.1.2 quản lý `kafka-clients` 4.2.2, thấp hơn broker 4.3.1 trong Compose. Tài liệu Kafka 4.3 (`https://kafka.apache.org/43/getting-started/compatibility/`) chỉ có bảng cho broker 4.0 (client 3.x tương thích đầy đủ); KIP-896 nêu Java client 4.x cần broker từ 2.1. Không có câu nào nói riêng về client 4.2 với broker 4.3, nên dự án **không ghim** `kafka-clients` khác BOM, và **kiểm tương thích bằng test tích hợp với broker `apache/kafka:4.3.1` thật** (Testcontainers) cùng smoke trên Kafka của Compose.
+
+**Nguồn tra cứu:** start.spring.io `/metadata/client` (dependency `kafka`, `testcontainers`; Boot mặc định 4.2.0, danh sách bản có 4.1.3 nhưng không còn 4.1.2) và `/pom.xml?bootVersion=4.1.3&dependencies=kafka,testcontainers` (đổi parent về 4.1.2 rồi giải); `spring-configuration-metadata.json` trong `spring-boot-kafka-4.1.2.jar` (`spring.kafka.bootstrap-servers`, `spring.kafka.admin.auto-create` mặc định `true`, `spring.kafka.consumer.auto-offset-reset`, `spring.kafka.listener.ack-mode`…); `javap` trên `kafka-clients-4.2.2.jar` (`TimeoutException` và `NetworkException` thuộc nhánh `RetriableException`, `RecordTooLargeException` thì không) và `spring-kafka-4.1.2.jar` (`DeadLetterPublishingRecoverer`, `DefaultErrorHandler`). Chi tiết ở `specs/010-kafka-thanh-toan-nen/research.md` D130.
