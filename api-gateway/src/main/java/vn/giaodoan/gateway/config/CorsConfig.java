@@ -27,7 +27,7 @@ public class CorsConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.cors().allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-Id"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-Id", "Idempotency-Key"));
         cors.setExposedHeaders(properties.cors().exposedHeaders());
         cors.setAllowCredentials(false);
         cors.setMaxAge(PREFLIGHT_MAX_AGE_SECONDS);

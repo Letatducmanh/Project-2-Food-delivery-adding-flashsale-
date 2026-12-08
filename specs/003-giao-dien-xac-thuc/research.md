@@ -139,7 +139,7 @@ Không có chỗ nào **mâu thuẫn** buộc đổi backend. Các chỗ lệch 
 | 7 | US7: đăng xuất khi access token đã hết hạn | `/auth/logout` **không công khai**; Gateway trả `401 UNAUTHENTICATED` nếu token hết hạn hoặc đã bị thu hồi | Làm mới rồi thử lại một lần (D6). Token đã bị thu hồi thì làm mới cũng thất bại → phiên đã xóa ở máy, báo "chưa xác nhận" |
 | 8 | Edge case: quá nhiều yêu cầu | Gateway trả `429 TOO_MANY_REQUESTS` (JSON bốn trường); `Retry-After` **không** nằm trong danh sách header CORS lộ ra | Hiển thị câu cố định "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút"; không đọc `Retry-After` |
 | 9 | Quy ước lỗi theo trường | `errors[].field` dùng đúng `fullName`, `email`, `phone`, `password` | Ánh xạ thẳng vào ô cùng tên; trường lạ → thông báo chung đầu form |
-| 10 | CORS | Gateway cho phép nguồn `http://localhost:5173`, header `Authorization`, `Content-Type`, `X-Correlation-Id`; preflight không bao giờ 401 | Dev server cổng 5173 `strictPort: true`; mở bằng `localhost` (không `127.0.0.1`). Muốn thử trên điện thoại thật qua mạng LAN thì phải thêm nguồn gốc vào `CORS_ALLOWED_ORIGINS` (cấu hình, không đổi mã) |
+| 10 | CORS | Gateway cho phép nguồn `http://localhost:5173`, header `Authorization`, `Content-Type`, `X-Correlation-Id` (tính năng 009 thêm `Idempotency-Key`, xem specs/009-giao-dien-dat-hang-cod/research.md D127); preflight không bao giờ 401 | Dev server cổng 5173 `strictPort: true`; mở bằng `localhost` (không `127.0.0.1`). Muốn thử trên điện thoại thật qua mạng LAN thì phải thêm nguồn gốc vào `CORS_ALLOWED_ORIGINS` (cấu hình, không đổi mã) |
 | 11 | Thời gian | Hợp đồng dùng giây (`expiresIn`), không chuỗi ngày | Frontend không dùng `expiresIn` để quyết định gì (D4) |
 
 ## D12. Form: react-hook-form + zod

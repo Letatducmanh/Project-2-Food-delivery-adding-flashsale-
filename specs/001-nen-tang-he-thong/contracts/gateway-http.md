@@ -120,7 +120,7 @@ Khi sau này có Nginx đứng trước cổng: chỉ tin `X-Forwarded-For` do N
 
 ## 6. CORS
 
-Cổng trả header CORS cho các nguồn gốc trong `app.gateway.cors.allowed-origins` (mặc định `http://localhost:5173`), cho phép các phương thức thông dụng và header `Authorization`, `Content-Type`, `X-Correlation-Id`. CORS chạy **trước** xác thực nên preflight `OPTIONS` không bao giờ nhận 401; mã truy vết chạy trước CORS nên phản hồi preflight cũng có `X-Correlation-Id`. Header lộ cho trình duyệt (`Access-Control-Expose-Headers`): `X-Correlation-Id`, `X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity`, `X-RateLimit-Requested-Tokens`.
+Cổng trả header CORS cho các nguồn gốc trong `app.gateway.cors.allowed-origins` (mặc định `http://localhost:5173`), cho phép các phương thức thông dụng và header `Authorization`, `Content-Type`, `X-Correlation-Id`, `Idempotency-Key` (thêm ở tính năng 009, research.md D127: đặt hàng từ trình duyệt gửi khóa chống trùng). CORS chạy **trước** xác thực nên preflight `OPTIONS` không bao giờ nhận 401; mã truy vết chạy trước CORS nên phản hồi preflight cũng có `X-Correlation-Id`. Header lộ cho trình duyệt (`Access-Control-Expose-Headers`): `X-Correlation-Id`, `X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity`, `X-RateLimit-Requested-Tokens`.
 
 ## 7. WebSocket
 
