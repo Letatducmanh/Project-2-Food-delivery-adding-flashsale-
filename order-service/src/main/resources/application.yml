@@ -48,6 +48,22 @@ spring:
       resilience4j:
         # Bulkhead dạng semaphore thay cho thread pool mặc định (research.md D81)
         enableSemaphoreDefaultBulkhead: true
+  # Tính năng 010: bộ phát outbox lên topic order-events (research.md D132, D133, D141)
+  kafka:
+    # localhost:9094 là listener HOST của Kafka trong Docker Compose; Compose đặt kafka:19092 cho container
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      # Chỉ đánh SENT khi mọi bản sao đã nhận (FR-003)
+      acks: all
+      properties:
+        # Không ghi trùng do client tự gửi lại (mặc định của client 4.x, ghi rõ để không phụ thuộc mặc định)
+        enable.idempotence: true
+        # Chờ metadata tối đa 5 giây khi Kafka ngừng, để một lượt phát không bị chặn lâu
+        max.block.ms: 5000
+        # Chờ phản hồi của broker tối đa 5 giây cho mỗi yêu cầu
+        request.timeout.ms: 5000
+        # Tổng thời gian tối đa cho một thông điệp; cũng là chặn trên của giao dịch giữ khóa dòng outbox (D132)
+        delivery.timeout.ms: 10000
 
 # Resilience4j (research.md D81). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do Feign báo.
 # Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500.
@@ -109,3 +125,16 @@ app:
     confirm-timeout: 7m
     # Múi giờ của ngày trong mã đơn DH + yyMMdd + 4 số (research.md D86)
     code-zone: Asia/Ho_Chi_Minh
+  # Bộ phát outbox (tính năng 010, research.md D132, D134). Sai giá trị thì service không khởi động (OutboxProperties).
+  outbox:
+    publisher:
+      # Tắt ở profile test: test cũ của 008 không cần Kafka; test của 010 gọi từng lượt trực tiếp
+      enabled: true
+      # Lượt sau bắt đầu 1 giây sau khi lượt trước xong (fixedDelay, không chồng lượt)
+      interval: 1s
+      # Tối đa 50 dòng mỗi lượt, mỗi đơn tối đa một dòng (giữ thứ tự trong đơn, FR-006)
+      batch-size: 50
+      # Lỗi của chính thông điệp tới lần thứ 10 thì FAILED (C4, FR-004); mất kết nối Kafka không tính (FR-005)
+      max-retries: 10
+      # Nhịp ghi cảnh báo tóm tắt các đơn bị giữ sau một dòng FAILED (FR-006, FR-009)
+      held-log-interval: 60s
