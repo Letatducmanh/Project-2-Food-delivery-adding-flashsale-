@@ -15,7 +15,7 @@ Ngày 2026-12-09. Tính năng không đổi giao diện và không có đường
 | payment-service | 68 | `CodPaymentRulesTest` 52, `OrderEventsConsumerTest` 6, `SchemaMigrationTest` 6, `PaymentConcurrencyTest` 2, `PaymentConflictTest` 2 |
 | **Cộng** | **3636** | frontend không đổi (diff rỗng) |
 
-Chưa có một lần `clean test` liền mạch xanh: lần đầu trượt hai test đếm token theo giây của `api-gateway` khi máy tải (010 không đổi mã gateway); chạy riêng gateway rồi năm module còn lại đều xanh.
+Có một lần `clean test` liền mạch xanh (T060, 2026-12-09, 3636 test, 0 lỗi, 21 phút 17 giây). Trước đó, ở T054, lần đầu trượt hai test đếm token theo giây của `api-gateway` khi máy tải (010 không đổi mã gateway) và phải chạy hai lượt ghép lại.
 
 ## 2. Đột biến: sửa đúng một chỗ, test phải đỏ
 
