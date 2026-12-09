@@ -172,15 +172,24 @@ class PlaceOrderRequestValidationTest extends OrderIntegrationTest {
     }
 
     @Test
-    void vnpayWithAValidBodyIsNotSupported() {
+    void vnpayWithAValidBodyPassesValidation() {
         Map<String, Object> body = validBody();
         body.put("paymentMethod", "VNPAY");
 
+        // FR-101: VNPAY qua kiểm tra đầu vào như COD (giỏ trống nên dừng ở CART_EMPTY); PAYMENT_METHOD_NOT_SUPPORTED
+        // không còn phát (mã vẫn nằm trong ErrorCode, quyết định 2)
         Response response = place(body);
 
-        assertThat(response.status()).isEqualTo(400);
-        assertThat(response.json().get("code").asString()).isEqualTo("PAYMENT_METHOD_NOT_SUPPORTED");
-        assertThat(response.json().get("message").asString()).isEqualTo("Chưa hỗ trợ thanh toán VNPay");
+        assertPassedValidation(response);
+        assertThat(response.json().get("code").asString()).isNotEqualTo("PAYMENT_METHOD_NOT_SUPPORTED");
+    }
+
+    @Test
+    void anUnknownPaymentMethodIsStillAValidationError() {
+        Map<String, Object> body = validBody();
+        body.put("paymentMethod", "BITCOIN");
+
+        assertValidationError(place(body), "paymentMethod");
     }
 
     @Test

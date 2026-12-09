@@ -57,6 +57,9 @@ public class OrderTransitionService {
 
         Instant now = clock.instant();
         OrderStatus to = step.to();
+        // FR-102: hoàn tất đơn COD là đã thu tiền; đặt "đã trả" trong cùng câu UPDATE. Đơn VNPAY đã PAID từ trước giữ
+        // nguyên payment_status và paid_at (hai tham số null thì COALESCE giữ giá trị cũ)
+        boolean collectsCash = to == OrderStatus.COMPLETED && order.getPaymentMethod() == PaymentMethod.COD;
         int updated = orders.transition(order.getId(), order.getStatus(), order.getVersion(), to, now,
                 to == OrderStatus.CONFIRMED ? now : null,
                 to == OrderStatus.PREPARING ? now : null,
@@ -64,14 +67,18 @@ public class OrderTransitionService {
                 to == OrderStatus.COMPLETED ? now : null,
                 to == OrderStatus.CANCELLED ? now : null,
                 step.cancelReason(),
-                to == OrderStatus.CANCELLED ? note : null);
+                to == OrderStatus.CANCELLED ? note : null,
+                collectsCash ? PaymentStatus.PAID : null,
+                collectsCash ? now : null,
+                null);
         if (updated == 0) {
             OrderStatus current = orders.findById(orderId).map(Order::getStatus).orElse(order.getStatus());
             throw invalid(action, current);
         }
         history.save(OrderStatusHistory.of(order.getId(), order.getStatus(), to, action.actor(), actorId, note, now));
         if (step.eventType() != null) {
-            events.writeTransition(step.eventType(), order, to, step.cancelReason(), now);
+            events.writeTransition(step.eventType(), order, to, step.cancelReason(),
+                    collectsCash ? PaymentStatus.PAID : order.getPaymentStatus(), now);
         }
         return mapper.toDetail(orders.findById(orderId).orElseThrow());
     }

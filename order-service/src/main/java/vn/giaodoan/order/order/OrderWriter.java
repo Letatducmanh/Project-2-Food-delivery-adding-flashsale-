@@ -80,7 +80,7 @@ public class OrderWriter {
                     .map(d -> OrderItem.of(saved.getId(), d.dishId(), d.dishName(), d.dishImageUrl(), d.unitPrice(),
                             d.quantity(), d.note(), d.lineTotal()))
                     .toList());
-            history.save(OrderStatusHistory.of(saved.getId(), null, OrderStatus.PENDING_CONFIRMATION,
+            history.save(OrderStatusHistory.of(saved.getId(), null, saved.getStatus(),
                     ActorType.CUSTOMER, saved.getCustomerId(), null, saved.getCreatedAt()));
             events.writeCreated(saved);
             entityManager.flush();

@@ -29,7 +29,9 @@ import vn.giaodoan.order.support.OutboxKafkaIntegrationTest;
 /**
  * Đấu nối bên nhận {@code payment-events} của order-service (tasks.md T019; research.md D152, D155): Kafka 4.3.1 thật,
  * bộ nhận TỰ BẬT (profile test tắt, lớp này bật lại), khung Idempotent Consumer dùng chung. Handler của Phase 1 chỉ là
- * khung: nhận mọi loại và CHƯA đổi dữ liệu đơn (nghiệp vụ ở Phase 2).
+ * khung: nhận mọi loại và CHƯA đổi dữ liệu đơn (nghiệp vụ ở Phase 2). Từ T044 handler đã xử lý {@code PaymentCompleted} và
+ * {@code PaymentFailed} thật (cần {@code paidAt}); các thông điệp ở đây trỏ tới đơn không có trong database nên vẫn không đổi
+ * dữ liệu đơn nào.
  *
  * <p>Tên topic, nhóm và mã bộ nghe viết thẳng bằng chuỗi (không tham chiếu hằng của mã chính) để test thấy đỏ ở lúc chạy,
  * không chỉ vì không biên dịch được. Mỗi test dùng {@code eventId} riêng; topic dùng chung trong JVM test nên chỉ so bản
@@ -57,7 +59,7 @@ class PaymentEventConsumerWiringTest extends OutboxKafkaIntegrationTest {
 
     private static String json(UUID eventId, String eventType, String orderId) {
         return "{\"eventId\":\"" + eventId + "\",\"eventType\":\"" + eventType + "\",\"orderId\":" + orderId
-                + ",\"occurredAt\":\"2026-12-09T03:15:30Z\"}";
+                + ",\"occurredAt\":\"2026-12-09T03:15:30Z\",\"paidAt\":\"2026-12-09T03:15:29Z\"}";
     }
 
     private void send(String key, String value) throws Exception {
@@ -157,7 +159,7 @@ class PaymentEventConsumerWiringTest extends OutboxKafkaIntegrationTest {
     }
 
     @Test
-    void theSkeletonHandlerChangesNoOrderData() throws Exception {
+    void messagesForOrdersThatDoNotExistChangeNoOrderData() throws Exception {
         Map<String, Integer> before = orderTableCounts();
         UUID eventId = UUID.randomUUID();
         String key = OutboxFixtures.newOrderId();

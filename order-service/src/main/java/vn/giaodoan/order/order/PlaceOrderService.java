@@ -23,7 +23,8 @@ import vn.giaodoan.order.web.ApiException;
 import vn.giaodoan.order.web.ErrorCode;
 
 /**
- * Đặt hàng COD (UC14), đúng mười bước của research.md D88. Lời gọi {@code order-lookup} chạy NGOÀI giao dịch; chỉ bước 9
+ * Đặt hàng COD hoặc VNPAY (UC14), đúng mười bước của research.md D88; từ 011 bước 5 (từ chối VNPAY) bỏ đi và đơn VNPAY
+ * vào {@code PENDING_PAYMENT} với hạn thanh toán X (D156). Lời gọi {@code order-lookup} chạy NGOÀI giao dịch; chỉ bước 9
  * ({@link OrderWriter}) ghi database. Chống đặt trùng theo D87: tìm đơn theo khóa trước; trùng khóa lúc chèn thì đọc lại
  * và trả đơn đó.
  */
@@ -76,11 +77,7 @@ public class PlaceOrderService {
         }
         // 4. thân yêu cầu
         PlaceOrderRequest request = validator.validate(rawBody);
-        // 5. VNPay chưa hỗ trợ
-        if (request.paymentMethod() == PaymentMethod.VNPAY) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.PAYMENT_METHOD_NOT_SUPPORTED,
-                    "Chưa hỗ trợ thanh toán VNPay");
-        }
+        // 5. (011, FR-101) VNPAY không còn bị từ chối: đi tiếp như COD; chỉ khác trạng thái và hạn ở bước 9
         // 6. giỏ
         CartContents cart = cartStore.read(customerId);
         if (cart.isEmpty()) {
@@ -127,9 +124,11 @@ public class PlaceOrderService {
         Order saved = null;
         for (int attempt = 0; saved == null; attempt++) {
             Instant now = clock.instant();
-            Order order = Order.newCod(codes.next(), customerId, restaurant.id(), restaurant.name(),
-                    restaurant.ownerId(), request.delivery(), pricing, now, now.plus(properties.confirmTimeout()),
-                    key);
+            Order order = request.paymentMethod() == PaymentMethod.VNPAY
+                    ? Order.newVnpay(codes.next(), customerId, restaurant.id(), restaurant.name(), restaurant.ownerId(),
+                            request.delivery(), pricing, now, now.plus(properties.paymentTimeout()), key)
+                    : Order.newCod(codes.next(), customerId, restaurant.id(), restaurant.name(), restaurant.ownerId(),
+                            request.delivery(), pricing, now, now.plus(properties.confirmTimeout()), key);
             try {
                 saved = writer.insert(order, drafts);
             } catch (OrderWriter.DuplicateIdempotencyKeyException ex) {

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.Duration;
@@ -222,18 +221,21 @@ class PlaceOrderFlowTest extends OrderIntegrationTest {
     class CheckOrder {
 
         @Test
-        void vnpayDoesNotReadTheCart() {
+        void vnpayReadsTheCartLikeCodAndCreatesAPendingPaymentOrder() {
             seedCart();
             clearInvocations(cartStore);
             Map<String, Object> body = PlaceOrderRequestValidationTest.validBody();
             body.put("paymentMethod", "VNPAY");
+            body.put("expectedTotal", CART_TOTAL);
 
             Response response = postJson("/orders", ME, JSON.writeValueAsString(body), "Idempotency-Key",
                     UUID.randomUUID().toString());
 
-            assertError(response, 400, "PAYMENT_METHOD_NOT_SUPPORTED");
-            verify(cartStore, never()).read(anyLong());
-            assertNothingWritten();
+            // FR-101: VNPAY không còn bị từ chối; đọc giỏ như COD rồi đi tiếp tới tạo đơn
+            assertThat(response.status()).as(response.text()).isEqualTo(201);
+            assertThat(response.json().get("status").asString()).isEqualTo("PENDING_PAYMENT");
+            verify(cartStore).read(CUSTOMER);
+            assertThat(rowCounts()).containsExactly(1, 2, 1, 1);
         }
 
         @Test

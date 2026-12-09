@@ -132,8 +132,10 @@ eureka:
 
 app:
   order:
-    # Hạn quán xác nhận đơn COD (FR-026): chỉ lưu và hiển thị ở 008 (FR-046); phải dương
-    confirm-timeout: 7m
+    # Hạn quán xác nhận Y (FR-026, FR-161): đơn COD tính từ lúc tạo, đơn VNPAY từ lúc được trả; phải dương
+    confirm-timeout: ${ORDER_CONFIRM_TIMEOUT:7m}
+    # Hạn thanh toán X của đơn VNPAY tính từ lúc tạo đơn (FR-101); phải dương
+    payment-timeout: ${ORDER_PAYMENT_TIMEOUT:10m}
     # Múi giờ của ngày trong mã đơn DH + yyMMdd + 4 số (research.md D86)
     code-zone: Asia/Ho_Chi_Minh
   # Bộ phát outbox (tính năng 010, research.md D132, D134). Sai giá trị thì service không khởi động (OutboxProperties).

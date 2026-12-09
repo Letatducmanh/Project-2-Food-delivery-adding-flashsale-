@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 import vn.giaodoan.order.order.CancelReason;
 import vn.giaodoan.order.order.Order;
 import vn.giaodoan.order.order.OrderStatus;
+import vn.giaodoan.order.order.PaymentStatus;
 
 /**
  * Ghi sự kiện của đơn vào {@code outbox_events} (contracts/outbox-events.md, research.md D94). CHỈ GHI, không phát lên
@@ -49,19 +50,21 @@ public class OrderEventWriter {
      * Sự kiện của một bước đổi trạng thái (data-model.md mục 2). {@code order} là đơn đọc TRƯỚC khi đổi; {@code status}
      * là trạng thái mới.
      *
-     * @param eventType    {@link #CONFIRMED}, {@link #DELIVERING}, {@link #COMPLETED} hoặc {@link #CANCELLED}
-     * @param cancelReason lý do hủy khi {@code eventType} là {@link #CANCELLED}, ngược lại {@code null}
+     * @param eventType     {@link #CONFIRMED}, {@link #DELIVERING}, {@link #COMPLETED} hoặc {@link #CANCELLED}
+     * @param cancelReason  lý do hủy khi {@code eventType} là {@link #CANCELLED}, ngược lại {@code null}
+     * @param paymentStatus trạng thái tiền SAU bước (FR-103): {@code PAID} khi hoàn tất đơn COD, ngược lại trạng thái
+     *                      của đơn trước bước
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void writeTransition(String eventType, Order order, OrderStatus status, CancelReason cancelReason,
-            Instant occurredAt) {
+            PaymentStatus paymentStatus, Instant occurredAt) {
         UUID eventId = UUID.randomUUID();
         Map<String, Object> payload = common(eventId, eventType, occurredAt, order, status);
         if (COMPLETED.equals(eventType)) {
-            payload.put("paymentStatus", order.getPaymentStatus());
+            payload.put("paymentStatus", paymentStatus);
         } else if (CANCELLED.equals(eventType)) {
             payload.put("cancelReason", cancelReason);
-            payload.put("paymentStatus", order.getPaymentStatus());
+            payload.put("paymentStatus", paymentStatus);
         }
         save(eventId, order, eventType, payload, occurredAt);
     }

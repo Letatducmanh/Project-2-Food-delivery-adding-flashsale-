@@ -133,14 +133,17 @@ class MerchantOrderTransitionTest extends OrderIntegrationTest {
         }
 
         @Test
-        void completeKeepsTheOrderUnpaid() {
+        void completeMarksACodOrderPaid() {
             long id = insert("DELIVERING");
 
             act(id, "complete", ME);
 
-            assertThat(row(id)).containsEntry("payment_status", "UNPAID").containsEntry("paid_at", null);
+            // FR-102: đơn COD hoàn tất là đã thu tiền; paid_at đặt cùng lúc hoàn tất
+            assertThat(row(id)).containsEntry("payment_status", "PAID");
+            assertThat(row(id).get("paid_at")).isNotNull();
+            assertThat(row(id).get("paid_at")).isEqualTo(row(id).get("completed_at"));
             JsonNode payload = JSON.readTree((String) outbox(id).get(0).get("payload"));
-            assertThat(payload.get("paymentStatus").asString()).isEqualTo("UNPAID");
+            assertThat(payload.get("paymentStatus").asString()).isEqualTo("PAID");
         }
 
         @Test

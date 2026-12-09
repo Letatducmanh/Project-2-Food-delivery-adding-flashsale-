@@ -1,24 +1,25 @@
 package vn.giaodoan.order.event;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import vn.giaodoan.event.consumer.EventEnvelope;
 import vn.giaodoan.event.consumer.EventHandler;
 
 /**
- * KHUNG nghiệp vụ nhận {@code payment-events} (tasks.md T021): nhận mọi loại sự kiện và CHƯA đổi dữ liệu đơn. Nghiệp vụ
- * thật (PaymentCompleted, PaymentFailed, PaymentRefunded) thay thân hàm này ở Phase 2 (research.md D152).
+ * Nghiệp vụ nhận {@code payment-events} (research.md D155): chuyển cho {@link OrderPaymentService}. Từ Phase 2 xử lý
+ * {@code PaymentCompleted} và {@code PaymentFailed}; {@code PaymentRefunded} và loại lạ bị bỏ qua cho tới Phase 3.
  */
 @Component
 public class PaymentEventHandler implements EventHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(PaymentEventHandler.class);
+    private final OrderPaymentService payments;
+
+    PaymentEventHandler(OrderPaymentService payments) {
+        this.payments = payments;
+    }
 
     @Override
     public void handle(EventEnvelope event) {
-        log.debug("Nhận sự kiện thanh toán (chưa xử lý nghiệp vụ): eventId={}, eventType={}", event.eventId(),
-                event.eventType());
+        payments.handle(event);
     }
 }
