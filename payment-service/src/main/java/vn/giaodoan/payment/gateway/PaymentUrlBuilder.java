@@ -12,7 +12,7 @@ import vn.giaodoan.payment.config.PaymentProperties;
  * Bộ dựng tham số liên kết thanh toán, dùng chung cho Mock và VNPay để hai bên chỉ khác địa chỉ gốc (research.md D147,
  * D149). Ngày giờ gửi cổng luôn ở GMT+7 ({@code Asia/Ho_Chi_Minh}) theo tài liệu, không đổi theo cấu hình.
  */
-final class PaymentUrlBuilder {
+public final class PaymentUrlBuilder {
 
     private static final ZoneId VNPAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VNPAY_DATE = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(VNPAY_ZONE);
@@ -21,12 +21,12 @@ final class PaymentUrlBuilder {
     }
 
     /** {@code yyyyMMddHHmmss} ở GMT+7. */
-    static String vnpDate(Instant instant) {
+    public static String vnpDate(Instant instant) {
         return VNPAY_DATE.format(instant);
     }
 
     /** Đổi {@code yyyyMMddHHmmss} GMT+7 của cổng thành {@link Instant}; rỗng thì {@code null}, sai định dạng thì ném lỗi. */
-    static Instant parseVnpDate(String value) {
+    public static Instant parseVnpDate(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }

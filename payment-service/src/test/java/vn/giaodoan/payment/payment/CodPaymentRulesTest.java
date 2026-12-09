@@ -40,6 +40,7 @@ class CodPaymentRulesTest extends PaymentIntegrationTest {
     private static final Instant SEEDED_AT = Instant.parse("2026-12-01T00:00:00Z");
     private static final Instant OLD_PAID_AT = Instant.parse("2026-12-05T10:00:00Z");
     private static final Instant COMPLETED_AT = Instant.parse("2026-12-09T04:20:00Z");
+    private static final Instant OCCURRED_PLUS_TEN_MINUTES = OrderEvents.OCCURRED_AT.plusSeconds(600);
 
     @Autowired
     IdempotentEventProcessor processor;
@@ -290,18 +291,33 @@ class CodPaymentRulesTest extends PaymentIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"OrderCreated", "OrderCompleted", "OrderCancelled"})
-    void eventsOfAVnpayOrderCreateNothingAreMarkedProcessedAndWarn(String eventType, CapturedOutput output) {
+    void eventsOfAVnpayOrderAreNoLongerSkippedAndAreMarkedProcessedWithoutWarn(String eventType,
+            CapturedOutput output) {
         long orderId = OrderEvents.newOrderId();
-        Builder event = OrderEvents.event(eventType, orderId).vnpay();
+        Builder event = OrderEvents.event(eventType, orderId).vnpay()
+                .set("paymentDeadline", OCCURRED_PLUS_TEN_MINUTES.toString());
 
         process(event);
 
-        assertThat(rows(orderId)).isEmpty();
+        // FR-150, FR-151, FR-153 (research.md D152): đơn VNPAY đi theo quy tắc riêng, không còn bị bỏ qua
+        switch (eventType) {
+            case "OrderCreated" -> {
+                Map<String, Object> row = row(orderId);
+                assertThat(row.get("method")).isEqualTo("VNPAY");
+                assertThat(row.get("status")).isEqualTo("PENDING");
+                assertThat(instant(row.get("payment_deadline"))).isEqualTo(OCCURRED_PLUS_TEN_MINUTES);
+            }
+            case "OrderCompleted" -> assertThat(rows(orderId)).isEmpty();
+            default -> {
+                Map<String, Object> row = row(orderId);
+                assertThat(row.get("method")).isEqualTo("VNPAY");
+                assertThat(row.get("status")).isEqualTo("CANCELLED");
+            }
+        }
         assertThat(processed(event.eventId())).isTrue();
         assertThat(output.getAll().lines()
-                .filter(l -> l.contains("WARN") && l.contains(Long.toString(orderId)) && l.contains(eventType)
-                        && l.contains(event.eventId().toString())))
-                .hasSize(1);
+                .filter(l -> l.contains("WARN") && l.contains(event.eventId().toString())))
+                .isEmpty();
     }
 
     @Test
