@@ -29,11 +29,13 @@ Cần Docker (Testcontainers khởi động `postgres:16`, `redis:8`, `apache/ka
 | `order-service` | `OutboxPublisherKafkaDownTest` | Kafka bị `pause`: 12 lượt liền, mọi dòng vẫn `PENDING`, `retry_count = 0`, không dòng nào `SENT`; `unpause` → mọi dòng `SENT` trong vài lượt (US1 kịch bản 3, 4; SC-002) |
 | `order-service` | `OutboxPublisherMessageErrorTest` | `max.request.size=1024` + dòng có `payload` > 1024 byte: mỗi lượt `retry_count` +1, lượt 10 → `FAILED`; dòng sau của cùng đơn bị giữ, đơn khác vẫn đi; sửa tay theo mục 6 → cả đơn đi tiếp đúng thứ tự (US1 kịch bản 6; SC-011) |
 | `order-service` | `OutboxPublisherConcurrencyTest` | hai luồng cùng chạy lượt phát trên 100 dòng → mỗi `eventId` xuất hiện đúng 1 lần trên topic (SC-006) |
-| `order-service` | `OutboxPublisherScheduleTest` | bộ lập lịch thật (nhịp 1 giây): đơn COD đi hết vòng đời → mọi dòng `SENT` trong 10 giây, đúng 4 sự kiện theo thứ tự (SC-001); khởi động khi không có Kafka → ngữ cảnh lên, đặt đơn trả `201`, dòng `PENDING`, `retry_count = 0` (FR-008) |
+| `order-service` | `OutboxPublisherScheduleTest` | bộ lập lịch thật (nhịp 1 giây): đơn COD đi hết vòng đời → mọi dòng `SENT` trong 10 giây, đúng 4 sự kiện theo thứ tự (SC-001) |
+| `order-service` | `OutboxPublisherStartupWithoutKafkaTest` | khởi động khi không có Kafka → ngữ cảnh lên, đặt đơn trả `201`, dòng `PENDING`, `retry_count = 0` (FR-008); mất khoảng 55 giây vì `KafkaAdmin` chờ metadata |
 | `order-service` | test cũ của 008 | vẫn xanh; bộ phát tắt ở profile test (SC-009) |
 | `payment-service` | `SchemaMigrationTest` | Flyway V1 chạy, `ddl-auto=validate` đạt |
 | `payment-service` | `CodPaymentRulesTest` | mọi ô của bảng quy tắc research D139, VNPay bỏ qua, US2 kịch bản 1–7, 10–13; cả hai thứ tự đến của mỗi sự kiện kết thúc (SC-010) |
 | `payment-service` | `PaymentConcurrencyTest` | `OrderCreated` và `OrderCompleted` của cùng đơn xử lý đồng thời → 1 bản ghi, `PAID`; không lỗi trùng khóa (US2 kịch bản 8) |
+| `payment-service` | `PaymentConflictTest` | `@MockitoSpyBean` trên `PaymentRepository`, `changeStatus` luôn trả 0 với bản ghi `PENDING` → `apply` đọc và thử đúng 3 vòng rồi ném `PaymentConflictException`, bản ghi không đổi; qua `IdempotentEventProcessor` thì `processed_events` không có dòng của sự kiện (nhánh xung đột của D139) |
 | `payment-service` | `OrderEventsConsumerTest` | đầu-cuối qua Kafka thật: tạo, hoàn tất, hủy, giao trùng, thông điệp hỏng vào `order-events.payment-service.DLT`, dừng bên nhận rồi chạy lại thì đọc tiếp (US2 kịch bản 9) |
 
 ## 3. Lần chạy đầu với dữ liệu outbox cũ (research D142)
@@ -77,7 +79,8 @@ Quy tắc của dự án (như 006–008), làm lần lượt từng đột bi�
 | M1 | Nhận trùng không xử lý hai lần | `ProcessedEventStore.tryMarkProcessed` luôn trả `true` (bỏ kiểm trùng) | `IdempotentEventProcessorTest` (bộ xử lý thử đếm 10 lần thay vì 1). **Lưu ý:** test của payment-service có thể vẫn xanh vì quy tắc thanh toán tự nó không đổi khi lặp; vì vậy điểm lõi này được kiểm bằng bộ xử lý thử **có đếm** ở thư viện |
 | M2 | Nhận trùng không xử lý hai lần | ghi `processed_events` ngoài giao dịch nghiệp vụ (`Propagation.REQUIRES_NEW` thay cho `MANDATORY`) | `IdempotentEventProcessorTest` (bộ xử lý lỗi lần đầu: dòng `processed_events` còn lại sau rollback, lần giao lại bị coi là trùng, hiệu ứng nghiệp vụ không bao giờ có) |
 | M3 | Kafka tạm lỗi thì sự kiện không mất | đánh `SENT` ngay sau khi gọi `send`, không chờ Kafka xác nhận | `OutboxPublisherKafkaDownTest` (dòng thành `SENT` khi Kafka đang `pause`, sau `unpause` thông điệp không có trên topic) |
-| M4 | Kafka tạm lỗi thì sự kiện không mất | coi `RetriableException` là lỗi của thông điệp (tăng `retry_count`) | `OutboxPublisherKafkaDownTest` (sau 12 lượt khi Kafka `pause`, dòng thành `FAILED`) |
+| M4 | Kafka tạm lỗi thì sự kiện không mất | coi `RetriableException` là lỗi của thông điệp (tăng `retry_count`) | `OutboxPublisherKafkaDownTest` (khi Kafka `pause`, `retry_count` > 0 ngay lượt đầu, dòng không còn `PENDING` nguyên vẹn; thực tế đỏ 2/2) và `SendFailureClassifierTest` (6 ca `retriableKafkaErrorsAreTemporaryEvenWhenWrapped` trượt) |
+| M5 | Quy tắc phòng thủ của thanh toán COD (D139) | trong `CodPaymentService.target()`, hai lần riêng: (a) `OrderCancelled` đổi cả bản ghi `PAID` thành `CANCELLED`; (b) `OrderCompleted` đổi cả bản ghi `CANCELLED` thành `PAID` | `CodPaymentRulesTest` (cả hai lần đỏ, mỗi lần 2 trượt trên 52 test) |
 
 Đột biến thêm, không bắt buộc: bỏ điều kiện `NOT EXISTS` (thứ tự trong đơn) → `OutboxPublisherMessageErrorTest` đỏ (dòng sau của đơn bị giữ vẫn được phát).
 
@@ -123,7 +126,7 @@ docker compose stop kafka
 
 Kỳ vọng:
 
-1. Service khởi động xong và đăng ký Eureka; log chỉ có cảnh báo không nối được Kafka (tạo topic, gửi), không có lỗi làm dừng ứng dụng. `http://localhost:8087/actuator/health` trả `UP`.
+1. Service khởi động xong và đăng ký Eureka, nhưng **chậm**: đo ngày 2026-12-09 mất khoảng **85 giây** (bình thường khoảng 19 giây) vì `KafkaAdmin` chờ metadata của Kafka trước khi bỏ cuộc. Log có **một dòng `ERROR`** của `KafkaAdmin` (`Could not configure topics`; ứng dụng không dừng) cùng các cảnh báo `NetworkClient` không nối được Kafka (gửi); không có lỗi nào khác làm dừng ứng dụng. `http://localhost:8087/actuator/health` trả `UP`.
 2. Đặt một đơn COD qua Gateway (giao diện 009 hoặc API): thành công như ở 008, thời gian phản hồi không chậm đi rõ rệt.
 3. Dòng outbox của đơn đó ở `PENDING`, `retry_count = 0`:
    ```powershell

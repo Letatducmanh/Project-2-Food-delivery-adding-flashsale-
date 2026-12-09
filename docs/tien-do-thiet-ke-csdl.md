@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-09:** tính năng `010-kafka-thanh-toan-nen` (phát outbox của order-service lên Kafka, thư viện Idempotent Consumer `event-consumer-common`, `payment-service` nền cho COD) đã làm xong phần cài đặt, kiểm thử, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định D130–D144 và hạn chế đã biết ở **mục 20**.
 > **Cập nhật 2026-12-08:** tính năng `009-giao-dien-dat-hang-cod` (giao diện khách: xem quán, giỏ hàng, đặt hàng COD, đơn của tôi) đã làm xong phần cài đặt, ảnh duyệt và tài liệu; kết quả, quyết định D98–D127 và hạn chế ở **mục 19**.
 > **Cập nhật 2026-12-07:** tính năng `007-anh-mo-ta-quan` (ảnh quán và mô tả quán, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định mới, điều lệch so với plan và hạn chế đã biết ở **mục 17**.
 > **Cập nhật 2026-12-04:** tính năng `006-khach-xem-quan` (khách xem quán, đọc công khai và đệm Redis của restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn chạy `/speckit-converge`); kết quả, quyết định mới và hạn chế đã biết ở **mục 16**.
@@ -925,3 +926,53 @@ Ghi đầy đủ ở `specs/009-giao-dien-dat-hang-cod/ket-qua.md` mục "Hạn 
 - **010:** Kafka, outbox, payment-service nền cho COD.
 - **011:** VNPay, hoàn tiền, bộ lập lịch tự hủy đơn quá hạn xác nhận (sẽ bỏ hạn chế "đơn quá hạn chưa tự hủy").
 - Giao diện chủ quán và Admin (màn hình đơn của quán) làm bằng prompt theo `docs/cat-giam-pham-vi.md`.
+
+## 20. Tính năng 010-kafka-thanh-toan-nen: đã xong phần cài đặt, kiểm thử và tài liệu (2026-12-09)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/010-kafka-thanh-toan-nen/` (`contracts/order-events.md`, `data-model.md`, `research.md` D130–D144). Số liệu thật, bảng đột biến, hạn chế: `ket-qua.md`, `giai-thich-kiem-thu.md`. Tính năng chỉ ở backend: không đổi frontend, không thêm đường HTTP, không đổi hợp đồng sự kiện 008, không thêm migration (không có `V3` của order-service, không có `V2` của payment-service).
+
+### 20.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Bộ phát outbox (order-service) | Job `@Scheduled` mỗi 1 giây đọc `outbox_events` `PENDING` bằng `FOR UPDATE SKIP LOCKED` (lô 50), phát lên `order-events` với khóa = `aggregate_id`, chờ Kafka xác nhận rồi mới đánh `SENT`; một sự kiện của mỗi đơn mỗi lượt để giữ thứ tự; lỗi của thông điệp tăng `retry_count` tới 10 thì `FAILED`; Kafka mất kết nối giữ `PENDING`, không đếm lần thử |
+| Thư viện `event-consumer-common` | Module Maven `jar` (không phải service): `IdempotentEventProcessor` (ghi `processed_events` và nghiệp vụ cùng giao dịch, `Propagation.MANDATORY`), `ConsumerErrorHandlers` (thử lại 3 lần cách 1 giây, rồi `order-events.payment-service.DLT`) |
+| `payment-service` (mới) | Cổng 8090 (ứng dụng) và 8091 (quản trị); `payment_db` do Flyway `V1` lấy nguyên từ `database/payment-service/V1__init_schema.sql`; nhóm `payment-service` đọc `order-events`; `OrderCreated` của đơn COD tạo `payments` `PENDING`, `OrderCompleted` sang `PAID` kèm `paid_at`, `OrderCancelled` sang `CANCELLED`; không có đường HTTP nghiệp vụ |
+| Hạ tầng | `pom.xml` gốc thêm hai module; Dockerfile của cả sáu service ứng dụng; `docker-compose.yml` thêm `payment-service` (profile `gateway`, không publish cổng); `docs/phien-ban-cong-nghe.md` mục 11 (cây phụ thuộc thật) |
+| Script | `scripts/smoke-010.ps1` (22 bước K0–K6, chế độ host và container); `scripts/clean-test-data.ps1` mở rộng cho `payment_db` (mục 2b) |
+| Kiểm thử tự động | `.\mvnw.cmd clean test`: **3636 test, 0 lỗi, 1 bỏ qua**: `discovery-server` 2, `api-gateway` 530, `identity-service` 174, `restaurant-service` 2424, `order-service` 420 (394 + 26 mới), `event-consumer-common` 18, `payment-service` 68; kiểm bằng Kafka thật qua Testcontainers (broker `apache/kafka:4.3.1`); frontend không đổi (diff rỗng) |
+| Đột biến (SC-008) | M1–M5 đều làm test đỏ, không ca sống sót: M1 `ProcessedEventStore` luôn trả `true`; M2 `MANDATORY` thành `REQUIRES_NEW`; M3 `SENT` không chờ xác nhận; M4 mọi lỗi coi là lỗi thông điệp; M5 (hai lượt) đổi `PAID` và `CANCELLED` cho nhau |
+| Smoke và kiểm tay | Smoke máy host 22/22 (K3 `SENT` sau 0,9 giây); smoke container 22/22 (1,5 giây); Kafka ngừng: 5 đơn `201`, `retry_count` 0, hết `PENDING` 8,7 giây sau `start kafka`; lần chạy đầu với 110 dòng cũ: phát hết sau 24,5 giây, `payments` 46 (10 `PAID`, 15 `CANCELLED`, 21 `PENDING`) |
+| Dọn dữ liệu thử (T055b) | `clean-test-data.ps1 -Apply` (có sao lưu): 3 tài khoản và 11 `payments` thử xóa; đơn thử 47–57 trong `order_db` xóa bằng SQL có sao lưu (`orders` 57 → 46); khách 321 vẫn nghi vấn (3 bản ghi, giữ) |
+
+### 20.2 Quyết định mới
+
+Đầy đủ ở `specs/010-kafka-thanh-toan-nen/research.md` D130–D144 và mục Clarifications của `spec.md`. Các điểm cần nhớ:
+
+| Mã | Quyết định |
+| --- | --- |
+| D130 | `spring-boot-starter-kafka` 4.1.2 (kéo `spring-kafka` 4.1.2, `kafka-clients` 4.2.2) và `testcontainers-kafka` 2.0.5; không ghi phiên bản trong `pom.xml`, không thêm thư viện khác; client 4.2.2 chạy đúng với broker 4.3.1 |
+| D131 | Topic `order-events` 3 partition, hệ số sao chép 1, khai báo bằng bean `NewTopic` ở cả order-service và payment-service; topic thông điệp hỏng `order-events.payment-service.DLT` 3 partition (mẫu `<topic>.<group>.DLT`) |
+| D132 | Mỗi lượt quét là một giao dịch database; chọn dòng bằng `FOR UPDATE SKIP LOCKED`; **mỗi lượt chỉ một sự kiện của mỗi đơn** (giữ thứ tự, không phát dòng khi còn dòng cũ của đơn chưa `SENT`) |
+| D133, D134 | Phân loại lỗi gửi theo `RetriableException` của Kafka: lỗi tạm thời giữ `PENDING` không đếm; lỗi thông điệp tăng `retry_count`, 10 lần thì `FAILED`; dòng `FAILED` giữ các dòng sau của đơn; sửa tay bằng SQL (quickstart mục 6), không có công cụ phát lại |
+| D135 | Khóa = `aggregate_id`, giá trị = `payload` dạng văn bản, không thêm header; hợp đồng 008 giữ nguyên; bổ sung quy tắc `orderCode` không quá 20 ký tự |
+| D136 | Khung bên nhận là **module thư viện `event-consumer-common`, không phải service** (không `main`, không Dockerfile, không Eureka, không database riêng); sinh viên chọn |
+| D137, D138 | Idempotent Consumer: `tryMarkProcessed` trước nghiệp vụ trong cùng giao dịch; bên nhận đọc chuỗi rồi tự phân tích JSON; lỗi tạm thời thử 3 lần, thông điệp hỏng (JSON sai, thiếu trường) vào DLT ngay |
+| D139 | Quy tắc ghi `payments` của đơn COD theo bảng quy tắc: chèn `ON CONFLICT DO NOTHING`, cập nhật có điều kiện theo trạng thái cũ và `version`, tối đa 3 vòng rồi `PaymentConflictException`; `paid_at` lấy từ `occurredAt` của sự kiện; sự kiện ngoài lề (`OrderConfirmed`, `OrderDelivering`, loại lạ) không đổi dữ liệu |
+| D140 | Cổng payment-service: 8090 (ứng dụng) và 8091 (quản trị), không publish ra máy host |
+| D141 | Tích hợp: `payment-service` vào `pom.xml` gốc và profile `gateway` của Compose; Gateway không định tuyến tới payment-service |
+| D142 | Không dọn 110 dòng outbox cũ trước lần chạy đầu: chấp nhận phát hết (thực tế 4 lượt, dự kiến 5); `clean-test-data.ps1` mở rộng cho `payment_db`, thoát 2 nếu có `refunds` đi kèm |
+| D143 | Test tích hợp dùng Kafka thật bằng Testcontainers (broker 4.3.1), không dùng `@EmbeddedKafka` |
+| D144 | Không thêm chỉ mục, không tạo `V3` cho order-service; truy vấn chọn dòng quét bảng `outbox_events` |
+| C1–C5 | C1: sự kiện của đơn không phải COD (VNPay) bị bỏ qua, ghi cảnh báo, có ghi `processed_events`. C2: `OrderCompleted` hoặc `OrderCancelled` đến trước `OrderCreated` thì tạo bản ghi từ chính sự kiện đó, `OrderCreated` đến muộn thì bỏ qua. C3: `OrderCancelled` khi đã `PAID` giữ `PAID`, ghi cảnh báo. C4: tối đa 10 lần phát, dòng `FAILED` giữ các dòng sau, chỉ sửa tay bằng SQL. C5: không có đường HTTP nghiệp vụ ở payment-service |
+
+### 20.3 Hạn chế đã biết
+
+Ghi đầy đủ ở `specs/010-kafka-thanh-toan-nen/ket-qua.md` mục 8. Tóm tắt: mỗi lượt quét chỉ phát một sự kiện của mỗi đơn (đơn tồn đọng nhiều sự kiện cần nhiều lượt, mỗi lượt 1 giây); dữ liệu thanh toán của đơn thử còn lại sau khi dọn (script không dọn `order_db`, `payments` của khách đã xóa như 321 chỉ liệt kê, `processed_events` và thông điệp trên topic không dọn); thứ tự có thể gãy khi phát tay (bên nhận vẫn đúng nhờ quy tắc C2); truy vấn chọn dòng không có chỉ mục riêng; dòng `FAILED` và thông điệp ở DLT chỉ xử lý được bằng tay, không có công cụ phát lại; order-service khởi động khi Kafka tắt mất khoảng 85 giây (đo một lần, so với khoảng 19 giây) và nhật ký có một dòng `ERROR` của `KafkaAdmin`, ứng dụng vẫn lên và đặt hàng bình thường (FR-008 đạt); mọi con số thời gian chỉ một lần đo; chưa có một lần `clean test` liền mạch xanh (hai test đếm token của gateway trượt khi máy tải); chưa thử hai bản order-service thật.
+
+### 20.4 Việc để lại cho 011 và ghi chú báo cáo
+
+- **011:** VNPay và IPN; hoàn tiền; phát `payment-events` (bên gửi dùng lại mô hình outbox); order-service dùng thư viện `event-consumer-common` để nhận sự kiện thanh toán và đồng bộ `orders.payment_status` (ĐM-12); bộ lập lịch tự hủy đơn quá hạn xác nhận; dùng các bảng VNPay và hoàn tiền của `payment_db` (`payment_transactions`, `refunds`; đã có trong `V1`, 010 chưa dùng).
+- **Giao diện thanh toán** (012) và `notification-service`: chưa làm.
+- **Ghi chú UC15 (1a) cho báo cáo:** `docs/dac-ta-use-case-chi-tiet-p4.md` UC15, mục "Luồng thay thế / ngoại lệ" cần thêm dòng đánh số **1a**: payment-service nhận `OrderCompleted` hoặc `OrderCancelled` của đơn COD khi chưa có bản ghi `payments` thì tạo bản ghi từ chính sự kiện đó (`PAID` kèm `paid_at` theo `occurredAt`, hoặc `CANCELLED`); `OrderCreated` đến muộn thấy bản ghi đã có thì bỏ qua (C2, FR-038). Tệp đặc tả đó chưa được sửa ở 010.
+- Các mục cũ ghi "job phát outbox lên Kafka chưa làm" nay chỉ còn đúng cho `identity-service` và `restaurant-service`: 010 chỉ phát outbox của `order-service`; outbox của hai service kia vẫn chỉ được ghi (`PENDING`), chưa có bên nhận.

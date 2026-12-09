@@ -55,7 +55,7 @@ Quy trình gọn theo `docs/cat-giam-pham-vi.md` mục 6. Quyết định chi ti
 | P2. Chọn dòng, nhiều bản, nhịp | Một giao dịch mỗi lượt; `NOT EXISTS` giữ thứ tự (mỗi lượt một sự kiện mỗi đơn); `FOR UPDATE OF o SKIP LOCKED`; `fixedDelay` 1 giây, lô 50; phân loại lỗi theo `RetriableException`; producer `max.block.ms` 5s, `request.timeout.ms` 5s, `delivery.timeout.ms` 10s | D132, D133, D134 |
 | P3. Topic | `order-events` 3 partition, hệ số 1, khai báo `NewTopic` ở cả order-service và payment-service; Compose cho hai service chờ Kafka healthy | D131 |
 | P4. Lỗi ở bên nhận | Đọc chuỗi, tự phân tích JSON; `DefaultErrorHandler` 3 lần thử cách 1 giây; `InvalidEventException` không thử lại; `order-events.payment-service.DLT` | D138 |
-| P5. Kiểm thử Kafka thật (**sinh viên: A**) | Testcontainers `apache/kafka:4.3.1`; `pause`/`unpause`; ép lỗi thông điệp bằng `max.request.size=1024` + `payload` lớn; đột biến M1–M4 | D143, quickstart mục 4 |
+| P5. Kiểm thử Kafka thật (**sinh viên: A**) | Testcontainers `apache/kafka:4.3.1`; `pause`/`unpause`; ép lỗi thông điệp bằng `max.request.size=1024` + `payload` lớn; đột biến M1–M5 | D143, quickstart mục 4 |
 | P6. Cổng | payment-service 8090 (ứng dụng), 8091 (quản trị/actuator); không publish; 8088 bị tránh (bộ `exp-*`) | D140 |
 | P7. Dữ liệu cũ (**sinh viên: A**) | Chấp nhận phát 110 dòng cũ; payment-service tạo 46 bản ghi (10 `PAID`, 15 `CANCELLED`, 21 `PENDING`); `clean-test-data.ps1` thêm `payment_db` | D142, quickstart mục 3 |
 | P8. Tích hợp | `pom.xml` gốc thêm 2 module; mọi Dockerfile thêm 2 dòng `COPY pom`; Compose thêm `payment-service`, order-service thêm Kafka; Gateway không đổi; `smoke-010.ps1` | D141, quickstart mục 5 |
@@ -124,7 +124,8 @@ order-service/
     ├── main/resources/application.yml        # + spring.kafka.*, app.outbox.publisher.*
     └── test/
         ├── java/vn/giaodoan/order/outbox/    # SendFailureClassifierTest, OutboxPublisherTest, ...KafkaDownTest,
-        │                                     # ...MessageErrorTest, ...ConcurrencyTest, ...ScheduleTest
+        │                                     # ...MessageErrorTest, ...ConcurrencyTest, ...ScheduleTest,
+        │                                     # ...StartupWithoutKafkaTest (FR-008: khởi động khi không có Kafka)
         └── resources/application-test.yml    # + app.outbox.publisher.enabled=false, spring.kafka.admin.auto-create=false
 
 payment-service/                          # MỚI (cổng 8090, quản trị/actuator 8091)
@@ -143,7 +144,7 @@ payment-service/                          # MỚI (cổng 8090, quản trị/act
     │   └── event/OrderEventListener.java     # @KafkaListener order-events → IdempotentEventProcessor → OrderEventHandler
     ├── main/resources/application.yml        # Flyway lấy database/payment-service qua khối resources của pom
     └── test/java/vn/giaodoan/payment/        # SchemaMigrationTest, CodPaymentRulesTest, PaymentConcurrencyTest,
-                                              # OrderEventsConsumerTest
+                                              # PaymentConflictTest (nhánh PaymentConflictException, D139), OrderEventsConsumerTest
 
 scripts/
 ├── smoke-010.ps1                         # MỚI (quickstart mục 5)
@@ -157,16 +158,16 @@ docs/phien-ban-cong-nghe.md               # + mục 11 (đã ghi ở bước pla
 ## Thứ tự implement (để tasks chia Phase)
 
 1. **Nền:** `pom.xml` gốc, khung module `event-consumer-common` và `payment-service` (pom, ứng dụng rỗng chạy được với Flyway V1), cập nhật mọi Dockerfile, Compose. Điểm dừng 1 (quy trình gọn mục 6 điều 3).
-2. **P1:** thư viện (test trước: `IdempotentEventProcessorTest`, `ConsumerErrorHandlersTest`), rồi bộ phát của order-service (test trước: bốn lớp `OutboxPublisher*Test`), cấu hình Kafka, test cũ của 008 xanh. Commit Phase P1.
+2. **P1:** thư viện (test trước: `IdempotentEventProcessorTest`, `ConsumerErrorHandlersTest`), rồi bộ phát của order-service (test trước: sáu lớp `OutboxPublisher*Test` (`OutboxPublisherTest`, `...KafkaDownTest`, `...MessageErrorTest`, `...ConcurrencyTest`, `...ScheduleTest`, `...StartupWithoutKafkaTest`) cùng `SendFailureClassifierTest`), cấu hình Kafka, test cũ của 008 xanh. Commit Phase P1.
 3. **P2:** payment-service: entity và repository, bảng quy tắc (test trước: `CodPaymentRulesTest`, `PaymentConcurrencyTest`), bên nhận Kafka (`OrderEventsConsumerTest`). Commit Phase P2.
-4. **Hoàn thiện:** `smoke-010.ps1`, `clean-test-data.ps1`, lần chạy đầu với dữ liệu cũ (quickstart mục 3), đột biến M1–M4, `giai-thich-kiem-thu.md`, `docs/phien-ban-cong-nghe.md` cập nhật cây thật. Điểm dừng 2.
+4. **Hoàn thiện:** `smoke-010.ps1`, `clean-test-data.ps1`, lần chạy đầu với dữ liệu cũ (quickstart mục 3), đột biến M1–M5 (M5 thêm theo yêu cầu sinh viên: quy tắc phòng thủ `PAID` ↔ `CANCELLED` của D139, kiểm bằng `CodPaymentRulesTest`), `giai-thich-kiem-thu.md`, `docs/phien-ban-cong-nghe.md` cập nhật cây thật. Điểm dừng 2.
 
 ## Chiến lược kiểm thử (tóm tắt; chi tiết ở quickstart.md mục 2, 4, 5)
 
 - Test viết trước cho quy tắc nghiệp vụ và hai điểm lõi (chống trùng, không mất sự kiện).
 - Kafka và PostgreSQL thật qua Testcontainers; lớp nào `pause` Kafka thì dùng container Kafka riêng.
 - Bộ phát được gọi trực tiếp từng lượt trong test để kết quả xác định; một test bật bộ lập lịch thật.
-- Đột biến thủ công chỉ ở phần lõi: M1–M4 (quickstart mục 4). Hoàn nguyên bằng sửa ngược đúng chỗ đã sửa, không dùng `git checkout`, `git restore`, `git stash`; ghi mã băm tệp (bỏ CR rồi `git hash-object --stdin`) trước, lúc đột biến và sau hoàn nguyên; mã trước và sau phải bằng nhau; chạy lại test cho xanh.
+- Đột biến thủ công chỉ ở phần lõi: M1–M5 (quickstart mục 4). Hoàn nguyên bằng sửa ngược đúng chỗ đã sửa, không dùng `git checkout`, `git restore`, `git stash`; ghi mã băm tệp (bỏ CR rồi `git hash-object --stdin`) trước, lúc đột biến và sau hoàn nguyên; mã trước và sau phải bằng nhau; chạy lại test cho xanh.
 - Smoke một lần ở cuối (chế độ chạy đang dùng), cộng kiểm tay Kafka ngừng (quickstart mục 5) và kiểm tay **khởi động order-service từ máy host khi Kafka đang tắt**: service vẫn lên, đặt hàng vẫn thành công, dòng outbox ở `PENDING` (FR-008; quickstart mục 5).
 
 ## Complexity Tracking

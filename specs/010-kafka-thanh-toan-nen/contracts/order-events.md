@@ -21,7 +21,7 @@ Trường chung và trường thêm theo loại: xem hợp đồng 008. Trườn
 | `eventType` | mọi sự kiện | chuỗi không rỗng |
 | `orderId` | mọi sự kiện | số nguyên dương |
 | `paymentMethod` | `OrderCreated`, `OrderCompleted`, `OrderCancelled` | `COD` hoặc `VNPAY` |
-| `orderCode`, `customerId`, `totalAmount` | khi cần **tạo** bản ghi thanh toán (FR-033, FR-038) | không rỗng; `totalAmount` > 0 |
+| `orderCode`, `customerId`, `totalAmount` | khi cần **tạo** bản ghi thanh toán (FR-033, FR-038) | `orderCode` không rỗng và **không quá 20 ký tự** (khớp `payments.order_code VARCHAR(20)`); `customerId` là số nguyên dương; `totalAmount` > 0 |
 | `occurredAt` | `OrderCompleted` khi chuyển hoặc tạo `PAID` | thời điểm ISO-8601 |
 
 Thiếu hoặc sai → thông điệp hỏng (mục 3).
