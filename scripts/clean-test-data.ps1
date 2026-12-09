@@ -1,11 +1,20 @@
 ﻿<#
 .SYNOPSIS
-  Dọn dữ liệu thử (smoke, kiểm tay) khỏi identity_db, restaurant_db và kho tệp của restaurant-service. Mặc định chỉ XEM THỬ.
+  Dọn dữ liệu thử (smoke, kiểm tay) khỏi identity_db, restaurant_db, payment_db và kho tệp của restaurant-service. Mặc định chỉ XEM THỬ.
 
 .DESCRIPTION
   Không có -Apply: chỉ đọc database và thư mục, in danh sách sẽ xóa, danh sách giữ lại, các nghi vấn và số lượng. Không xóa, không ghi gì.
-  Có -Apply: sao lưu identity_db và restaurant_db (pg_dump -Fc) vào data/backup/, rồi xóa trong MỘT giao dịch cho mỗi database
-  (đúng thứ tự khóa ngoại, mọi DELETE đều có điều kiện theo danh sách mã cụ thể), rồi xóa tệp của các quán đã xóa, rồi in số liệu trước và sau.
+  Có -Apply: sao lưu identity_db và restaurant_db (pg_dump -Fc) vào data/backup/, và payment_db khi có bản ghi thanh toán để xóa,
+  rồi xóa trong MỘT giao dịch cho mỗi database (đúng thứ tự khóa ngoại, mọi DELETE đều có điều kiện theo danh sách mã cụ thể),
+  rồi xóa tệp của các quán đã xóa, rồi in số liệu trước và sau.
+
+  payment_db (tính năng 010, research.md D142): xóa bản ghi payments có customer_id thuộc danh sách tài khoản thử ở dưới
+  (danh sách lấy TRƯỚC khi xóa tài khoản ở identity_db; giao dịch payment_db chạy trước giao dịch identity_db), kèm
+  payment_transactions của chúng (ON DELETE CASCADE). Bản ghi payments có customer_id không còn trong identity_db.users
+  (ví dụ khách thử đã bị xóa ở lần dọn trước) chỉ được liệt kê là NGHI VẤN, KHÔNG bị xóa. Không đụng processed_events
+  (không gắn được với khách; giữ lại để thông điệp cũ không bị xử lý lại), không đụng order_db. Có refunds tham chiếu
+  bản ghi sẽ xóa (spec 011) thì dừng, không xóa gì. payment_db chưa có hoặc chưa có bảng payments (payment-service chưa
+  chạy Flyway) thì bỏ qua phần này.
 
   Đối tượng bị xóa (chỉ những gì khớp mẫu dưới đây):
     - Tài khoản có email khớp: smoke*@example.com, khach.thu*@example.com, chu.thu*@example.com, khoa.thu*@example.com, dk.*@example.com,
@@ -321,6 +330,56 @@ Write-Table ($restDeps.Keys | ForEach-Object { [pscustomobject]@{ Bang = $_; SoD
 Write-Table $keepRests "Quán GIỮ LẠI ($($keepRests.Count))"
 
 # ---------------------------------------------------------------------------------------------------------------
+# 2b. payment_db: thanh toán của tài khoản thử (tính năng 010, research.md D142)
+# ---------------------------------------------------------------------------------------------------------------
+# Danh sách mã tài khoản thử ($delUserIds) đã lấy ở mục 1, TRƯỚC mọi lệnh xóa ở identity_db. Không đụng processed_events
+# và order_db. Hai database riêng nên việc so customer_id với identity_db.users làm ở PowerShell.
+
+$payDbExists = (Get-Scalar 'postgres' "select count(*) from pg_database where datname = 'payment_db'") -eq '1'
+$payReady = $false
+if ($payDbExists) { $payReady = (Get-Scalar 'payment_db' "select to_regclass('public.payments') is not null") -eq 't' }
+$delPays = @()
+$delPayIds = @()
+$paySuspects = @()
+$paySuspectRows = 0
+$payTxCount = 0
+$payRefundCount = 0
+$paymentTables = @('payments', 'payment_transactions', 'refunds', 'processed_events')
+$paymentBefore = $null
+
+Write-Host ''
+Write-Host '################ payment_db ################' -ForegroundColor Magenta
+if (-not $payReady) {
+    $why = if ($payDbExists) { 'chưa có bảng payments (payment-service chưa chạy Flyway)' } else { 'không tồn tại' }
+    Write-Host "payment_db $why`: bỏ qua phần thanh toán." -ForegroundColor Yellow
+}
+else {
+    $payWhere = "customer_id in ($idList)"
+    $rows = Get-Rows 'payment_db' "select id, order_id, order_code, customer_id, method, amount, status, to_char(created_at at time zone 'UTC','YYYY-MM-DD HH24:MI') from payments where $payWhere order by id"
+    $delPays = @($rows | ForEach-Object { [pscustomobject]@{ Ma = [long]$_[0]; Don = [long]$_[1]; MaDon = $_[2]; Khach = [long]$_[3]; HinhThuc = $_[4]; SoTien = [long]$_[5]; TrangThai = $_[6]; Tao = $_[7] } })
+    $delPayIds = @($delPays | ForEach-Object { $_.Ma })
+    $pList = ConvertTo-InList $delPayIds
+    $payTxCount = [long](Get-Scalar 'payment_db' "select count(*) from payment_transactions where payment_id in ($pList)")
+    $payRefundCount = [long](Get-Scalar 'payment_db' "select count(*) from refunds where payment_id in ($pList)")
+
+    $userIds = New-Object 'System.Collections.Generic.HashSet[long]'
+    foreach ($r in (Get-Rows 'identity_db' 'select id from users')) { [void]$userIds.Add([long]$r[0]) }
+    $rows = Get-Rows 'payment_db' "select customer_id, count(*), string_agg(distinct status, ' '), min(order_id), max(order_id) from payments group by customer_id order by customer_id"
+    $paySuspects = @($rows | Where-Object { -not $userIds.Contains([long]$_[0]) } | ForEach-Object {
+            [pscustomobject]@{ Khach = [long]$_[0]; SoBanGhi = [long]$_[1]; TrangThai = $_[2]; DonNhoNhat = [long]$_[3]; DonLonNhat = [long]$_[4]; GhiChu = 'NGHI VẤN: khách không còn trong identity_db.users, giữ' }
+        })
+    $paySuspectRows = [long]($paySuspects | Measure-Object SoBanGhi -Sum).Sum
+    $paymentBefore = Get-CountMap 'payment_db' $paymentTables
+
+    $byPayStatus = @($delPays | Group-Object TrangThai | Sort-Object Name | ForEach-Object { [pscustomobject]@{ TrangThai = $_.Name; SoLuong = $_.Count; TongTien = ($_.Group | Measure-Object SoTien -Sum).Sum } })
+    Write-Table $byPayStatus "Thanh toán SẼ XÓA: $($delPays.Count) (gộp theo trạng thái)"
+    Write-Table $delPays "Thanh toán SẼ XÓA – chi tiết ($($delPays.Count))"
+    Write-Table @([pscustomobject]@{ Bang = 'payment_transactions (ON DELETE CASCADE)'; SoDongSeXoa = $payTxCount }, [pscustomobject]@{ Bang = 'refunds (có thì dừng, không xóa)'; SoDongSeXoa = $payRefundCount }) 'Dữ liệu đi kèm của các thanh toán sẽ xóa (payment_db)'
+    Write-Table $paySuspects "NGHI VẤN – thanh toán của khách không còn trong identity_db.users; KHÔNG xóa ($(@($paySuspects).Count) khách, $paySuspectRows bản ghi)"
+    Write-Host ("payment_db hiện có: payments {0}, payment_transactions {1}, refunds {2}, processed_events {3} (processed_events không bị đụng tới)" -f $paymentBefore['payments'], $paymentBefore['payment_transactions'], $paymentBefore['refunds'], $paymentBefore['processed_events'])
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 # 3. Tệp trong kho
 # ---------------------------------------------------------------------------------------------------------------
 
@@ -389,6 +448,12 @@ Write-Host "  identity_db: $orphanIdentityEvents; restaurant_db: $orphanRestEven
 Write-Host ''
 Write-Host '================ TÓM TẮT ================' -ForegroundColor Yellow
 Write-Host ("Tài khoản: xóa {0}, giữ {1}   |   Quán: xóa {2}, giữ {3}   |   Tệp: xóa {4} (host) + {5} (volume)" -f $delUsers.Count, $keepUsers.Count, $delRests.Count, $keepRests.Count, $plannedHost.Count, $plannedVol.Count)
+if ($payReady) {
+    Write-Host ("Thanh toán (payment_db): xóa {0} bản ghi payments (+ {1} payment_transactions); nghi vấn giữ lại {2} bản ghi của {3} khách" -f $delPays.Count, $payTxCount, $paySuspectRows, @($paySuspects).Count)
+}
+else {
+    Write-Host 'Thanh toán (payment_db): bỏ qua (chưa có bảng payments).'
+}
 
 $previewKeys = Get-CacheKeys
 if ($null -eq $previewKeys) {
@@ -415,7 +480,15 @@ New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
 $ignored = & git check-ignore -q (Join-Path $BackupDir 'x.dump')
 if ($LASTEXITCODE -ne 0) { Write-Host "CẢNH BÁO: $BackupDir chưa nằm trong .gitignore." -ForegroundColor Red; exit 2 }
 
-foreach ($db in @('identity_db', 'restaurant_db')) {
+$cleanPayments = $payReady -and $delPays.Count -gt 0
+if ($cleanPayments -and $payRefundCount -gt 0) {
+    Write-Host "Có $payRefundCount dòng refunds tham chiếu thanh toán sẽ xóa (spec 011); script chưa dọn bảng này. Dừng, chưa xóa gì." -ForegroundColor Red
+    exit 2
+}
+$backupDbs = @('identity_db', 'restaurant_db')
+if ($cleanPayments) { $backupDbs += 'payment_db' }
+
+foreach ($db in $backupDbs) {
     $inside = "/tmp/$db-$stamp.dump"
     & docker exec $script:Pg pg_dump -U postgres -Fc -f $inside $db
     if ($LASTEXITCODE -ne 0) { throw "pg_dump $db lỗi" }
@@ -453,6 +526,15 @@ function Invoke-SqlFile([string]$Db, [string]$Name, [string]$Sql) {
         & docker exec $script:Pg rm -f "/tmp/$Name.sql" | Out-Null
         Remove-Item -LiteralPath $local -Force -ErrorAction SilentlyContinue
     }
+}
+
+# --- payment_db: TRƯỚC identity_db (lỗi ở đây thì tài khoản thử còn nguyên, chạy lại được) ---------------------------
+if ($cleanPayments) {
+    $sql = @"
+DELETE FROM payments WHERE id IN ($(ConvertTo-InList $delPayIds)) AND customer_id IN ($idList);
+"@
+    Write-Host 'Xóa payment_db ...'
+    Invoke-SqlFile 'payment_db' 'clean-payment' $sql
 }
 
 # --- identity_db -------------------------------------------------------------------------------------------------
@@ -525,6 +607,10 @@ $identityAfter = Get-CountMap 'identity_db' $identityTables
 $restaurantAfter = Get-CountMap 'restaurant_db' $restaurantTables
 Write-BeforeAfter 'identity_db: trước và sau' $identityBefore $identityAfter
 Write-BeforeAfter 'restaurant_db: trước và sau' $restaurantBefore $restaurantAfter
+if ($payReady) {
+    $paymentAfter = Get-CountMap 'payment_db' $paymentTables
+    Write-BeforeAfter 'payment_db: trước và sau' $paymentBefore $paymentAfter
+}
 $hostDocsAfter = Get-HostFiles $DocumentsDir
 $vDocsAfter = Get-VolumeFiles $volDocs
 $vImgsAfter = @(Get-VolumeFiles $volImgs | Where-Object { $_ -ne $restImgSub })

@@ -1,0 +1,5 @@
+# Profile test của payment-service. Datasource và Kafka do PaymentIntegrationTest đặt qua @DynamicPropertySource vì cổng
+# chọn lúc chạy; không đặt ở đây.
+eureka:
+  client:
+    enabled: false

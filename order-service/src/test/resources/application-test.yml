@@ -3,3 +3,15 @@
 eureka:
   client:
     enabled: false
+
+# Tính năng 010: test cũ của 008 không cần Kafka và vẫn thấy outbox PENDING (SC-009). Test của bộ phát gọi từng lượt trực
+# tiếp, hoặc tự bật bộ lập lịch và tạo topic (OutboxKafkaIntegrationTest, OutboxPublisherScheduleTest).
+spring:
+  kafka:
+    admin:
+      auto-create: false
+
+app:
+  outbox:
+    publisher:
+      enabled: false

@@ -10,6 +10,8 @@ COPY restaurant-service/pom.xml restaurant-service/
 # Khi POM cha thêm module mới, PHẢI thêm dòng COPY <module>/pom.xml tương ứng ở đây (và ở Dockerfile
 # của mọi module khác), nếu không build trong Docker báo thiếu module.
 COPY order-service/pom.xml order-service/
+COPY event-consumer-common/pom.xml event-consumer-common/
+COPY payment-service/pom.xml payment-service/
 # Migration Flyway nằm ngoài module (nguồn duy nhất của cấu trúc bảng); Maven chép vào db/migration lúc build
 # (order-service/pom.xml, khối resources), nên phải có mặt trong tầng build.
 COPY database/order-service database/order-service
