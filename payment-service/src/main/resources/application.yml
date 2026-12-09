@@ -28,6 +28,10 @@ spring:
       # Nhóm bên nhận riêng của payment-service (FR-032); nhóm mới đọc từ đầu topic (research.md D142)
       group-id: payment-service
       auto-offset-reset: earliest
+      # Đọc chuỗi rồi tự phân tích JSON trong EventEnvelope: JSON hỏng là lỗi trong phương thức nhận, đi qua cùng bộ xử
+      # lý lỗi, không cần ErrorHandlingDeserializer (research.md D138)
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       # Xác nhận đã đọc theo từng thông điệp, sau khi giao dịch xử lý đã commit (FR-023, research.md D137)
       ack-mode: record

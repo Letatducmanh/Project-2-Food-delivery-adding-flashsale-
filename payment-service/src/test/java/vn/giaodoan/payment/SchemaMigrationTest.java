@@ -5,16 +5,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.persistence.EntityManagerFactory;
+
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import vn.giaodoan.payment.payment.Payment;
 import vn.giaodoan.payment.support.PaymentIntegrationTest;
 
 /**
  * Flyway tạo {@code payment_db} bằng {@code V1__init_schema.sql} lấy nguyên văn từ {@code database/payment-service}
  * (FR-030; Maven chép vào {@code db/migration}) và ngữ cảnh khởi động với {@code ddl-auto=validate}. Tính năng 010 không tạo
- * migration mới (research.md D144). Khi có entity {@code Payment} (T037), lớp này cũng kiểm entity khớp bảng.
+ * migration mới (research.md D144). Ngữ cảnh khởi động với entity {@link Payment} và {@code ddl-auto=validate} nên
+ * entity khớp bảng {@code payments} (T037).
  */
 class SchemaMigrationTest extends PaymentIntegrationTest {
+
+    @Autowired
+    EntityManagerFactory entityManagerFactory;
 
     @Test
     void migrationFileIsOnTheClasspath() {
@@ -60,5 +68,12 @@ class SchemaMigrationTest extends PaymentIntegrationTest {
                 + "AND c.constraint_type = 'PRIMARY KEY'", String.class);
 
         assertThat(keyColumns).containsExactly("event_id");
+    }
+
+    @Test
+    void thePaymentEntityIsValidatedAgainstThePaymentsTable() {
+        // ddl-auto=validate chạy lúc khởi động ngữ cảnh: tới đây là entity đã khớp bảng; kiểm thêm entity có trong metamodel
+        assertThat(entityManagerFactory.getMetamodel().entity(Payment.class).getName()).isEqualTo("Payment");
+        assertThat(entityManagerFactory.getProperties()).containsEntry("hibernate.hbm2ddl.auto", "validate");
     }
 }
