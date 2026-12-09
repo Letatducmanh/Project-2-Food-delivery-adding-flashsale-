@@ -251,6 +251,18 @@ Ngày tra cứu: **2026-12-09** (bước plan). Lệnh: `mvnw dependency:tree` t
 | `org.testcontainers:testcontainers-kafka` | 2.0.5 | `test`; lớp `org.testcontainers.kafka.KafkaContainer`, image `apache/kafka:4.3.1` (cùng Compose) |
 | `spring-boot-starter-kafka-test` / `spring-kafka-test` | 4.1.2 | **không dùng**: kéo broker nhúng `kafka-server`, `kafka_2.13` 4.2.2, không phải bản 4.3.1 đang chạy |
 
+**Cây phụ thuộc thật (bước implement, T050, 2026-12-09).** Lệnh `.\mvnw.cmd -q -pl <module> dependency:tree -DoutputFile=<tệp>` trên ba module của kho mã. Mọi phiên bản trong bảng trên **khớp** cây thật; không phải sửa dòng nào.
+
+| Module | Số dòng cây | `spring-kafka` | `kafka-clients` | `testcontainers-kafka` | Ghi chú |
+|--------|-------------|----------------|-----------------|------------------------|---------|
+| `event-consumer-common` | 91 | 4.1.2 `compile` (khai báo trực tiếp, không qua starter) | 4.2.2 `compile` | 2.0.5 `test` | `spring-boot-starter-kafka` 4.1.2 chỉ ở `test` (ngữ cảnh Spring của test) |
+| `order-service` | 249 | 4.1.2 `compile` (qua `spring-boot-starter-kafka` → `spring-boot-kafka`) | 4.2.2 `compile` | 2.0.5 `test` | `zstd-jni` 1.5.6-10, `lz4-java` 1.11.2, `snappy-java` 1.1.10.7 ở `runtime` |
+| `payment-service` | 201 | 4.1.2 `compile` (qua `spring-boot-starter-kafka`) | 4.2.2 `compile` | 2.0.5 `test` | `event-consumer-common` 0.0.1-SNAPSHOT `compile`; nén như order-service |
+
+Cả ba cây **không có** `spring-kafka-test`, `kafka-server`, `kafka_2.13`, `spring-boot-starter-security`, `spring-webflux` (tìm bằng `grep -E` trên tệp cây). Testcontainers cùng bản 2.0.5 ở cả ba module (`testcontainers`, `-junit-jupiter`, `-postgresql`, `-kafka`); Mockito 5.23.0 (`test`, qua `spring-boot-starter-test`).
+
+**Tương thích client 4.2.2 với broker 4.3.1 đã kiểm bằng test:** các lớp test của T023–T027 (order-service phát lên `apache/kafka:4.3.1` trong Testcontainers, gồm ca `pause`/`unpause` broker) và T035 (payment-service nhận từ cùng image) đều xanh. Smoke trên Kafka của Compose (T051) chưa chạy ở thời điểm ghi.
+
 **Client 4.2.2 với broker 4.3.1:** Boot 4.1.2 quản lý `kafka-clients` 4.2.2, thấp hơn broker 4.3.1 trong Compose. Tài liệu Kafka 4.3 (`https://kafka.apache.org/43/getting-started/compatibility/`) chỉ có bảng cho broker 4.0 (client 3.x tương thích đầy đủ); KIP-896 nêu Java client 4.x cần broker từ 2.1. Không có câu nào nói riêng về client 4.2 với broker 4.3, nên dự án **không ghim** `kafka-clients` khác BOM, và **kiểm tương thích bằng test tích hợp với broker `apache/kafka:4.3.1` thật** (Testcontainers) cùng smoke trên Kafka của Compose.
 
 **Nguồn tra cứu:** start.spring.io `/metadata/client` (dependency `kafka`, `testcontainers`; Boot mặc định 4.2.0, danh sách bản có 4.1.3 nhưng không còn 4.1.2) và `/pom.xml?bootVersion=4.1.3&dependencies=kafka,testcontainers` (đổi parent về 4.1.2 rồi giải); `spring-configuration-metadata.json` trong `spring-boot-kafka-4.1.2.jar` (`spring.kafka.bootstrap-servers`, `spring.kafka.admin.auto-create` mặc định `true`, `spring.kafka.consumer.auto-offset-reset`, `spring.kafka.listener.ack-mode`…); `javap` trên `kafka-clients-4.2.2.jar` (`TimeoutException` và `NetworkException` thuộc nhánh `RetriableException`, `RecordTooLargeException` thì không) và `spring-kafka-4.1.2.jar` (`DeadLetterPublishingRecoverer`, `DefaultErrorHandler`). Chi tiết ở `specs/010-kafka-thanh-toan-nen/research.md` D130.
