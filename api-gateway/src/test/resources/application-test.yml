@@ -8,12 +8,12 @@ eureka:
 
 app:
   gateway:
-    # Danh sách này thay thế cả danh sách của application.yml nên phải chép đủ: hai đường VNPay thật, bốn đường
-    # công khai của identity-service và các đường của restaurant-service (giữ đồng bộ với application.yml),
+    # Danh sách này thay thế cả danh sách của application.yml nên phải chép đủ: đường IPN của VNPay (011 bỏ
+    # /vnpay/return, D158), bốn đường công khai của identity-service và các đường của restaurant-service (giữ đồng
+    # bộ với application.yml),
     # và đường công khai có giới hạn tần suất của TestRoutesConfig. Mẫu công khai khớp MỌI PHƯƠNG THỨC
     public-paths:
       - /api/payment-service/vnpay/ipn
-      - /api/payment-service/vnpay/return
       - /api/identity-service/auth/register/customer
       - /api/identity-service/auth/register/merchant
       - /api/identity-service/auth/login

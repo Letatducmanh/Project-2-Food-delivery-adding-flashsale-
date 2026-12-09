@@ -12,7 +12,7 @@
     - Nền: đăng ký và đăng nhập một khách thử mới; đăng nhập chủ quán mẫu 01 và 02; lấy quán và một món còn bán của
       mỗi quán.
     - Giỏ: E1 thêm món, E2 cùng món cùng ghi chú (sau khi bỏ khoảng trắng) gộp dòng, E3 món quán khác → 409.
-    - Đặt hàng: E4 tạo đơn COD, E5 gửi lại cùng khóa, E6 giỏ trống, E7 giá sai → 409 PRICE_CHANGED, E8 VNPAY → 400.
+    - Đặt hàng: E4 tạo đơn COD, E5 gửi lại cùng khóa, E6 giỏ trống, E7 giá sai → 409 PRICE_CHANGED, E8 VNPAY → 201 PENDING_PAYMENT (011).
     - Quán: E9 quán khác xem đơn → 403, E10 quán 01 đi hết vòng đời, E11 bước sai → 409.
     - Hủy: E12 khách hủy, E13 quán từ chối rồi khách hủy → 409, E14 lọc đơn đã hủy.
     - Nội bộ: E15 /internal/order-lookup qua Gateway → 403 với mọi token và không token; thêm ca chữ hoa của G9
@@ -302,9 +302,10 @@ try {
     $e7 = Place-Order (New-OrderBody ($right - 1)) (New-Key)
     Check-Error 'E7 đặt với expectedTotal sai 1 đồng' $e7 409 'PRICE_CHANGED' { param($x) [long]$x.Json.details.cart.total -eq $right } "details.cart.total = $right"
     $e8 = Place-Order (New-OrderBody $right 'VNPAY') (New-Key)
-    Check-Error 'E8 paymentMethod VNPAY' $e8 400 'PAYMENT_METHOD_NOT_SUPPORTED'
+    Check 'E8 đặt hàng paymentMethod VNPAY (011)' '201, PENDING_PAYMENT, VNPAY, UNPAID' $e8 201 { param($x) ($x.Json.status -eq 'PENDING_PAYMENT') -and ($x.Json.paymentMethod -eq 'VNPAY') -and ($x.Json.paymentStatus -eq 'UNPAID') } 'PENDING_PAYMENT, VNPAY, UNPAID'
+    if ($e8.Status -eq 201) { $script:orderIds.Add([long]$e8.Json.id) }
     $afterE8 = Get-Cart
-    Add-Result 'E7, E8 không tạo đơn, giỏ còn nguyên' '1 dòng' "$(@($afterE8.Json.items).Count) dòng" (@($afterE8.Json.items).Count -eq 1)
+    Add-Result 'E7 không tạo đơn; E8 tạo đơn VNPAY và xóa giỏ' '0 dòng' "$(@($afterE8.Json.items).Count) dòng" (@($afterE8.Json.items).Count -eq 0)
 
     Section 'Quán' 'E9–E11'
     $e9 = Invoke-Api -Method GET -Url "$osGw/merchant/orders/$orderA" -Account $owner2
@@ -321,7 +322,7 @@ try {
         Check "E10 $($step[0])" "200, $($step[1])" $r 200 { param($x) $x.Json.status -eq $step[1] } "status $($step[1])"
     }
     $final = Invoke-Api -Method GET -Url "$osGw/orders/$orderA" -Account $customer
-    Check 'E10 khách xem đơn sau khi giao' '200, COMPLETED, UNPAID, 5 mốc thời gian' $final 200 { param($x) ($x.Json.status -eq 'COMPLETED') -and ($x.Json.paymentStatus -eq 'UNPAID') -and (@($x.Json.timeline).Count -eq 5) } 'COMPLETED, UNPAID, 5 mốc'
+    Check 'E10 khách xem đơn sau khi giao' '200, COMPLETED, PAID, 5 mốc thời gian' $final 200 { param($x) ($x.Json.status -eq 'COMPLETED') -and ($x.Json.paymentStatus -eq 'PAID') -and (@($x.Json.timeline).Count -eq 5) } 'COMPLETED, PAID, 5 mốc'
     $e11 = Merchant-Act $owner1 $orderA 'confirm'
     Check-Error 'E11 confirm lại đơn đã COMPLETED' $e11 409 'INVALID_STATUS_TRANSITION' { param($x) $x.Json.details.currentStatus -eq 'COMPLETED' } 'details.currentStatus = COMPLETED'
 

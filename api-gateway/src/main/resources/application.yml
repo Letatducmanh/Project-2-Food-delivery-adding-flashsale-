@@ -122,12 +122,13 @@ spring:
                 - StripPrefix=2
                 - *size
                 - *limit
-            # Hai route VNPay (TẠM, khớp app.gateway.public-paths) đứng TRƯỚC route payment-service và KHÔNG có
-            # RequestRateLimiter: từ chối nhầm IPN sẽ làm mất đơn đã trả tiền. Vẫn giới hạn kích thước.
+            # Route IPN của VNPay (chính thức, 011; khớp app.gateway.public-paths) đứng TRƯỚC route payment-service và
+            # KHÔNG có RequestRateLimiter: từ chối nhầm IPN sẽ làm mất đơn đã trả tiền. Vẫn giới hạn kích thước.
+            # /vnpay/return không có route riêng (D158): khách quay về qua giao diện, không qua Gateway.
             - id: payment-service-vnpay
               uri: lb://payment-service
               predicates:
-                - Path=/api/payment-service/vnpay/ipn,/api/payment-service/vnpay/return
+                - Path=/api/payment-service/vnpay/ipn
               filters:
                 - StripPrefix=2
                 - *size
@@ -180,14 +181,13 @@ spring:
 app:
   gateway:
     # Route công khai: không cần token, bỏ qua header Authorization, không có danh tính.
-    # Hai đường VNPay là TẠM; tên thật do tính năng thanh toán chốt, đổi ở đây.
+    # Chỉ đường IPN của VNPay là công khai (011, D158); /vnpay/return không còn công khai.
     # Bốn đường identity-service (đăng ký khách hàng, đăng ký đối tác, đăng nhập, làm mới) là đường chính xác,
     # không dùng /auth/** vì sẽ mở luôn /auth/logout (đăng xuất cần đăng nhập và qua kiểm tra thu hồi).
     # CẢNH BÁO (tính năng 008): KHÔNG BAO GIỜ đặt /internal hay /internal/** vào đây. Đường nội bộ giữa các service chỉ
     # dành cho lời gọi trong mạng Docker; denied-paths được kiểm trước nên đằng nào cũng bị chặn.
     public-paths:
       - /api/payment-service/vnpay/ipn
-      - /api/payment-service/vnpay/return
       - /api/identity-service/auth/register/customer
       - /api/identity-service/auth/register/merchant
       - /api/identity-service/auth/login
@@ -246,6 +246,12 @@ app:
         roles: [MERCHANT]
       - pattern: /api/order-service/merchant/orders/**
         roles: [MERCHANT]
+      # Tính năng 011 (payment-service, D158): liên kết thanh toán và trạng thái thanh toán chỉ CUSTOMER. Liệt kê cả
+      # đường gốc lẫn /**. payment-service tự kiểm lại vai trò.
+      - pattern: /api/payment-service/payments
+        roles: [CUSTOMER]
+      - pattern: /api/payment-service/payments/**
+        roles: [CUSTOMER]
     cors:
       # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

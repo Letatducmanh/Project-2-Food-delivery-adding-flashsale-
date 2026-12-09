@@ -30,7 +30,7 @@ Bảng `outbox_events` (V1). Mỗi dòng: `id` UUID ngẫu nhiên (mã sự ki�
 | `OrderCreated` | Tạo đơn | `confirmDeadline`, `paymentDeadline` (`null` với COD) |
 | `OrderConfirmed` | Quán xác nhận | — |
 | `OrderDelivering` | Bắt đầu giao | — |
-| `OrderCompleted` | Đã giao | `paymentStatus` (`UNPAID` ở 008) |
-| `OrderCancelled` | Quán từ chối, khách hủy | `cancelReason`, `paymentStatus` |
+| `OrderCompleted` | Đã giao | `paymentStatus: PAID` với đơn COD (từ 011, FR-102, FR-103: đơn COD hoàn tất là đã thu tiền; 008 ghi `UNPAID`); đơn VNPAY: `PAID` (đã trả từ trước) |
+| `OrderCancelled` | Quán từ chối, khách hủy (từ `PENDING_PAYMENT` hoặc `PENDING_CONFIRMATION`), hủy hệ thống (`PAYMENT_FAILED`, `PAYMENT_TIMEOUT`, `CONFIRMATION_TIMEOUT`) | `cancelReason` (nay nhận cả năm giá trị), `paymentStatus` là giá trị của đơn lúc hủy (`UNPAID` khi chưa trả, `PAID` khi hủy sau khi trả; **không dùng để quyết định hoàn tiền**, F4) |
 
-Không có sự kiện cho `start-preparing` (ĐM-03). `cancelNote` không đi vào sự kiện (văn bản tự do của người dùng, không cần cho bên nhận).
+Không có sự kiện cho `start-preparing` (ĐM-03). Không có sự kiện nào cho bước `PENDING_PAYMENT → PENDING_CONFIRMATION` (011, FR-103); `OrderCreated` của đơn VNPAY mang `paymentDeadline` có giá trị. `cancelNote` không đi vào sự kiện (văn bản tự do của người dùng, không cần cho bên nhận).
