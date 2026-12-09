@@ -69,10 +69,16 @@
 			<artifactId>resilience4j-bulkhead</artifactId>
 		</dependency>
 		<!-- Tính năng 010: bộ phát outbox lên Kafka. spring-kafka 4.1.2, kafka-clients 4.2.2 theo BOM của Boot 4.1.2
-		     (research.md D130). order-service KHÔNG phụ thuộc event-consumer-common ở 010 (chưa nhận sự kiện nào). -->
+		     (research.md D130). -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
+		<!-- Tính năng 011: khung Idempotent Consumer dùng chung, để nhận payment-events (research.md D152). -->
+		<dependency>
+			<groupId>vn.giaodoan</groupId>
+			<artifactId>event-consumer-common</artifactId>
+			<version>${project.version}</version>
 		</dependency>
 		<!-- Không có spring-boot-starter-security (danh tính đọc từ header do Gateway gắn), không có WebClient/webflux. -->
 

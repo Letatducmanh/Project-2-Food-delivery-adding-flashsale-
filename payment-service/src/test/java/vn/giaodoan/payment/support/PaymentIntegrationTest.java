@@ -46,7 +46,11 @@ public abstract class PaymentIntegrationTest {
 
     @BeforeEach
     protected void resetState() {
+        // refunds TRƯỚC payments: fk_refunds_payment không có ON DELETE CASCADE (011, research.md D159, D160)
+        jdbc.update("DELETE FROM refunds");
         jdbc.update("DELETE FROM payments");
+        jdbc.update("DELETE FROM vnpay_ipn_logs");
+        jdbc.update("DELETE FROM outbox_events");
         jdbc.update("DELETE FROM processed_events");
     }
 }

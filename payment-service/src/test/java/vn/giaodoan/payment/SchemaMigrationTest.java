@@ -30,12 +30,14 @@ class SchemaMigrationTest extends PaymentIntegrationTest {
     }
 
     @Test
-    void flywayAppliedExactlyV1Successfully() {
+    void flywayAppliedExactlyV1ThenV2Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
-        assertThat(rows).hasSize(1);
+        // 011 thêm V2 (data-model.md mục 2): đúng V1 rồi V2, đều thành công, theo thứ tự
+        assertThat(rows).hasSize(2);
         assertThat(rows.get(0)).containsEntry("version", "1").containsEntry("success", true);
+        assertThat(rows.get(1)).containsEntry("version", "2").containsEntry("success", true);
     }
 
     @Test

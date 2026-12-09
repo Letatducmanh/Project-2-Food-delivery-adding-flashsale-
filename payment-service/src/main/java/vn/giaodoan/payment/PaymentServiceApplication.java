@@ -2,6 +2,11 @@ package vn.giaodoan.payment;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import vn.giaodoan.payment.config.PaymentProperties;
+import vn.giaodoan.payment.config.RefundProperties;
 
 /**
  * Thanh toán (tính năng 010: nền và COD). Nhận sự kiện {@code order-events} từ Kafka qua khung Idempotent Consumer dùng
@@ -10,6 +15,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * {@code payment-events} ở 010.
  */
 @SpringBootApplication
+@EnableConfigurationProperties({PaymentProperties.class, RefundProperties.class})
+@EnableFeignClients
+@EnableScheduling
 public class PaymentServiceApplication {
 
     public static void main(String[] args) {

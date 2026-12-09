@@ -242,6 +242,11 @@ services:
       EUREKA_URL: http://discovery-server:8761/eureka
       # Listener nội bộ của Kafka trong mạng Docker (từ máy host là localhost:9094)
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      # Tính năng 011: hạn thanh toán X, hạn quán xác nhận Y, ân hạn G chờ kết quả VNPay. Mặc định trùng plan.md (biến
+      # rỗng sẽ ghi đè mặc định của service thành chuỗi rỗng, nên không dùng ${BIEN:-})
+      ORDER_PAYMENT_TIMEOUT: ${ORDER_PAYMENT_TIMEOUT:-10m}
+      ORDER_CONFIRM_TIMEOUT: ${ORDER_CONFIRM_TIMEOUT:-7m}
+      ORDER_PAYMENT_GRACE: ${ORDER_PAYMENT_GRACE:-30s}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8087/actuator/health"]
       interval: 10s
@@ -272,6 +277,16 @@ services:
       # Listener nội bộ của Kafka trong mạng Docker (từ máy host là localhost:9094)
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       EUREKA_URL: http://discovery-server:8761/eureka
+      # Tính năng 011: cổng thanh toán. Mặc định mock (không cần khóa); vnpay cần VNPAY_TMN_CODE và VNPAY_HASH_SECRET
+      # lấy từ .env (không vào Git). Hai biến đó để trống là hợp lệ khi dùng mock; các biến còn lại mặc định như application.yml
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_API_URL: ${VNPAY_API_URL:-https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:5173/thanh-toan/ket-qua}
+      VNPAY_SERVER_IP: ${VNPAY_SERVER_IP:-127.0.0.1}
+      PAYMENT_MOCK_REFUND_MODE: ${PAYMENT_MOCK_REFUND_MODE:-accept}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health"]
       interval: 10s

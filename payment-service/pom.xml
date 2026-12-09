@@ -54,8 +54,13 @@
 			<artifactId>event-consumer-common</artifactId>
 			<version>${project.version}</version>
 		</dependency>
-		<!-- Không có OpenFeign (010 không gọi service khác), không Redis, không spring-boot-starter-security
-		     (không có đường HTTP nghiệp vụ, danh tính do Gateway), không WebClient/webflux. -->
+		<!-- OpenFeign (tính năng 011): HTTP client duy nhất, dùng cho API hoàn tiền và truy vấn của cổng thanh toán
+		     (VnpayApiClient). Phiên bản theo BOM Spring Cloud, không ghi ở đây (research.md D160). -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-openfeign</artifactId>
+		</dependency>
+		<!-- Không Redis, không spring-boot-starter-security (danh tính do Gateway), không WebClient/webflux. -->
 
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -126,6 +131,12 @@
 				<configuration>
 					<!-- Máy dev Windows có múi giờ Asia/Saigon mà PostgreSQL 16 từ chối (CLAUDE.md) -->
 					<argLine>-Duser.timezone=UTC</argLine>
+					<!-- Bộ phát outbox TẮT trong mọi ngữ cảnh test: ngữ cảnh Spring được lưu đệm và vẫn chạy nền suốt lượt test,
+					     nên một bộ phát đang bật ở lớp test khác sẽ phát mất các dòng PENDING mà test khác cần giữ nguyên. Test
+					     gọi OutboxRelay.runOnce() trực tiếp, hoặc tự bật lại bằng @TestPropertySource (tasks.md T018). -->
+					<systemPropertyVariables>
+						<app.outbox.publisher.enabled>false</app.outbox.publisher.enabled>
+					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 		</plugins>
