@@ -21,6 +21,11 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        # Hai luồng cho @Scheduled: bộ quét lệnh hoàn chờ cổng thanh toán chậm không giữ bộ phát outbox (011)
+        size: 2
   kafka:
     # localhost:9094 là listener HOST của Kafka trong Docker Compose; Compose đặt kafka:19092 cho container (research.md D141)
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}

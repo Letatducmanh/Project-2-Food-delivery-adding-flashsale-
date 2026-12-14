@@ -1,12 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  Chạy tự động phần P1 của specs/011-vnpay-hoan-tien-qua-han/quickstart.md mục 4 (bước V0–V5 và V8) qua Gateway thật (T078).
+  Chạy tự động phần P1 và P2 của specs/011-vnpay-hoan-tien-qua-han/quickstart.md mục 4 (bước V0–V8) qua Gateway thật (T078, T098).
 
 .DESCRIPTION
   Điều kiện: hạ tầng Docker Compose đang chạy (postgres, redis, kafka, discovery-server); api-gateway (cổng 8080),
   identity-service, restaurant-service, order-service bản 011 và payment-service bản 011 đang chạy và đã đăng ký Eureka;
   dữ liệu mẫu của scripts/seed-sample-data.ps1 đã nạp (chủ quán mau.quan01); payment-service chạy với CÙNG
-  VNPAY_HASH_SECRET như biến môi trường của phiên này. Script KHÔNG tự khởi động service, KHÔNG nạp hay xóa dữ liệu,
+  VNPAY_HASH_SECRET như biến môi trường của phiên này và PAYMENT_PROVIDER=mock (V6, V7 hoàn tiền bằng Mock). Script KHÔNG tự khởi động service, KHÔNG nạp hay xóa dữ liệu,
   KHÔNG dừng hạ tầng.
 
   Khóa ký IPN: CHỈ đọc từ biến môi trường VNPAY_HASH_SECRET (không có tham số, không có giá trị mặc định, KHÔNG in ra,
@@ -14,7 +14,7 @@
   vnp_ bỏ giá trị rỗng, sắp tăng dần theo tên, mã hóa tên và giá trị, nối tên=giá trị bằng &). Liên kết thanh toán
   (paymentUrl) cũng KHÔNG được in; chỉ đọc vnp_Amount, vnp_TxnRef và sự có mặt của vnp_SecureHash.
 
-  Các bước (phần P1):
+  Các bước:
     - V0 điều kiện: khóa có đặt; Eureka thấy payment-service và order-service UP; Gateway trả lời; với -CheckDb thêm:
       payment_db có bảng payment_transactions và topic payment-events tồn tại.
     - V1 khách thử đặt đơn A (VNPAY) → PENDING_PAYMENT, UNPAID.
@@ -25,8 +25,10 @@
     - V4 gọi lại → 02; chữ ký sai → 97; sai số tiền → 04; mã giao dịch lạ → 01; mỗi lần đúng một dòng
       vnpay_ipn_logs (với -CheckDb), dữ liệu không đổi.
     - V5 đơn B: IPN thất bại → 00, đơn CANCELLED lý do PAYMENT_FAILED.
+    - V6 đơn D đã trả bị quán từ chối → hoàn SUCCESS, đơn CANCELLED/REFUNDED; với -CheckDb: đúng một lệnh hoàn.
+    - V7 đơn E khách hủy ở PENDING_PAYMENT rồi IPN thành công tới muộn → 00, hoàn LATE_PAYMENT, không PaymentCompleted.
     - V8 đơn COD đi hết vòng đời → PAID; với -CheckDb: payments PAID có paid_at, không có lệnh hoàn.
-  Phần P2 (V6, V7) và P3 (V9, -Expiry) thêm ở các Phase sau.
+  Phần P3 (V9, -Expiry) thêm ở Phase sau.
 
   - Email khách thử có hậu tố ngẫu nhiên, khớp mẫu smoke*@example.com nên scripts/clean-test-data.ps1 dọn được tài
     khoản. Mật khẩu sinh ngẫu nhiên, không in ra.
@@ -311,6 +313,32 @@ function Get-PaymentLink([long]$OrderId, [int]$Seconds = 15) {
     return $out
 }
 
+# Sau khi đơn VNPAY đã hủy và có tiền: chờ hoàn xong rồi kiểm đơn (status giữ CANCELLED) và trạng thái thanh toán;
+# với -CheckDb thêm đúng một lệnh hoàn SUCCESS đủ tiền và đúng $Completed sự kiện PaymentCompleted.
+function Test-Refunded([string]$Name, [long]$OrderId, [long]$Total, [string]$Reason, [int]$Completed) {
+    $script:orderState = ''
+    $w = Wait-Until 20 {
+        $o = Invoke-Api -Method GET -Url "$osGw/orders/$OrderId" -Account $customer
+        $script:orderState = "$($o.Json.status)/$($o.Json.paymentStatus)"
+        ($o.Json.status -eq 'CANCELLED') -and ($o.Json.paymentStatus -eq 'REFUNDED')
+    }
+    Add-Result "Đơn $Name đã hoàn tiền, status vẫn CANCELLED (SC-004)" 'CANCELLED/REFUNDED, ≤ 20 giây' ("{0}, {1:0.0} giây" -f $script:orderState, $w.Seconds) $w.Ok
+    $st = Invoke-Api -Method GET -Url "$pyGw/payments/orders/$OrderId" -Account $customer
+    Check "Trạng thái thanh toán của đơn $Name" '200, REFUNDED' $st 200 { param($x) $x.Json.paymentStatus -eq 'REFUNDED' } 'REFUNDED'
+    if ($CheckDb) {
+        $byOrder = "payment_id = (select id from payments where order_id = $OrderId)"
+        $refund = Invoke-PaymentDb "select count(*) || ':' || coalesce(string_agg(reason || '/' || status || '/' || amount, ','), '') from refunds where $byOrder"
+        $expected = "1:$Reason/SUCCESS/$Total"
+        Add-Result "Đơn ${Name}: đúng một lệnh hoàn SUCCESS đủ tiền" $expected $refund ($refund -eq $expected)
+        $script:outboxState = ''
+        $w = Wait-Until 10 {
+            $script:outboxState = Invoke-PaymentDb "select count(*) filter (where event_type = 'PaymentRefunded' and status = 'SENT') || ':' || count(*) filter (where event_type = 'PaymentCompleted') from outbox_events where aggregate_type = 'Payment' and aggregate_id = '$OrderId'"
+            $script:outboxState -eq "1:$Completed"
+        }
+        Add-Result "Đơn ${Name}: một PaymentRefunded SENT, $Completed PaymentCompleted" "1:$Completed" $script:outboxState $w.Ok
+    }
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Kịch bản
 # ---------------------------------------------------------------------------------------------------------------
@@ -466,6 +494,55 @@ try {
     Add-Result 'Đơn B sang CANCELLED, lý do PAYMENT_FAILED trong 10 giây' 'CANCELLED/PAYMENT_FAILED, ≤ 10 giây' ("{0}, {1:0.0} giây" -f $script:orderState, $w.Seconds) $w.Ok
     $st = Invoke-Api -Method GET -Url "$pyGw/payments/orders/$orderB" -Account $customer
     Check 'Trạng thái thanh toán của đơn B' '200, FAILED' $st 200 { param($x) $x.Json.paymentStatus -eq 'FAILED' } 'FAILED'
+
+    Section 'V6' 'quán từ chối đơn đã trả → hoàn tiền'
+    $d = New-Order 'VNPAY'
+    Check 'Đặt đơn D (VNPAY)' '201, PENDING_PAYMENT' $d 201 { param($x) $x.Json.status -eq 'PENDING_PAYMENT' } 'PENDING_PAYMENT'
+    if ($d.Status -ne 201) { throw 'Không đặt được đơn D; dừng các bước sau.' }
+    $orderD = [long]$d.Json.id
+    $totalD = [long]$d.Json.totalAmount
+    $linkD = Get-PaymentLink $orderD
+    $okLinkD = ($linkD.Status -eq 201) -and (-not [string]::IsNullOrEmpty($linkD.TxnRef))
+    Add-Result 'Lấy liên kết cho đơn D' '201' "$($linkD.Status)" $okLinkD
+    if (-not $okLinkD) { throw 'Không có liên kết cho đơn D; dừng các bước sau.' }
+    $ipnD = Send-Ipn (New-IpnParams $linkD.TxnRef $totalD $true)
+    Check 'IPN thành công cho đơn D' '200, RspCode 00' $ipnD 200 { param($x) $x.Json.RspCode -eq '00' } 'RspCode 00'
+    $script:orderState = ''
+    $w = Wait-Until 10 {
+        $o = Invoke-Api -Method GET -Url "$osGw/orders/$orderD" -Account $customer
+        $script:orderState = "$($o.Json.status)/$($o.Json.paymentStatus)"
+        ($o.Json.status -eq 'PENDING_CONFIRMATION') -and ($o.Json.paymentStatus -eq 'PAID')
+    }
+    Add-Result 'Đơn D sang PENDING_CONFIRMATION, PAID' 'PENDING_CONFIRMATION/PAID, ≤ 10 giây' ("{0}, {1:0.0} giây" -f $script:orderState, $w.Seconds) $w.Ok
+    if (-not $w.Ok) { throw 'Đơn D chưa sang PENDING_CONFIRMATION; dừng các bước sau.' }
+    $r = Invoke-Api -Url "$osGw/merchant/orders/$orderD/reject" -Account $owner -Body @{ reason = 'Smoke 011: quán từ chối đơn đã trả' }
+    Check 'Quán từ chối đơn D' '200, CANCELLED' $r 200 { param($x) $x.Json.status -eq 'CANCELLED' } 'CANCELLED'
+    Test-Refunded 'D' $orderD $totalD 'RESTAURANT_REJECTED' 1
+
+    Section 'V7' 'tiền về muộn sau khi khách hủy'
+    $e = New-Order 'VNPAY'
+    Check 'Đặt đơn E (VNPAY)' '201, PENDING_PAYMENT' $e 201 { param($x) $x.Json.status -eq 'PENDING_PAYMENT' } 'PENDING_PAYMENT'
+    if ($e.Status -ne 201) { throw 'Không đặt được đơn E; dừng các bước sau.' }
+    $orderE = [long]$e.Json.id
+    $totalE = [long]$e.Json.totalAmount
+    $linkE = Get-PaymentLink $orderE
+    $okLinkE = ($linkE.Status -eq 201) -and (-not [string]::IsNullOrEmpty($linkE.TxnRef))
+    Add-Result 'Lấy liên kết cho đơn E' '201' "$($linkE.Status)" $okLinkE
+    if (-not $okLinkE) { throw 'Không có liên kết cho đơn E; dừng các bước sau.' }
+    $r = Invoke-Api -Url "$osGw/orders/$orderE/cancel" -Account $customer
+    Check 'Khách hủy đơn E ở PENDING_PAYMENT' '200, CANCELLED' $r 200 { param($x) $x.Json.status -eq 'CANCELLED' } 'CANCELLED'
+    # Chờ payment-service nhận OrderCancelled: IPN tới sớm hơn thì đi nhánh khác (PaymentCompleted rồi mới hoàn)
+    $script:payState = ''
+    $w = Wait-Until 10 {
+        $p = Invoke-Api -Method GET -Url "$pyGw/payments/orders/$orderE" -Account $customer
+        $script:payState = "$($p.Json.paymentStatus)"
+        $p.Json.paymentStatus -eq 'CANCELLED'
+    }
+    Add-Result 'payment-service đã nhận hủy đơn E' 'CANCELLED, ≤ 10 giây' ("{0}, {1:0.0} giây" -f $script:payState, $w.Seconds) $w.Ok
+    if (-not $w.Ok) { throw 'payment-service chưa nhận OrderCancelled của đơn E; dừng các bước sau.' }
+    $ipnE = Send-Ipn (New-IpnParams $linkE.TxnRef $totalE $true)
+    Check 'IPN thành công tới muộn cho đơn E' '200, RspCode 00' $ipnE 200 { param($x) $x.Json.RspCode -eq '00' } 'RspCode 00'
+    Test-Refunded 'E' $orderE $totalE 'LATE_PAYMENT' 0
 
     Section 'V8' 'đơn COD đi hết vòng đời → PAID'
     $c = New-Order 'COD'

@@ -77,4 +77,16 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + " AND o.version = :version")
     int paymentCompleted(@Param("id") long id, @Param("version") int version, @Param("paidAt") Instant paidAt,
             @Param("confirmDeadline") Instant confirmDeadline, @Param("now") Instant now);
+
+    /**
+     * Bản sao trạng thái tiền khi payment-service báo đã hoàn (FR-166): chỉ đổi {@code payment_status}, không đổi
+     * {@code status}. Có điều kiện để sự kiện nhận lại không tăng {@code version} lần nữa.
+     *
+     * @return số dòng đã đổi: 1 thành công, 0 khi không có đơn hoặc đơn đã {@code REFUNDED}
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Order o SET o.paymentStatus = vn.giaodoan.order.order.PaymentStatus.REFUNDED,"
+            + " o.updatedAt = :now, o.version = o.version + 1"
+            + " WHERE o.id = :id AND o.paymentStatus <> vn.giaodoan.order.order.PaymentStatus.REFUNDED")
+    int markRefunded(@Param("id") long id, @Param("now") Instant now);
 }

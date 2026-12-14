@@ -6,8 +6,8 @@ import vn.giaodoan.event.consumer.EventEnvelope;
 import vn.giaodoan.event.consumer.EventHandler;
 
 /**
- * Nghiệp vụ nhận {@code payment-events} (research.md D155): chuyển cho {@link OrderPaymentService}. Từ Phase 2 xử lý
- * {@code PaymentCompleted} và {@code PaymentFailed}; {@code PaymentRefunded} và loại lạ bị bỏ qua cho tới Phase 3.
+ * Nghiệp vụ nhận {@code payment-events} (research.md D155): chuyển cho {@link OrderPaymentService}, nơi xử lý
+ * {@code PaymentCompleted}, {@code PaymentFailed} và {@code PaymentRefunded}; loại lạ bị bỏ qua.
  */
 @Component
 public class PaymentEventHandler implements EventHandler {

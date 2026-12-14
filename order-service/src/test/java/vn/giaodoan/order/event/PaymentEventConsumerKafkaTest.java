@@ -134,7 +134,7 @@ class PaymentEventConsumerKafkaTest extends OutboxKafkaIntegrationTest {
             send(id, value);
         }
         UUID marker = UUID.randomUUID();
-        send(id, "{\"eventId\":\"" + marker + "\",\"eventType\":\"PaymentRefunded\",\"orderId\":" + id + "}");
+        send(id, "{\"eventId\":\"" + marker + "\",\"eventType\":\"PaymentMarker\",\"orderId\":" + id + "}");
 
         assertThat(waitUntil(Duration.ofSeconds(15), () -> processedCount(marker) == 1)).isTrue();
         assertThat(processedCount(eventId)).isEqualTo(1);

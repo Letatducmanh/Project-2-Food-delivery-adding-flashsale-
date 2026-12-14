@@ -1,5 +1,6 @@
 package vn.giaodoan.order.event;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import vn.giaodoan.event.consumer.EventEnvelope;
 import vn.giaodoan.event.consumer.InvalidEventException;
+import vn.giaodoan.order.order.OrderRepository;
 import vn.giaodoan.order.order.OrderSystemTransitionService;
 import vn.giaodoan.order.order.OrderSystemTransitionService.Outcome;
 import vn.giaodoan.order.order.SystemAction;
@@ -28,7 +30,9 @@ import vn.giaodoan.order.order.SystemAction;
  *       {@code WARN}. {@code orderId} hoặc {@code paidAt} sai: {@link InvalidEventException} (thông điệp hỏng).</li>
  *   <li>Cập nhật không đổi được dòng vì {@code version} bị bên khác đổi: đọc lại và thử tối đa {@value #MAX_ATTEMPTS}
  *       lần, hết lần thì {@link OrderUpdateConflictException} (lỗi tạm thời).</li>
- *   <li>{@code PaymentRefunded} và loại lạ: chưa xử lý ở Phase này, bỏ qua (vẫn được đánh dấu đã xử lý).</li>
+ *   <li>{@code PaymentRefunded}: chỉ đặt {@code payment_status = REFUNDED} nếu chưa; {@code status} và lịch sử giữ
+ *       nguyên. Đơn không có: bỏ qua kèm {@code WARN}.</li>
+ *   <li>Loại lạ: bỏ qua (vẫn được đánh dấu đã xử lý).</li>
  * </ul>
  */
 @Service
@@ -37,13 +41,18 @@ public class OrderPaymentService {
     static final int MAX_ATTEMPTS = 3;
     static final String COMPLETED = "PaymentCompleted";
     static final String FAILED = "PaymentFailed";
+    static final String REFUNDED = "PaymentRefunded";
 
     private static final Logger log = LoggerFactory.getLogger(OrderPaymentService.class);
 
     private final OrderSystemTransitionService transitions;
+    private final OrderRepository orders;
+    private final Clock clock;
 
-    OrderPaymentService(OrderSystemTransitionService transitions) {
+    OrderPaymentService(OrderSystemTransitionService transitions, OrderRepository orders, Clock clock) {
         this.transitions = transitions;
+        this.orders = orders;
+        this.clock = clock;
     }
 
     @Transactional
@@ -51,6 +60,7 @@ public class OrderPaymentService {
         switch (event.eventType()) {
             case COMPLETED -> apply(SystemAction.PAYMENT_COMPLETED, event, paidAt(event.payload()));
             case FAILED -> apply(SystemAction.PAYMENT_FAILED, event, null);
+            case REFUNDED -> refunded(event);
             default -> log.debug("Bỏ qua sự kiện thanh toán chưa xử lý: eventId={}, eventType={}", event.eventId(),
                     event.eventType());
         }
@@ -79,6 +89,17 @@ public class OrderPaymentService {
             }
         }
         throw new OrderUpdateConflictException(orderId, MAX_ATTEMPTS);
+    }
+
+    private void refunded(EventEnvelope event) {
+        long orderId = orderId(event.payload());
+        if (orders.markRefunded(orderId, clock.instant()) == 1) {
+            log.info("Đơn {}: đã hoàn tiền (eventId={})", orderId, event.eventId());
+        } else if (!orders.existsById(orderId)) {
+            log.warn("Không có đơn {} cho {} (eventId={}), bỏ qua", orderId, event.eventType(), event.eventId());
+        } else {
+            log.debug("Đơn {} đã REFUNDED, bỏ qua (eventId={})", orderId, event.eventId());
+        }
     }
 
     /** {@code orderId}: số nguyên dương (contracts/payment-events.md mục 3). */
