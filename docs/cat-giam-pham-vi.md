@@ -5,6 +5,7 @@
 > **Sửa lần 2 (2026-12-07):** chia spec nhỏ, ưu tiên chất lượng (mục 6A, 16 spec).
 > **Sửa lần 3 (2026-12-07, 01:30):** sinh viên cho biết sức chứa token là **khoảng 3 spec mỗi tuần** và muốn ít spec hơn, đánh đúng trọng tâm. Mục 6A và mục 7 viết lại thành 10 spec sau 007 (008–017) + 1 suất load test và demo; **bản đó đã bị thay ở lần 4.** Tuần 5 (4–10/1) dành cho sửa lỗi và báo cáo. Mốc nộp thật vẫn cần xác nhận với GVHD.
 > **Sửa lần 4 (2026-12-07, 13:50):** sinh viên hỏi gộp backend mỗi service còn một spec. Kết quả: **order-service gộp thành 1 spec backend (008)**, **payment-service 2 spec backend (010 nền Kafka; 011 VNPay + hoàn tiền + hủy quá hạn)**, **giao diện thanh toán tách thành spec riêng (012)**, trang mua Flash Sale làm bằng prompt (016). **Còn 8 spec Spec Kit sau 007 (008–015) + 1 prompt (016) + load test và demo, đủ 12 suất trong 4 tuần, có 1 suất dự phòng.** Mục 6A, 7, 8, 9.2 và 10 đã đồng bộ.
+> **Sửa lần 5 (2026-12-09):** thêm **mục 7.3 (ba việc củng cố order và payment làm sau 011, trước 012)**: `Idempotency-Key` khác thân trả `409`, job đối soát giao dịch treo, chạy lại hoàn tiền `FAILED`. Kèm 7.3.1: **011 phải chừa ba điểm nối** (Adapter hỏi trạng thái giao dịch, một đường áp dụng kết quả thanh toán, hoàn tiền gọi được theo mã). Đồng bộ ở 6A (spec 011), 7.1 (tuần 2) và 9.2. 007, 008, 009 đã xong và gộp vào `main` (tối 8/12); spec kế tiếp là 010.
 > **Trạng thái: Claude đề xuất, chờ sinh viên xác nhận** (các điểm ở mục 9). Khi sinh viên đồng ý, file này **thay cho** bảng MoSCoW và thời gian biểu ở `ke-hoach-do-an-2.md` (mục 1 và mục 7). Khi lệch nhau thì theo file này.
 > **Hạn dùng để tính:** hạn nộp dự kiến 4/1–10/1/2027, mốc nội bộ trước đây là 5/1/2027. Từ 7/12/2026 đến 5/1/2027 còn 29 ngày, đến 10/1 còn 34 ngày, trong đó phải viết cả quyển báo cáo. Lịch ở mục 7 tính theo sức chứa 3 spec mỗi tuần.
 > Nguồn đã đọc: `ke-hoach-do-an-2.md`, `claude/ban-giao-phien-moi.md`, `claude/tinh-nang-007-anh-quan-dau-vao.md`, `claude/dan-y-bao-cao.md`, và repo thật (git log, `specs/`, `frontend/src`) lúc 23:00 ngày 6/12.
@@ -211,6 +212,7 @@ Chia theo user story:
 - Hỏi ở clarify: ĐM-02 (thanh toán lại sau khi thất bại): đề xuất không làm; ĐM-05 (lý do hoàn tiền khi IPN đến muộn); ĐM-12 (đồng bộ `payment_status` của đơn COD).
 - Đột biến trọng điểm: chữ ký sai, số tiền lệch, IPN trùng, từng mã phản hồi; đua giữa hủy và thanh toán, hoàn tiền hai lần, quá hạn đúng ngưỡng.
 - **Spec nặng, chứa Saga của đề tài.** Nếu `tasks.md` quá lớn thì tách tại ranh P1/P2 (nguyên tắc 4); thiếu token thì cắt theo 7.2 mục 3 và 5, không cắt kiểm thử của P2 và P3.
+- **Chừa ba điểm nối cho mục 7.3 (không làm job hay endpoint củng cố trong 011):** Adapter có phương thức hỏi trạng thái giao dịch (cài ở Mock); một phương thức service duy nhất áp dụng kết quả thanh toán mà IPN dùng; logic hoàn tiền gọi được theo mã hoàn tiền. Chi tiết ở mục 7.3.1; đưa ba điểm này vào lệnh `/speckit-specify` của 011 như điều kiện cho plan.
 
 **012-giao-dien-thanh-toan: giao diện trả tiền (làm trước Flash Sale)**
 - Gồm: chọn COD hoặc VNPay ở trang đặt hàng, chuyển sang cổng (hoặc trang Mock), trang kết quả quay về (hỏi payment-service, không tin tham số URL), đơn chờ thanh toán có đếm ngược hạn X, trạng thái thanh toán và hoàn tiền hiển thị trên chi tiết đơn, các trạng thái thất bại và hết hạn. Nút "thanh toán lại" chỉ làm nếu ĐM-02 được chốt là làm (mặc định không).
@@ -256,7 +258,7 @@ Chia theo user story:
 | Tuần | Ngày | Suất (3 mỗi tuần) | Kết quả để kiểm cuối tuần |
 | --- | --- | --- | --- |
 | 1 | 7–13/12 | 007 (đang làm), **008** order-service, **009** giao-dien-dat-hang-cod | Đơn COD đi hết vòng đời qua API (đặt, quán xác nhận, giao, hoàn tất, khách hủy) và có giao diện khách cho luồng COD |
-| 2 | 14–20/12 | **010** kafka-thanh-toan-nen, **011** vnpay-hoan-tien-qua-han, **012** giao-dien-thanh-toan | Sự kiện đơn đi qua Kafka; đơn VNPay trả xong sang chờ quán; quán từ chối thì hoàn tiền, quá hạn thì hủy; có luồng trả tiền trên giao diện |
+| 2 | 14–20/12 | **010** kafka-thanh-toan-nen, **011** vnpay-hoan-tien-qua-han, **củng cố sau 011** (hai prompt, mục 7.3), **012** giao-dien-thanh-toan | Sự kiện đơn đi qua Kafka; đơn VNPay trả xong sang chờ quán; quán từ chối thì hoàn tiền, quá hạn thì hủy; có luồng trả tiền trên giao diện |
 | 3 | 21–27/12 | **013** fs-phien, **014** fs-giu-suat, **015** fs-don-hoan-kho | Phiên Flash Sale tự mở và đóng; giữ suất không bán vượt; đơn Flash Sale và hoàn kho chạy |
 | 4 | 28/12–3/1 | **016** trang-mua-flash-sale (prompt), load test + dựng demo, **1 suất dự phòng** | Luồng Flash Sale trên giao diện; số liệu load test. **Code freeze tối 3/1** |
 | 5 | 4–10/1 | Không có spec mới | Sửa lỗi, hoàn thiện báo cáo và slide, nộp. Nếu hạn thật là 5/1 thì chỉ còn 2 ngày cho việc này |
@@ -287,6 +289,48 @@ Cắt từng mục từ trên xuống. Không bỏ kiểm thử của phần lõ
 **Không cắt:** spec 014 và 015 (trọng tâm đề tài), test đồng thời của Lua, spec 010 (nền của Saga) và phần hoàn tiền, hủy quá hạn của 011.
 
 **Nếu suất dự phòng không phải dùng, hoặc còn token sau code freeze:** việc đầu tiên nên thêm là `notification-service` tối thiểu (một spec: consumer của `order-events` và `flashsale-events`, STOMP qua Gateway, đẩy trạng thái đơn và `FlashSaleSessionStarted`), vì nó khôi phục đủ 9 service và UC11 một phần. Không thêm trước khi 8 spec và trang mua Flash Sale xong.
+
+### 7.3 Ba việc củng cố sau 011 (prompt trực tiếp, làm sau khi 011 gộp vào `main` và trước khi bắt đầu 012)
+
+> **Thêm 2026-12-09, sinh viên đã đồng ý.** Sau khi 008 và 009 xong, kết quả 008 (mục 5 "Hạn chế đã biết") còn mấy chỗ yếu ảnh hưởng độ tin cậy của Saga. Ba việc dưới đây là phần củng cố nhỏ cho order-service và payment-service, **không phải spec mới và không tính vào 8 spec Spec Kit**. **Phiên Claude làm việc ở spec 011 đọc mục này ở hai thời điểm:** (1) trước khi soạn `/speckit-specify` cho 011, để 011 chừa sẵn ba "điểm nối" (mục 7.3.1); (2) sau khi 011 gộp vào `main`, để soạn prompt cho ba việc.
+
+**Nguyên tắc chung cho ba việc**
+- Không qua Spec Kit. Hai prompt: **P-A** (order-service: việc 1) và **P-B** (payment-service: việc 2 và 3). Làm trên nhánh riêng tách từ `main` sau khi 011 đã gộp (đề xuất `cung-co-sau-011-order` và `cung-co-sau-011-payment`); tên nhánh sinh viên đổi được.
+- Mỗi prompt: đọc hợp đồng liên quan trước; viết test trước; **một lần đột biến thủ công** ở điểm lõi đã ghi dưới đây; cập nhật hợp đồng bị đổi (`specs/008-order-service/contracts/order-api.md` và `common.md` cho việc 1; hợp đồng của 011 cho việc 3); ghi kết quả ngắn vào `docs/cung-co-sau-011.md` (đã làm gì, test, đột biến, hạn chế còn lại; làm tư liệu cho Chương 4 và 6); Claude Code **không commit, không `git add`, không dòng đồng tác giả**, sinh viên tự commit.
+- Trước khi sang 012: chạy lại toàn bộ test của order-service và payment-service, `scripts/smoke-008.ps1` và smoke của 011.
+- Số Flyway: kiểm số migration kế tiếp thật sự của từng service (order-service đang ở `V2`; 011 có thể đã thêm), không đoán.
+
+**Việc 1 (P-A, order-service): cùng `Idempotency-Key` nhưng thân khác thì trả `409`**
+- Hiện trạng (008): khóa lưu ở cột `idempotency_key`, chỉ mục duy nhất `uq_orders_customer_idempotency`; gửi lại cùng khóa trả `200` đơn cũ **kể cả khi thân yêu cầu khác** (đã ghi ở hạn chế của 008).
+- Thay đổi: lưu một vân tay (hash) của thân yêu cầu đã chuẩn hóa (`paymentMethod`, `expectedTotal`, người nhận, số điện thoại, địa chỉ, ghi chú giao) vào cột mới (migration Flyway mới). Cùng khóa, cùng vân tay: `200` trả đơn cũ như hiện nay. Cùng khóa, khác vân tay: `409` với mã lỗi mới (đề xuất `IDEMPOTENCY_KEY_REUSED`, chưa chốt). Đơn cũ chưa có vân tay (null) coi như khớp. Khóa của khách này không ảnh hưởng khách khác. `ORDER_REQUEST_IN_PROGRESS` giữ nguyên.
+- Giao diện: 009 (`orderAttempt.ts`, D105) sinh khóa mới sau mọi lỗi không thuộc nhóm thử lại, nên mã mới không làm hỏng luồng đặt hàng, nhưng cần nhãn lỗi tiếng Việt. Prompt kiểm cách 009 ánh xạ mã lỗi rồi thêm nhãn (một sửa nhỏ, hoặc để 012 làm nếu việc 1 trễ).
+- Kiểm thử: cùng khóa cùng thân → `200` cùng đơn; cùng khóa khác thân (đổi `expectedTotal`, đổi địa chỉ) → `409` và không tạo đơn thứ hai; hai khách cùng khóa → hai đơn; hai yêu cầu đồng thời cùng khóa; đơn cũ không có vân tay. **Đột biến:** bỏ so sánh vân tay thì test đỏ.
+
+**Việc 2 (P-B, payment-service): job đối soát giao dịch treo**
+- Vì sao: IPN có thể thất lạc hoặc đến muộn; Saga cần một đường tự chữa. Đây là chỗ minh chứng cho Chương 4–5 rằng Saga vẫn đúng khi sự kiện mất. Áp dụng luôn cho đơn Flash Sale (hạn H = 5 phút).
+- Làm gì: job định kỳ chọn các `payments` VNPAY ở `PENDING` đã quá hạn thanh toán cộng một khoảng ân hạn mà chưa có kết quả IPN; hỏi trạng thái giao dịch qua Adapter (VNPay: API truy vấn giao dịch; Mock: theo kịch bản); thành công thì xử lý **qua đúng một đường duy nhất giống IPN thành công** (kể cả khi đơn đã hủy thì hoàn tiền theo quy tắc IPN đến muộn của 011); thất bại hoặc không tồn tại thì `FAILED` và phát `PaymentFailed`; cập nhật có điều kiện theo `version`; chọn dòng an toàn khi có nhiều bản chạy (khóa dòng bỏ qua dòng đang bị khóa, như 010); ghi `payment_transactions`; nhịp quét, ân hạn, kích thước lô lấy từ cấu hình.
+- Hỏi sinh viên khi soạn prompt: nhịp quét và ân hạn (đề xuất ân hạn vài phút sau X), có dùng VNPay sandbox thật hay chỉ Mock.
+- Kiểm thử: `PENDING` quá hạn + Mock trả thành công → `PAID` và phát sự kiện; trả thất bại → `FAILED`; chưa quá hạn không đụng; IPN và job chạy cùng lúc không xử lý hai lần; đơn đã hủy mà tiền về → hoàn tiền đúng một lần. **Đột biến:** bỏ điều kiện trạng thái hoặc `version` thì test đỏ; bỏ lọc quá hạn thì test đỏ.
+
+**Việc 3 (P-B, payment-service): chạy lại hoàn tiền `FAILED`**
+- Làm gì: `GET /admin/refunds?status=FAILED` (phân trang) và `POST /admin/refunds/{refundId}/retry` cho vai trò Admin qua Gateway (cần thêm luật vai trò ở Gateway, kèm test cấu hình như 008 đã làm). Chỉ hoàn tiền đang `FAILED` mới retry được: đặt lại số lần thử rồi **gọi lại đúng đường hoàn tiền sẵn có của 011, không viết lại logic hoàn tiền**. Không phải `FAILED` → `409`; không tồn tại → `404`; không hoàn hai lần (`uq_refunds_active`). Không có giao diện; dùng Postman hoặc script.
+- Kiểm thử: `FAILED` → retry thành công → `REFUNDED`; retry khi đã `REFUNDED` → `409`; không phải Admin → `403`; hai lần gọi đồng thời chỉ hoàn một lần. **Đột biến:** bỏ kiểm trạng thái `FAILED` thì test đỏ.
+
+#### 7.3.1 Điều 011 phải chừa chỗ (phiên làm 011 đọc mục này)
+
+Không đưa ba việc vào spec 011. Chỉ cần 011 để lại ba "điểm nối" rẻ, để phần củng cố không phải thiết kế lại:
+1. **Adapter thanh toán có phương thức hỏi trạng thái một giao dịch theo mã giao dịch.** Khai báo ở giao diện Adapter và cài ở Mock; cài VNPay thật chỉ khi 011 đã làm việc với sandbox, nếu không thì báo "chưa hỗ trợ". Việc 2 dùng nó.
+2. **Một phương thức duy nhất ở tầng service của payment-service để "áp dụng kết quả thanh toán"** (thành công, thất bại, đến muộn) mà đường IPN gọi. Việc 2 gọi lại đúng phương thức này, không viết một đường song song.
+3. **Logic hoàn tiền, kể cả thử lại, là một phương thức service gọi được theo mã hoàn tiền**, không dính vào bộ lập lịch hay Kafka consumer. Việc 3 gọi lại.
+
+Khi soạn lệnh `/speckit-specify` cho 011, thêm ba điểm này vào phần "Ghi các điểm sau vào Assumptions hoặc điều kiện cho plan, không tự quyết". Sau plan, kiểm plan có ba điểm nối đó.
+
+#### 7.3.2 Thứ tự, tải và cắt
+
+- Cả hai prompt làm **sau 011 và trước 012**. Thứ tự giữa P-A và P-B tùy; P-B nên làm trước vì lúc đó 011 còn mới. Việc 1 phải xong trước 012 (hoặc nhớ thêm nhãn lỗi ở 012).
+- Ước chừng ba việc cộng lại bằng khoảng một suất nhẹ (chưa đo). Tuần 2 vì vậy chật: nếu sau 010 và 011 hết token thì 012 sang tuần 3 bằng suất dự phòng (mục 7.1). Đo lại ở mốc 13/12 và sau khi làm xong P-B.
+- **Nếu thiếu token, bỏ theo thứ tự: việc 3 trước, rồi việc 1** (dời xuống cuối chuỗi, lúc đó nhớ thêm nhãn lỗi ở giao diện), **giữ việc 2** vì nó chứng minh Saga bền khi sự kiện thất lạc.
+- **Không thuộc nhóm này:** lịch sử đơn của quán (làm cùng màn hình đơn của quán); job dọn outbox cũ (cuối chuỗi); "thanh toán lại" sau khi thất bại, ĐM-02 (chỉ khi còn dư lớn).
 
 ## 8. Ảnh hưởng tới quyển báo cáo (`claude/dan-y-bao-cao.md`)
 
@@ -325,6 +369,7 @@ Tình trạng lúc 23:00 ngày 6/12: máy đang ở nhánh `main`; 006 **chưa g
 | 8 | Sức chứa 3 suất mỗi tuần; đo lại ngày 13/12 | Như mục 7.1 |
 | 9 | Có dùng suất dự phòng (tuần 4) cho notification-service tối thiểu hay giữ làm đệm cho spec bị trượt | Giữ làm đệm; quyết định lại sau mốc 13/12 |
 | 10 | Quy tắc tách spec gộp (008, 011) khi `tasks.md` quá lớn | Tách tại ranh P1/P2 bằng suất dự phòng (mục 6A, nguyên tắc 4) |
+| 11 | Ba việc củng cố order và payment sau 011, trước 012 (mục 7.3) | **Sinh viên đã đồng ý 2026-12-09**; thiếu token thì bỏ việc 3 rồi việc 1 |
 
 Đã chốt (2026-12-06, 23:16): **làm tiếp 007 như bình thường**, không hoãn.
 
