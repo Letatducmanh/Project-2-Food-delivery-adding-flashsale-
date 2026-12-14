@@ -108,10 +108,21 @@ class VnpayIpnControllerTest extends VnpayIntegrationTest {
 
     @Test
     void anInternalErrorAnswers99WithHttp200() throws Exception {
-        jdbc.update("UPDATE payments SET status = 'CANCELLED' WHERE id = ?", paymentId);
-
-        mvc.perform(ipnRequest(ipn(txnRef, VnpayFixtures.AMOUNT))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.RspCode").value("99")).andExpect(jsonPath("$.Message").value("Unknown error"));
+        // Lỗi nội bộ gây bằng trigger trên outbox: ghi sự kiện ném lỗi giữa lúc xử lý
+        jdbc.execute("""
+                CREATE OR REPLACE FUNCTION test_fail_outbox() RETURNS trigger AS $$
+                BEGIN RAISE EXCEPTION 'loi co y cua test'; END $$ LANGUAGE plpgsql""");
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER test_fail_outbox_trg AFTER INSERT ON outbox_events
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_fail_outbox()""");
+        try {
+            mvc.perform(ipnRequest(ipn(txnRef, VnpayFixtures.AMOUNT))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.RspCode").value("99"))
+                    .andExpect(jsonPath("$.Message").value("Unknown error"));
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS test_fail_outbox_trg ON outbox_events");
+            jdbc.execute("DROP FUNCTION IF EXISTS test_fail_outbox()");
+        }
     }
 
     @Test

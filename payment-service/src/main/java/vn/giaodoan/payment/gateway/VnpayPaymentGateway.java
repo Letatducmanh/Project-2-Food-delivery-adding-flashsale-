@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import feign.FeignException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,7 +24,7 @@ import vn.giaodoan.payment.config.PaymentProperties;
  *   <li>{@link #createPaymentUrl}: thuần, dùng chung bộ dựng với Mock (chỉ khác địa chỉ gốc {@code pay-url}).</li>
  *   <li>{@link #refund} và {@link #queryTransaction}: {@code POST api-url} qua {@link VnpayApiClient}; yêu cầu ký bằng
  *       chuỗi nối {@code |} theo đúng thứ tự trường ở D145; phản hồi phải đúng chữ ký, sai thì ném
- *       {@link PaymentGatewayException} và không trả kết quả.</li>
+ *       {@link PaymentGatewayException} và không trả kết quả. Phản hồi lỗi không chữ ký thì ngoại lệ mang mã đó.</li>
  * </ul>
  *
  * <p><b>Chưa tính là xong thật cho tới khi sinh viên xác nhận T126:</b> U1 (số tiền hoàn nhân 100, gói ở
@@ -41,6 +42,7 @@ public class VnpayPaymentGateway implements PaymentGateway {
     };
     private static final String VERSION = "2.1.0";
     private static final String CREATE_BY = "system";
+    private static final Pattern RESPONSE_CODE = Pattern.compile("[0-9]{2}");
 
     private static final List<String> REFUND_REQUEST = List.of("vnp_RequestId", "vnp_Version", "vnp_Command", "vnp_TmnCode",
             "vnp_TransactionType", "vnp_TxnRef", "vnp_Amount", "vnp_TransactionNo", "vnp_TransactionDate", "vnp_CreateBy",
@@ -172,7 +174,16 @@ public class VnpayPaymentGateway implements PaymentGateway {
         }
 
         Map<String, String> response = parse(body);
-        if (!VnpaySigner.verifyPipe(values(response, responseOrder), response.get("vnp_SecureHash"), secret)) {
+        String signature = response.get("vnp_SecureHash");
+        if (signature == null || signature.isBlank()) {
+            // Cổng trả lỗi chung không ký (sandbox: {"vnp_ResponseCode":"99",...}): giữ mã gốc. Chỉ chép mã đúng dạng hai
+            // chữ số; "00" không ký thì không bao giờ là thành công, rơi xuống lỗi chữ ký
+            String code = response.get("vnp_ResponseCode");
+            if (code != null && RESPONSE_CODE.matcher(code).matches() && !"00".equals(code)) {
+                throw PaymentGatewayException.withResponseCode(code);
+            }
+        }
+        if (!VnpaySigner.verifyPipe(values(response, responseOrder), signature, secret)) {
             throw new PaymentGatewayException("Phản hồi của cổng thanh toán sai chữ ký");
         }
         return response;

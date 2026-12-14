@@ -3,3 +3,8 @@
 eureka:
   client:
     enabled: false
+# Bộ quét lệnh hoàn (011): test gọi sweep() trực tiếp, nhịp tự chạy đặt xa để không chen vào dữ liệu của test
+app:
+  payment:
+    refund:
+      sweep-interval: 1h

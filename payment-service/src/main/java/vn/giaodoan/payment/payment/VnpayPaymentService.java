@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.giaodoan.payment.payment.CodPaymentService.NewPayment;
 import vn.giaodoan.payment.payment.CodPaymentService.OrderEventType;
+import vn.giaodoan.payment.refund.RefundService;
+import vn.giaodoan.payment.refund.RefundTrigger;
 
 /**
  * Ghi {@code payments} của đơn VNPAY theo bảng quy tắc research.md D152 (FR-150–FR-153). Cạnh {@link CodPaymentService},
@@ -20,7 +22,8 @@ import vn.giaodoan.payment.payment.CodPaymentService.OrderEventType;
  *   <li>{@code OrderCreated}: chưa có bản ghi thì tạo {@code VNPAY}/{@code PENDING} kèm hạn thanh toán; đã có thì không làm
  *       gì.</li>
  *   <li>{@code OrderCancelled}: chưa có thì tạo {@code CANCELLED} (không hạn); {@code PENDING} → {@code CANCELLED} (cập
- *       nhật có điều kiện theo {@code status} và {@code version}); {@code PAID} xem nhánh tạm; còn lại không làm gì.</li>
+ *       nhật có điều kiện theo {@code status} và {@code version}); {@code PAID} → tạo lệnh hoàn (một lần duy nhất)
+ *       và chạy sau commit; còn lại không làm gì.</li>
  *   <li>{@code OrderCompleted}: không đổi dữ liệu (FR-151).</li>
  * </ul>
  *
@@ -35,9 +38,13 @@ public class VnpayPaymentService {
     private static final Logger log = LoggerFactory.getLogger(VnpayPaymentService.class);
 
     private final PaymentRepository repository;
+    private final RefundService refunds;
+    private final RefundTrigger refundTrigger;
 
-    public VnpayPaymentService(PaymentRepository repository) {
+    public VnpayPaymentService(PaymentRepository repository, RefundService refunds, RefundTrigger refundTrigger) {
         this.repository = repository;
+        this.refunds = refunds;
+        this.refundTrigger = refundTrigger;
     }
 
     /**
@@ -101,11 +108,13 @@ public class VnpayPaymentService {
                         return;
                     }
                 }
-                case PAID ->
-                    // Nhánh tạm Phase 2: lỗi này đưa thông điệp vào topic thông điệp hỏng và không đổi dữ liệu
-                    // TEMP-P3: Phase 3 thay bằng việc tạo lệnh hoàn (research.md D152, T095)
-                    throw new IllegalStateException("Đơn VNPAY " + event.orderId()
-                            + " đã thanh toán, hoàn tiền chưa làm ở Phase 2 (eventId " + event.eventId() + ")");
+                case PAID -> {
+                    // Khóa dòng payments trước khi tạo lệnh hoàn (research.md D153); lần gọi cổng chạy sau commit
+                    repository.lockById(payment.getId());
+                    refunds.requestRefund(payment.getId(), RefundService.Reason.forCancelReason(event.cancelReason()))
+                            .ifPresent(refundTrigger::trigger);
+                    return;
+                }
                 default -> {
                     return;
                 }

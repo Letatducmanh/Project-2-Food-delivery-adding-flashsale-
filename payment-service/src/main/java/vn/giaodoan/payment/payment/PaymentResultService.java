@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.giaodoan.payment.outbox.PaymentEventWriter;
 import vn.giaodoan.payment.outbox.PaymentEventWriter.Subject;
+import vn.giaodoan.payment.refund.RefundService;
+import vn.giaodoan.payment.refund.RefundTrigger;
 
 /**
  * <b>Điểm nối (b).</b> Nơi DUY NHẤT cập nhật {@code payment_transactions} và {@code payments} theo kết quả thanh toán
@@ -27,12 +29,16 @@ public class PaymentResultService {
     private final PaymentRepository payments;
     private final PaymentTransactionStore transactions;
     private final PaymentEventWriter events;
+    private final RefundService refunds;
+    private final RefundTrigger refundTrigger;
 
     public PaymentResultService(PaymentRepository payments, PaymentTransactionStore transactions,
-            PaymentEventWriter events) {
+            PaymentEventWriter events, RefundService refunds, RefundTrigger refundTrigger) {
         this.payments = payments;
         this.transactions = transactions;
         this.events = events;
+        this.refunds = refunds;
+        this.refundTrigger = refundTrigger;
     }
 
     @Transactional
@@ -70,15 +76,28 @@ public class PaymentResultService {
                 events.writeCompleted(subject(payment), paidAt, result.receivedAt());
                 return ApplyOutcome.APPLIED;
             }
-            case CANCELLED, FAILED ->
-                // Nhánh tạm Phase 2: ném lỗi (IPN trả 99, VNPay gọi lại, không đổi dữ liệu); không có hoàn tiền ở Phase 2
-                // TEMP-P3: Phase 3 thay bằng giao dịch SUCCESS, payments PAID và lệnh hoàn LATE_PAYMENT (T096)
-                throw new IllegalStateException("Thành công của đơn " + payment.getOrderCode() + " đến khi thanh toán đã "
-                        + payment.getStatus() + ": hoàn tiền chưa làm ở Phase 2");
+            case CANCELLED, FAILED -> {
+                applyLateSuccess(result, transaction, payment);
+                return ApplyOutcome.APPLIED;
+            }
             default ->
                 throw new IllegalStateException("Thanh toán đơn " + payment.getOrderCode() + " ở trạng thái "
                         + payment.getStatus() + " mà không có giao dịch thành công");
         }
+    }
+
+    /**
+     * Tiền về muộn (F3, FR-212): ghi nhận đã trả rồi hoàn toàn bộ. KHÔNG phát {@code PaymentCompleted}; lần gọi hoàn chạy
+     * sau commit.
+     */
+    private void applyLateSuccess(PaymentResult result, PaymentTransactionStore.Row transaction, Payment payment) {
+        finish(result, transaction);
+        Instant paidAt = result.payDate() != null ? result.payDate() : result.receivedAt();
+        int changed = payments.changeStatusAt(payment.getId(), payment.getStatus().name(), payment.getVersion(),
+                PaymentStatus.PAID.name(), paidAt, null);
+        requireChanged(changed, payment);
+        log.info("Tiền về muộn của đơn {} (thanh toán đã {}): tạo lệnh hoàn", payment.getOrderCode(), payment.getStatus());
+        refunds.requestRefund(payment.getId(), RefundService.Reason.LATE_PAYMENT).ifPresent(refundTrigger::trigger);
     }
 
     private ApplyOutcome applyFailure(PaymentResult result, PaymentTransactionStore.Row transaction, Payment payment) {

@@ -16,6 +16,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import tools.jackson.databind.JsonNode;
 import vn.giaodoan.payment.support.OrderEvents;
 import vn.giaodoan.payment.support.PaymentIntegrationTest;
@@ -23,14 +26,21 @@ import vn.giaodoan.payment.support.VnpayFixtures;
 
 /**
  * {@link PaymentResultService#apply} — điểm nối (b), bảng quyết định research.md D151 (FR-133–FR-135, FR-152, FR-219),
- * gọi trực tiếp trên PostgreSQL thật. Nhánh tạm Phase 2 ({@code TEMP-P3}): thành công khi {@code payments}
- * {@code CANCELLED}/{@code FAILED} ném {@link IllegalStateException} (Phase 3 thay bằng hoàn tiền, T096).
+ * gọi trực tiếp trên PostgreSQL thật. Thành công khi {@code payments} {@code CANCELLED}/{@code FAILED} là tiền về muộn:
+ * ghi nhận đã trả rồi hoàn (chi tiết ở {@code LatePaymentTest}).
  */
 @ExtendWith(OutputCaptureExtension.class)
 class PaymentResultServiceTest extends PaymentIntegrationTest {
 
     private static final Instant RECEIVED_AT = Instant.parse("2026-12-09T08:03:12.481Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-09T08:10:00Z");
+
+    @TestBean(name = "refundTaskExecutor")
+    TaskExecutor refundTaskExecutor;
+
+    static TaskExecutor refundTaskExecutor() {
+        return new SyncTaskExecutor();
+    }
 
     @Autowired
     PaymentResultService service;
@@ -180,17 +190,22 @@ class PaymentResultServiceTest extends PaymentIntegrationTest {
         assertNothingChanged(paymentId, paymentStatus, 0, txnRef, "PENDING");
     }
 
-    /** Nhánh tạm Phase 2 (TEMP-P3): Phase 3 thay bằng hoàn tiền {@code LATE_PAYMENT} (T096). */
-    @ParameterizedTest(name = "nhánh tạm: thành công khi thanh toán {0} ném lỗi và không đổi dữ liệu")
+    @ParameterizedTest(name = "thành công khi thanh toán {0}: tiền về muộn, hoàn LATE_PAYMENT, không PaymentCompleted")
     @ValueSource(strings = {"CANCELLED", "FAILED"})
-    void temporaryBranchSuccessOnACancelledOrFailedPaymentThrowsAndChangesNothing(String paymentStatus) {
+    void successOnACancelledOrFailedPaymentRecordsTheMoneyAndRefundsIt(String paymentStatus) {
         long paymentId = fixtures.payment(orderId, paymentStatus, DEADLINE);
         String txnRef = fixtures.transaction(paymentId, "PENDING");
 
-        assertThatThrownBy(() -> service.apply(success(txnRef))).isInstanceOf(IllegalStateException.class);
+        ApplyOutcome outcome = service.apply(success(txnRef));
 
-        assertNothingChanged(paymentId, paymentStatus, 0, txnRef, "PENDING");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Integer.class)).isZero();
+        assertThat(outcome).isEqualTo(ApplyOutcome.APPLIED);
+        assertThat(fixtures.transactionStatus(txnRef)).isEqualTo("SUCCESS");
+        assertThat(instant(payment(paymentId).get("paid_at"))).isEqualTo(VnpayFixtures.PAID_AT);
+        assertThat(jdbc.queryForObject("SELECT reason FROM refunds WHERE payment_id = ?", String.class, paymentId))
+                .isEqualTo("LATE_PAYMENT");
+        // refundTaskExecutor đồng bộ và cổng giả nhận: lệnh hoàn đã xong ngay sau commit
+        assertThat(fixtures.paymentStatus(paymentId)).isEqualTo("REFUNDED");
+        assertThat(outbox()).extracting(row -> row.get("event_type")).containsExactly("PaymentRefunded");
     }
 
     // ---- thất bại ----

@@ -60,6 +60,19 @@ public class PaymentTransactionStore {
         return one("SELECT id, payment_id, txn_ref, amount, status FROM payment_transactions WHERE id = ?", id);
     }
 
+    /** Giao dịch {@code SUCCESS} của một thanh toán, đủ dữ liệu cho lệnh hoàn tiền. */
+    public record Success(String txnRef, String vnpTransactionNo, Instant createdAt) {
+    }
+
+    public Optional<Success> findSuccess(long paymentId) {
+        return jdbc.query("""
+                SELECT txn_ref, vnp_transaction_no, created_at FROM payment_transactions
+                WHERE payment_id = ? AND status = 'SUCCESS'""",
+                (rs, n) -> new Success(rs.getString("txn_ref"), rs.getString("vnp_transaction_no"),
+                        rs.getTimestamp("created_at").toInstant()),
+                paymentId).stream().findFirst();
+    }
+
     private Optional<Row> one(String sql, Object arg) {
         List<Row> rows = jdbc.query(sql, (rs, n) -> new Row(rs.getLong("id"), rs.getLong("payment_id"),
                 rs.getString("txn_ref"), rs.getLong("amount"), rs.getString("status")), arg);

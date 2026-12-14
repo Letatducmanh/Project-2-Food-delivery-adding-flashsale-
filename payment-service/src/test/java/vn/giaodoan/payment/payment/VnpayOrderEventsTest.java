@@ -18,6 +18,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import vn.giaodoan.event.consumer.IdempotentEventProcessor;
 import vn.giaodoan.event.consumer.InvalidEventException;
 import vn.giaodoan.payment.event.OrderEventHandler;
@@ -29,12 +32,19 @@ import vn.giaodoan.payment.support.VnpayFixtures;
 /**
  * Quy tắc ghi {@code payments} của đơn VNPAY khi nhận {@code order-events} (FR-150–FR-153; research.md D152), gọi
  * {@link IdempotentEventProcessor} với {@link OrderEventHandler} thật, không qua Kafka. Bản ghi xuất phát chèn bằng JDBC.
- * Nhánh tạm Phase 2 ({@code TEMP-P3}): {@code OrderCancelled} khi {@code payments} đã {@code PAID} ném lỗi.
+ * {@code OrderCancelled} khi {@code payments} đã {@code PAID} tạo lệnh hoàn (chi tiết ở {@code VnpayCancelledPaidTest}).
  */
 class VnpayOrderEventsTest extends PaymentIntegrationTest {
 
     private static final String TOPIC = "order-events";
     private static final Instant DEADLINE = OrderEvents.OCCURRED_AT.plusSeconds(600);
+
+    @TestBean(name = "refundTaskExecutor")
+    TaskExecutor refundTaskExecutor;
+
+    static TaskExecutor refundTaskExecutor() {
+        return new SyncTaskExecutor();
+    }
 
     @Autowired
     IdempotentEventProcessor processor;
@@ -205,19 +215,20 @@ class VnpayOrderEventsTest extends PaymentIntegrationTest {
         assertThat(processed(event.eventId())).isTrue();
     }
 
-    /** Nhánh tạm Phase 2 (TEMP-P3): Phase 3 thay bằng việc tạo lệnh hoàn (T095). */
     @Test
-    void temporaryBranchOrderCancelledOnAPaidRecordThrowsAndChangesNothing() {
+    void orderCancelledOnAPaidRecordRequestsARefundAndMarksTheEventProcessed() {
         long orderId = OrderEvents.newOrderId();
-        fixtures.payment(orderId, "PAID", DEADLINE);
+        long paymentId = fixtures.payment(orderId, "PAID", DEADLINE);
+        fixtures.transaction(paymentId, "SUCCESS");
         Builder event = cancelled(orderId, "CUSTOMER_CANCELLED");
 
-        assertThatThrownBy(() -> process(event)).isInstanceOf(IllegalStateException.class);
+        process(event);
 
-        assertThat(row(orderId).get("status")).isEqualTo("PAID");
-        assertThat(((Number) row(orderId).get("version")).intValue()).isZero();
-        assertThat(processed(event.eventId())).isFalse();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Integer.class)).isZero();
+        assertThat(processed(event.eventId())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT reason FROM refunds WHERE payment_id = ?", String.class, paymentId))
+                .isEqualTo("CUSTOMER_CANCELLED");
+        // refundTaskExecutor đồng bộ và cổng giả nhận: lệnh hoàn đã xong ngay sau commit
+        assertThat(row(orderId).get("status")).isEqualTo("REFUNDED");
     }
 
     @ParameterizedTest(name = "cancelReason {0} → thông điệp hỏng")
@@ -264,10 +275,11 @@ class VnpayOrderEventsTest extends PaymentIntegrationTest {
         assertThat(row(pending).get("status")).isEqualTo("CANCELLED");
 
         long paid = OrderEvents.newOrderId();
-        fixtures.payment(paid, "PAID", DEADLINE);
-        Builder unpaidClaim = cancelled(paid, "CUSTOMER_CANCELLED").set("paymentStatus", "UNPAID");
-        assertThatThrownBy(() -> process(unpaidClaim)).isInstanceOf(IllegalStateException.class);
-        assertThat(row(paid).get("status")).isEqualTo("PAID");
+        long paymentId = fixtures.payment(paid, "PAID", DEADLINE);
+        fixtures.transaction(paymentId, "SUCCESS");
+        process(cancelled(paid, "CUSTOMER_CANCELLED").set("paymentStatus", "UNPAID"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds WHERE payment_id = ?", Integer.class, paymentId))
+                .isEqualTo(1);
     }
 
     @Test

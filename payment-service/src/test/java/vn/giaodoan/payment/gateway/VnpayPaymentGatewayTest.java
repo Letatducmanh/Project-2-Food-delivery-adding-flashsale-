@@ -187,6 +187,56 @@ class VnpayPaymentGatewayTest extends VnpayIntegrationTest {
         assertThatThrownBy(() -> gateway.refund(refundCommand(REQUEST_ID))).isInstanceOf(PaymentGatewayException.class);
     }
 
+    // ------------------------------------------------------------------ phản hồi lỗi không có chữ ký
+
+    /** Sandbox đã trả {@code {"vnp_ResponseCode":"99","vnp_Message":...}} không có {@code vnp_SecureHash}: giữ mã gốc. */
+    @Test
+    void anUnsignedResponseWithAFailureCodeIsAnErrorCarryingThatCodeOnly() {
+        FAKE.omitSignature(true);
+        FAKE.responseCode("99");
+
+        assertThatThrownBy(() -> gateway.refund(refundCommand(REQUEST_ID)))
+                .isInstanceOfSatisfying(PaymentGatewayException.class,
+                        error -> assertThat(error.responseCode()).isEqualTo("99"))
+                // chỉ mã, không chép vnp_Message thô của phản hồi ("Failure")
+                .hasMessage("Cổng thanh toán trả lỗi, vnp_ResponseCode=99");
+        assertThatThrownBy(() -> gateway.queryTransaction(lookup())).isInstanceOfSatisfying(
+                PaymentGatewayException.class, error -> assertThat(error.responseCode()).isEqualTo("99"));
+    }
+
+    @Test
+    void anUnsignedResponseWithCodeZeroZeroIsNeverASuccess() {
+        FAKE.omitSignature(true);
+        FAKE.responseCode("00");
+
+        assertThatThrownBy(() -> gateway.refund(refundCommand(REQUEST_ID)))
+                .isInstanceOfSatisfying(PaymentGatewayException.class,
+                        error -> assertThat(error.responseCode()).isNull())
+                .hasMessageContaining("sai chữ ký");
+    }
+
+    @Test
+    void anUnsignedResponseWithACodeThatIsNotTwoDigitsDoesNotCopyIt() {
+        FAKE.omitSignature(true);
+        FAKE.responseCode("<script>alert(1)</script>");
+
+        assertThatThrownBy(() -> gateway.refund(refundCommand(REQUEST_ID)))
+                .isInstanceOfSatisfying(PaymentGatewayException.class,
+                        error -> assertThat(error.responseCode()).isNull())
+                .hasMessageContaining("sai chữ ký").hasMessageNotContaining("script");
+    }
+
+    @Test
+    void aPresentButWrongSignatureWithAFailureCodeIsStillASignatureError() {
+        FAKE.badSignature(true);
+        FAKE.responseCode("99");
+
+        assertThatThrownBy(() -> gateway.refund(refundCommand(REQUEST_ID)))
+                .isInstanceOfSatisfying(PaymentGatewayException.class,
+                        error -> assertThat(error.responseCode()).isNull())
+                .hasMessage("Phản hồi của cổng thanh toán sai chữ ký");
+    }
+
     // ------------------------------------------------------------------ lỗi hạ tầng và không thử lại
 
     @Test

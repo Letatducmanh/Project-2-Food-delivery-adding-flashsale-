@@ -25,7 +25,9 @@ public abstract class PaymentIntegrationTest {
     /** Phân tích JSON trong test (Jackson 3, gói {@code tools.jackson}). */
     protected static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
+    /** Mỗi context Spring được giữ lại trong bộ đệm có pool riêng: mặc định 100 kết nối của PostgreSQL không đủ. */
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16")
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=400");
     protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.1");
 
     static {

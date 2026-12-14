@@ -19,6 +19,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import vn.giaodoan.payment.config.PaymentProperties;
@@ -37,6 +40,13 @@ class VnpayIpnServiceTest extends VnpayIntegrationTest {
 
     private static final Instant RECEIVED_AT = Instant.parse("2026-12-09T08:03:12Z");
     private static final Instant DEADLINE = Instant.parse("2026-12-09T08:10:00Z");
+
+    @TestBean(name = "refundTaskExecutor")
+    TaskExecutor refundTaskExecutor;
+
+    static TaskExecutor refundTaskExecutor() {
+        return new SyncTaskExecutor();
+    }
 
     @Autowired
     VnpayIpnService service;
@@ -307,20 +317,19 @@ class VnpayIpnServiceTest extends VnpayIntegrationTest {
         assertThat(logRows()).extracting(r -> r.get("result")).containsExactly("ERROR", "PROCESSED");
     }
 
-    /** Nhánh tạm Phase 2 (TEMP-P3): thành công khi {@code payments} đã CANCELLED/FAILED → {@code 99}, không đổi dữ liệu. */
-    @ParameterizedTest(name = "nhánh tạm: thành công khi thanh toán {0} → 99")
+    /** Tiền về muộn: IPN vẫn xác nhận {@code 00} rồi hệ thống hoàn (research.md D151; chi tiết ở LatePaymentTest). */
+    @ParameterizedTest(name = "thành công khi thanh toán {0} → 00 và hoàn tiền")
     @ValueSource(strings = {"CANCELLED", "FAILED"})
-    void temporaryBranchSuccessOnACancelledOrFailedPaymentIs99(String paymentStatus) {
+    void successOnACancelledOrFailedPaymentIsConfirmedAndRefunded(String paymentStatus) {
         jdbc.update("UPDATE payments SET status = ? WHERE id = ?", paymentStatus, paymentId);
 
         IpnResponse response = process(successIpn());
 
-        assertResponse(response, "99", "Unknown error");
-        assertThat(onlyLog()).containsEntry("result", "ERROR");
-        assertThat(fixtures.transactionStatus(txnRef)).isEqualTo("PENDING");
-        assertThat(fixtures.paymentStatus(paymentId)).isEqualTo(paymentStatus);
-        assertThat(fixtures.count("outbox_events")).isZero();
-        assertThat(fixtures.count("refunds")).isZero();
+        assertResponse(response, "00", "Confirm Success");
+        assertThat(onlyLog()).containsEntry("result", "PROCESSED");
+        assertThat(fixtures.transactionStatus(txnRef)).isEqualTo("SUCCESS");
+        assertThat(fixtures.paymentStatus(paymentId)).isEqualTo("REFUNDED");
+        assertThat(fixtures.count("refunds")).isEqualTo(1);
     }
 
     // ---- paid_at ----
