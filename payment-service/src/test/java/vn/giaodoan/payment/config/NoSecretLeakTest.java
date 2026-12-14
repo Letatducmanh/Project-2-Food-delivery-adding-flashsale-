@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +65,14 @@ class NoSecretLeakTest extends VnpayIntegrationTest {
     /** Thư mục làm việc của surefire là thư mục module; {@code .env.example} nằm ở gốc kho mã. */
     private static final Path REPOSITORY_ROOT = Path.of("..");
     private static final Path ENV_EXAMPLE = REPOSITORY_ROOT.resolve(".env.example");
+    private static final Path QUICKSTART = REPOSITORY_ROOT
+            .resolve(Path.of("specs", "011-vnpay-hoan-tien-qua-han", "quickstart.md"));
+
+    /**
+     * Chỗ giữ chỗ được phép đứng sau phép gán trong tài liệu: khóa giả của Mock, {@code <...>}, {@code ...}, "DÁN ..."
+     * (chỗ dán khóa) và {@code [guid]} (khóa tự sinh bằng PowerShell). Giữ danh sách này ngắn: mỗi mục là một lỗ hổng.
+     */
+    private static final List<String> PLACEHOLDERS = List.of("MOCK", "<", "...", "…", "DÁN", "[guid]");
 
     /**
      * Mẫu "tên biến kèm giá trị". Ký tự đầu của giá trị không được là {@code $} (tham chiếu {@code ${...}}), dấu huyền
@@ -72,6 +81,14 @@ class NoSecretLeakTest extends VnpayIntegrationTest {
     private static final List<Pattern> LEAK_PATTERNS = List.of(
             Pattern.compile("VNPAY_HASH_SECRET" + "=[^\\s$`\\\\]"),
             Pattern.compile("VNPAY_TMN_CODE" + "=[^\\s$`\\\\]"),
+            // Phép gán có khoảng trắng quanh dấu bằng, có hoặc không có dấu nháy (PowerShell, tệp cấu hình)
+            Pattern.compile("(?i)VNPAY_(HASH_SECRET|TMN_CODE)\\s*=\\s*['\"]?(?!"
+                    + PLACEHOLDERS.stream().map(Pattern::quote).collect(Collectors.joining("|"))
+                    + ")[^\\s'\"$`<.\\\\]"),
+            // Dạng dấu hai chấm (YAML, mặc định của ${...}). "-?" nuốt cú pháp ${BIEN:-mặc định}: mặc định rỗng không bị bắt
+            Pattern.compile("(?i)VNPAY_(HASH_SECRET|TMN_CODE)\\s*:-?\\s*['\"]?(?!"
+                    + PLACEHOLDERS.stream().map(Pattern::quote).collect(Collectors.joining("|"))
+                    + ")[^\\s'\"$`<.}\\\\-]"),
             Pattern.compile("hash-secret:\\s*[^$\\s`\\\\]"),
             Pattern.compile("(?i)(secret|hash|tmn)[^0-9a-z]{0,6}[0-9a-f]{32,}"),
             Pattern.compile("(?i)\\b[0-9a-f]{32,}[^0-9a-z]{0,6}(secret|hash|tmn)"));
@@ -202,8 +219,25 @@ class NoSecretLeakTest extends VnpayIntegrationTest {
         assertThat(files).contains(".env.example", "payment-service/src/main/resources/application.yml");
         // Ca đối chứng: mẫu bắt được giá trị thật. Ghép chuỗi để chính tệp này không khớp
         assertThat(List.of("VNPAY_HASH_SECRET" + "=abc", "VNPAY_TMN_CODE" + "=ABCD1234", "hash-secret" + ": abc",
-                "secret" + " = \"" + "0a".repeat(16) + "\"", "0a".repeat(16) + " # tmn"))
+                "secret" + " = \"" + "0a".repeat(16) + "\"", "0a".repeat(16) + " # tmn",
+                "$env:VNPAY_HASH_SECRET" + " = 'abc123'", "$env:VNPAY_TMN_CODE" + "   =   \"AB12CD34\"",
+                "set VNPAY_HASH_SECRET" + " = abc123", "VNPAY_HASH_SECRET" + ": abc123",
+                "      VNPAY_TMN_CODE" + ": 'AB12CD34'", "${VNPAY_HASH_SECRET" + ":-abc123}",
+                "${VNPAY_TMN_CODE" + ":AB12CD34}"))
                 .allSatisfy(line -> assertThat(looksLikeASecret(line)).as(line).isTrue());
+        // Dạng dấu hai chấm không có giá trị: tham chiếu biến môi trường của application.yml và docker-compose.yml
+        assertThat(List.of("${VNPAY_HASH_SECRET:}", "VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET}",
+                "      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}", "VNPAY_TMN_CODE: \"\""))
+                .allSatisfy(line -> assertThat(looksLikeASecret(line)).as(line).isFalse());
+        // Ca đối chứng ngược: chỗ giữ chỗ và phép gán không viết giá trị thì không bị bắt
+        assertThat(List.of("$env:VNPAY_TMN_CODE     = 'MOCK0001'",
+                "$env:VNPAY_HASH_SECRET  = [guid]::NewGuid().ToString('N')", "VNPAY_HASH_SECRET = '<khóa của bạn>'",
+                "VNPAY_HASH_SECRET = '...'", "VNPAY_TMN_CODE = 'DÁN MÃ VÀO ĐÂY'", "VNPAY_HASH_SECRET = $secret",
+                "VNPAY_HASH_SECRET = ''"))
+                .allSatisfy(line -> assertThat(looksLikeASecret(line)).as(line).isFalse());
+        List<String> quickstart = read(QUICKSTART).lines().filter(line -> line.startsWith("$env:VNPAY_")).toList();
+        assertThat(quickstart).as("dòng đặt khóa của quickstart.md").hasSize(2)
+                .noneMatch(NoSecretLeakTest::looksLikeASecret);
 
         List<String> found = new ArrayList<>();
         for (String file : files) {
