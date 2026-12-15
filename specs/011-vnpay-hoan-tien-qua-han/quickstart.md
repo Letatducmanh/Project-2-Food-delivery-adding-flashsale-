@@ -99,7 +99,7 @@ Với mỗi mã dưới đây: sửa đúng một chỗ trong mã nguồn, chạ
 |---|---|---|
 | Kafka ngừng | `docker compose pause kafka`, gọi IPN thành công, kiểm vẫn `00` và dòng outbox `PENDING`; `unpause`, kiểm `SENT` | outbox, FR-140 |
 | Bộ phát bị giữ | như 010 quickstart mục 6 (dòng `FAILED` giữ các sự kiện sau của đơn) | vận hành |
-| Hoàn tiền `FAILED` | đặt `app.payment.mock.refund-mode: fail` (biến `PAYMENT_MOCK_REFUND_MODE=fail`), hủy đơn đã trả: sau `N` lần (mặc định 5, cách `T` = 30 giây) lệnh `FAILED`, `payments` giữ `PAID`, đơn `CANCELLED` | SC-005 bằng mắt |
+| Hoàn tiền `FAILED` | đặt `app.payment.mock.refund-mode: fail` (biến `PAYMENT_MOCK_REFUND_MODE=fail`), hủy đơn đã trả: sau `N` lần gọi (mặc định 5; lần thứ `k` đến hạn tại `requested_at + (k−1)×T`, `T` = 30 giây, nên khoảng cách giữa hai lần có thể thấp hơn `T` tới một chu kỳ quét 5 giây cộng thời gian gọi, ví dụ 25–36 giây là bình thường; tổng khoảng 2 phút) lệnh `FAILED`, `payments` giữ `PAID`, đơn `CANCELLED` | SC-005 bằng mắt |
 | VNPay sandbox thật (chỉ khi có tài khoản) | lấy liên kết với `PAYMENT_PROVIDER=vnpay`, trả bằng thẻ thử của VNPay, quan sát IPN (cần địa chỉ công khai) **và thử một lần hoàn tiền**; ghi kết quả vào `ket-qua.md` | **xác nhận U1, U2, U5** ([research.md](research.md) D145) |
 | Gateway chặn | `curl`: không token tới `/api/payment-service/payments/orders/1` → `401`; `/api/payment-service/actuator/health` → `403`; `/api/payment-service/vnpay/return` → `401` | D158 |
 

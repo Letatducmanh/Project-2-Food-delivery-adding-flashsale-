@@ -35,11 +35,11 @@ M12, M13 (ngưỡng quá hạn, `SKIP LOCKED` khi chọn đơn) **chưa làm**, 
 
 | Tiêu chí | Bằng chứng |
 |---|---|
-| SC-001 (đơn đổi trạng thái trong 10 giây) | Luồng: `PaymentEventsKafkaTest`, `PaymentEventConsumerKafkaTest`. **Mốc 10 giây chưa đo** (chưa chạy smoke) |
+| SC-001 (đơn đổi trạng thái trong 10 giây) | Luồng: `PaymentEventsKafkaTest`, `PaymentEventConsumerKafkaTest`. Mốc 10 giây đo ở `smoke-011` V3 (T130, 2026-12-15): IPN → đơn `PENDING_CONFIRMATION` sau 1,8 s |
 | SC-002 (mỗi IPN một dòng nhật ký, đúng mã) | `VnpayIpnServiceTest`, `VnpayIpnControllerTest`; M1, M3, M7 |
 | SC-003 (10 IPN, một sự kiện) | `PaymentResultConcurrencyTest`; M5, M6 |
 | SC-004 (hủy đua IPN, đúng một lần hoàn) | Bằng chứng chính: `RefundRequestTest`, `LatePaymentTest`, `VnpayCancelledPaidTest`; M9. `RefundRaceTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
-| SC-005 (đúng `N` lần rồi `FAILED`) | `RefundRetryScheduleTest`, `RefundExecutionTest`, `RefundSweeperTest`; M10. Kiểm mắt (T128) chưa làm |
+| SC-005 (đúng `N` lần rồi `FAILED`) | `RefundRetryScheduleTest`, `RefundExecutionTest`, `RefundSweeperTest`; M10. `RefundRetryScheduleTest` có thêm ca mô tả lịch tuyệt đối khi quét muộn. Kiểm mắt (T128) đã làm, xem `ket-qua.md` mục 4 |
 | SC-006, SC-007 (đơn quá hạn) | **Chưa có** (Phase 4) |
 | SC-008 (khách hủy đua `PaymentCompleted`) | Bằng chứng chính: `OrderPaymentServiceTest`; M11, M14. `OrderPaymentConcurrencyTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
 | SC-009 (test cũ vẫn xanh) | `clean test` toàn dự án và `git diff` so `main` (ket-qua.md mục 2) |

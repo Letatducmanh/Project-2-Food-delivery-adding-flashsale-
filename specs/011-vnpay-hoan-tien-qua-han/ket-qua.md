@@ -6,13 +6,16 @@ Ngày 2026-12-15, nhánh `011-vnpay-hoan-tien-qua-han`. Kiểm thử và đột 
 
 - **Đã làm:** User Story 1 (trả bằng VNPay/Mock) và User Story 2 (hoàn tiền).
 - **Chưa làm:** User Story 3, **đơn quá hạn tự hủy** (Phase 4, T100–T108; FR-301–FR-307; SC-006, SC-007; M12, M13). Hiện đơn `PENDING_PAYMENT` và `PENDING_CONFIRMATION` **không bao giờ tự hủy**.
-- **Chưa chạy thật:** smoke (T130, T131), kiểm tay (T127–T129), thử sandbox (T126).
+- **Đã chạy thật (2026-12-15, chế độ host, Mock):** smoke (T130, trừ `-Expiry`/V9), kiểm tay T127, T128, T129, dọn dữ liệu thử (T125).
+- **Chưa chạy thật:** smoke container (T131, hoãn chờ Phase 4), `-Expiry`/V9 (Phase 4), thử sandbox (T126).
 
 ## 1. Số test (T132)
 
 `.\mvnw.cmd clean test`, một lượt liền mạch cả dự án: **BUILD SUCCESS**, 20 phút 18 giây, **4183 test, 0 lỗi, 0 trượt, 4 bỏ qua**.
 
-Sau đó thêm `V3` và một ca vào `SchemaMigrationTest`, rồi chạy lại `.\mvnw.cmd -pl payment-service -am clean test`: `payment-service` **454** test (bỏ qua 3), `event-consumer-common` 18, 0 lỗi. Các module khác không chạy lại (không tệp nào của chúng đổi).
+Sau đó thêm `V3` và một ca vào `SchemaMigrationTest`, rồi chạy lại `.\mvnw.cmd -pl payment-service -am clean test`: `payment-service` 454 test (bỏ qua 3), `event-consumer-common` 18, 0 lỗi.
+
+Sau lần chạy smoke thật phát hiện lỗi `415` (T123b), sửa `PaymentController` và thêm 8 ca (3 trong `PaymentControllerTest`, 5 trong `PaymentLinkChunkedBodyTest`), chạy lại `.\mvnw.cmd -pl payment-service -am clean test`: `payment-service` **462** test (bỏ qua 3), `event-consumer-common` 18, 0 lỗi. Sau đó thêm một ca vào `RefundRetryScheduleTest` (T128): chạy riêng bốn lớp `RefundRetryScheduleTest`, `RefundSweeperTest`, `RefundExecutionTest`, `PaymentPropertiesTest` được 35 test, 0 lỗi; **chưa chạy lại toàn bộ** `payment-service` (kỳ vọng 463). Các module khác không chạy lại (không tệp nào của chúng đổi).
 
 | Module | Trước 011 | Sau 011 | Bỏ qua |
 |---|---|---|---|
@@ -22,9 +25,9 @@ Sau đó thêm `V3` và một ca vào `SchemaMigrationTest`, rồi chạy lại 
 | `restaurant-service` | 2424 | 2424 | 0 |
 | `event-consumer-common` | 18 | 18 | 0 |
 | `order-service` | 420 | 554 | 0 |
-| `payment-service` | 68 | 454 | 3 (`VnpaySandboxManualTest`) |
+| `payment-service` | 68 | 462 (lần chạy toàn bộ gần nhất) | 3 (`VnpaySandboxManualTest`) |
 
-`payment/manual/VnpaySandboxManualTest` **chưa được Git theo dõi**: trên bản đã commit, `payment-service` là 451 test, 0 bỏ qua. Lớp này chỉ chạy khi đặt `VNPAY_SANDBOX=1`; lượt này không đặt, không gọi VNPay.
+`payment/manual/VnpaySandboxManualTest` **chưa được Git theo dõi**: trên bản đã commit lúc đó, `payment-service` là 451 test, 0 bỏ qua (chưa tính các ca thêm sau đó, chưa commit). Lớp này chỉ chạy khi đặt `VNPAY_SANDBOX=1`; lượt này không đặt, không gọi VNPay.
 
 ## 2. SC-009: không phá cái cũ (T133, so với `main`)
 
@@ -58,13 +61,44 @@ PostgreSQL 16 trong container tạm (đã xóa; không đụng database dev), sc
 
 | Việc | Kết quả |
 |---|---|
-| T130 smoke host (`smoke-011.ps1`, `smoke-008.ps1`) | **Chưa chạy** |
-| T131 smoke container | **Chưa chạy** |
+| T130 smoke host (`smoke-011.ps1 -CheckDb`, `smoke-008.ps1`) | **Đạt một phần**: `smoke-011` 57/57 (V0–V8), `smoke-008` 31/31; thiếu `-Expiry`, V9 (bên dưới) |
+| T131 smoke container | **Hoãn, chờ Phase 4** (chạy một lần cùng `-Expiry`/V9) |
 | `-Expiry`, bước V9 | **Chưa viết** (Phase 4) |
-| T127 Kafka ngừng | **Chưa làm** |
-| T128 hoàn tiền `FAILED` | **Chưa làm** |
-| T129 Gateway chặn | **Chưa làm** tay (`PaymentRoutesTest` kiểm tự động) |
+| T127 Kafka ngừng | **Đạt** (bên dưới) |
+| T128 hoàn tiền `FAILED` | **Đạt**, kèm một chỗ lệch lời đã sửa (bảng bên dưới) |
+| T129 Gateway chặn | **Đạt**: `401`, `403`, `401` (bên dưới; `PaymentRoutesTest` kiểm tự động) |
+| T125 dọn dữ liệu thử | **Đã chạy thật** (bên dưới) |
 | T126 sandbox: U1, U2, U5 | **Chưa xác nhận** |
+
+**T130 (2026-12-15, chế độ host, Mock)**: `smoke-011.ps1 -CheckDb` thoát `0`, **57 bước, 57 đạt, 0 trượt, 47 s**. Đo: lấy liên kết lần 1 sau 2,8 s; IPN thành công → đơn `PENDING_CONFIRMATION`/`PAID` sau 1,8 s (SC-001 ≤ 10 s); hủy do IPN thất bại 1,1 s; hoàn tiền (V6, V7) 1,8 s. `smoke-008.ps1` (không `-CheckDb`) thoát `0`, **31 kịch bản, 31 đạt, 0 trượt, 13 s**; E8 `PENDING_PAYMENT` và E10 `PAID` đúng sau T076, T077. Khối `-CheckDb` của `smoke-008` không chạy (kiểm outbox `PENDING`, trong khi bộ phát từ 010 chuyển `SENT`; suy ra từ mã). Các lượt trước trượt: hai lượt dừng ở V0 vì `401` khi đăng nhập `mau.quan01` (đã đặt lại mật khẩu 13 tài khoản mẫu ở dev do quên, sao lưu `identity_db` trước); một lượt trượt ở V2 với `415` (lỗi thật, T123b: Gateway chuyển POST không thân thành `Transfer-Encoding: chunked` rỗng; đã sửa `PaymentController`, giữ nguyên `smoke-011.ps1`). Thiếu: `-Expiry` và V9 (Phase 4).
+
+**T127 (2026-12-15)**: đơn 69, chỉ container `kafka` bị `pause` (sinh viên đồng ý), tổng 18,8 s. Trong lúc dừng: IPN thành công HTTP 200 `RspCode 00` (+0,1 s); `PaymentCompleted` `PENDING`, `retry_count = 0`, `last_error` rỗng (+0,1 s và +18,0 s); `payments` `PAID`. Sau `unpause`: `SENT` sau 0,5 s, `retry_count = 0`; đơn `PENDING_CONFIRMATION`/`PAID`; `kafka` `healthy`. FR-140 đạt. Không kiểm trực tiếp việc bộ phát có thử gửi trong lúc dừng.
+
+**T129 (2026-12-15)**: qua Gateway thật, không token: `/api/payment-service/payments/orders/1` → `401`; `/api/payment-service/actuator/health` → `403`; `/api/payment-service/vnpay/return` → `401`.
+
+**T128 (2026-12-15)**: Mock `refund-mode=fail`, `N = 5`, `T = 30 s`, bộ quét 5 s; đơn 70 (80000 đồng) đã trả rồi khách hủy. `refunds` đọc mỗi khoảng 1 giây (bảng không lưu mốc từng lần thử, nên sai số đo khoảng 1–1,5 s):
+
+| Lần (`retry_count`) | Mốc từ lúc hủy | Cách lần trước | `status` |
+|---|---|---|---|
+| 1 | +0,6 s | – | `PENDING` |
+| 2 | +36,1 s | 35,4 s | `PENDING` |
+| 3 | +65,3 s | 29,2 s | `PENDING` |
+| 4 | +95,7 s | 30,4 s | `PENDING` |
+| 5 | +121,3 s | 25,6 s | `FAILED` |
+
+Cuối: mã `99`, `last_error = Mock: từ chối 99`, lý do `CUSTOMER_CANCELLED`; `payments` `PAID`; đơn `CANCELLED`; không có `PaymentRefunded`; không có `SUCCESS`. **Kỳ vọng "cách nhau không dưới 30 s" của task T128 chưa chính xác, đã sửa lời:** lịch là mốc tuyệt đối `requested_at + (k−1)×T` (đúng spec FR-215, Q4), nên khoảng cách giữa hai lần có thể thấp hơn `T` tới một chu kỳ quét cộng thời gian thực thi. Hai khoảng ngắn hơn 30 s do lần 4 đến trễ khoảng 5,7 s so với mốc `+90 s` và lần 5 trễ khoảng 1 s so với mốc `+120 s`. Không sửa mã. Test mô tả hành vi: `RefundRetryScheduleTest.aLateRefundIsRetriedOnConsecutiveSweepsBecauseTheScheduleIsAbsolute`.
+
+### Dữ liệu thử đã dọn (T125)
+
+Sinh viên chạy thật `.\scripts\clean-test-data.ps1 -Apply` (2026-12-15), sau khi smoke và kiểm tay xong. Sao lưu ba bản (`identity_db`, `restaurant_db`, `payment_db`), cả ba qua `pg_restore --list`.
+
+| Database | Đã xóa | Trước → sau |
+|---|---|---|
+| `payment_db` | 9 `vnpay_ipn_logs`, 3 `refunds`, 7 `outbox_events` (`Payment`), 12 `payments` (kéo 9 `payment_transactions` theo `CASCADE`) | `payments` 59→47; `payment_transactions` 9→0; `refunds` 3→0; `vnpay_ipn_logs` 10→1; `outbox_events` 7→0; `processed_events` 155→155 (giữ theo thiết kế) |
+| `identity_db` | 8 tài khoản `smoke*` | `users` 25→17; `user_roles` 25→17; `refresh_tokens` 354→346; `outbox_events` 24→16 |
+| `restaurant_db` và tệp | không đổi | 12 quán, 116 món, 24 giấy tờ |
+
+Xem thử lần hai sau `-Apply`: 0 để xóa. Còn hai nghi vấn, giữ nguyên theo thiết kế: 1 nhật ký IPN mồ côi (ca mã lạ ở V4, `txn_ref` không thuộc giao dịch nào) và khách 321 (3 bản ghi cũ). Chưa dọn: `order_db` (đơn 59–70 của các khách thử đã xóa) và `vouchers.used_count` (mục 7).
 
 Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay thật **chưa tính là xong**. Mock không bị ảnh hưởng.
 
@@ -93,5 +127,6 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 - `paymentDeadline` chưa có trong `OrderDetail`; 012 lấy từ `GET /payments/orders/{orderId}`.
 - Không theo dõi tình trạng tất toán sau khi VNPay nhận lệnh hoàn.
 - Lệnh hoàn `FAILED` không tự tạo lại; không có công cụ chạy lại.
-- `scripts/clean-test-data.ps1` chưa dọn `order_db` và `vouchers.used_count`. Script cũng không liệt kê đơn dùng voucher của khách thử (thông tin đó chỉ có ở `order_db`).
-- Phần `payment_db` mới của script (T125) mới kiểm cú pháp, **chưa chạy**. Script giữ `processed_events`, nhật ký IPN có `txn_ref` lạ và sự kiện `Payment` không còn thanh toán.
+- Lịch hoàn tiền theo mốc tuyệt đối `requested_at + (k−1)×T`: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 s) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng. Ứng viên củng cố sau 011 (cùng nhóm với việc chạy lại hoàn tiền `FAILED`): tính mốc kế từ lần thử trước (`last_attempt_at + T`, cần cột mới nên cần `V4`), hoặc chấp nhận hành vi này. Tệp đang giữ danh sách việc củng cố sau 011 là `docs/cat-giam-pham-vi.md` mục 7.3 (chưa sửa; thêm ở lần đồng bộ T138).
+- `scripts/clean-test-data.ps1` không dọn `order_db` và `vouchers.used_count`: đơn 59–70 của các khách thử còn trong `order_db`, mồ côi vì tài khoản đã bị xóa khỏi `identity_db` (không khóa ngoại giữa hai database). Script cũng không liệt kê đơn dùng voucher của khách thử (thông tin đó chỉ có ở `order_db`).
+- Theo thiết kế, script giữ `processed_events` (155 dòng không đổi) và chỉ đếm là nghi vấn, không xóa: nhật ký IPN có `txn_ref` không thuộc giao dịch nào (còn 1 dòng, ca mã lạ ở V4), sự kiện `Payment` không còn thanh toán. Phần `payment_db` của script (T125) đã chạy thật ngày 2026-12-15 (mục 4).
