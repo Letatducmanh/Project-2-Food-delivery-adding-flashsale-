@@ -12,12 +12,15 @@
     - Nền: đăng ký và đăng nhập một khách thử mới; đăng nhập chủ quán mẫu 01 và 02; lấy quán và một món còn bán của
       mỗi quán.
     - Giỏ: E1 thêm món, E2 cùng món cùng ghi chú (sau khi bỏ khoảng trắng) gộp dòng, E3 món quán khác → 409.
-    - Đặt hàng: E4 tạo đơn COD, E5 gửi lại cùng khóa, E6 giỏ trống, E7 giá sai → 409 PRICE_CHANGED, E8 VNPAY → 201 PENDING_PAYMENT (011).
+    - Đặt hàng: E4 tạo đơn COD, E5 gửi lại cùng khóa → 200, E5b cùng khóa nhưng expectedTotal + 1000 → 409
+      IDEMPOTENCY_KEY_REUSED (khi có -CheckDb còn kiểm số đơn của khách thử không tăng), E6 giỏ trống, E7 giá sai →
+      409 PRICE_CHANGED, E8 VNPAY → 201 PENDING_PAYMENT (011).
     - Quán: E9 quán khác xem đơn → 403, E10 quán 01 đi hết vòng đời, E11 bước sai → 409.
     - Hủy: E12 khách hủy, E13 quán từ chối rồi khách hủy → 409, E14 lọc đơn đã hủy.
     - Nội bộ: E15 /internal/order-lookup qua Gateway → 403 với mọi token và không token; thêm ca chữ hoa của G9
       (/INTERNAL, /Internal) chỉ ghi mã nhận được, không tính đạt hay trượt (T066).
-    - Database (chỉ khi có -CheckDb): đọc order_db, mỗi đơn có order_items, mốc lịch sử theo bước, outbox đúng loại.
+    - Database (chỉ khi có -CheckDb): đọc order_db, mỗi đơn có order_items, mốc lịch sử theo bước, outbox đúng loại
+      (theo loại sự kiện, không phụ thuộc trạng thái PENDING hay SENT vì OutboxRelay đánh SENT ngay sau khi Kafka xác nhận).
 
   E16 (tắt restaurant-service) không nằm trong script: chạy tay theo quickstart.md mục 4.
 
@@ -274,7 +277,7 @@ try {
     $e3 = Add-ToCart $dish2.id 1
     Check-Error 'E3 thêm món quán 02, không replaceCart' $e3 409 'CART_RESTAURANT_CONFLICT' { param($x) [long]$x.Json.details.currentRestaurant.id -eq $owner1.RestaurantId } 'details.currentRestaurant là quán 01'
 
-    Section 'Đặt hàng' 'E4–E8'
+    Section 'Đặt hàng' 'E4–E8 (kèm E5b)'
     $cart = Get-Cart
     $total = [long]$cart.Json.total
     $key = New-Key
@@ -293,6 +296,19 @@ try {
     $measures.Add(("E4: đơn {0} mã {1}, tổng {2} đồng (phí giao {3}), {4:0.000} s" -f $orderA, $e4.Json.orderCode, $total, $fee, $e4.Seconds))
     $e5 = Place-Order (New-OrderBody $total) $key
     Check 'E5 gửi lại E4 cùng khóa' "200, cùng id $orderA" $e5 200 { param($x) [long]$x.Json.id -eq $orderA } 'cùng id'
+    # E5b: cùng khóa của E4 nhưng chỉ đổi expectedTotal (các trường khác giữ nguyên để không dính kiểm hợp lệ khác)
+    $ordersBeforeE5b = $null
+    if ($CheckDb) {
+        try { $ordersBeforeE5b = [int](Invoke-OrderDb "select count(*) from orders where customer_id = $($customer.Id)") } catch { Add-Crash 'E5b đọc số đơn trước' $_ }
+    }
+    $e5b = Place-Order (New-OrderBody ($total + 1000)) $key
+    Check-Error 'E5b gửi lại khóa E4 với expectedTotal + 1000' $e5b 409 'IDEMPOTENCY_KEY_REUSED'
+    if ($CheckDb -and $null -ne $ordersBeforeE5b) {
+        try {
+            $ordersAfterE5b = [int](Invoke-OrderDb "select count(*) from orders where customer_id = $($customer.Id)")
+            Add-Result 'E5b không tạo đơn mới (order_db)' "$ordersBeforeE5b đơn" "$ordersAfterE5b đơn" ($ordersAfterE5b -eq $ordersBeforeE5b)
+        } catch { Add-Crash 'E5b đọc số đơn sau' $_ }
+    }
     $e6 = Get-Cart
     Check 'E6 giỏ sau khi đặt' '200, giỏ trống' $e6 200 { param($x) @($x.Json.items).Count -eq 0 } 'không còn dòng'
 
@@ -364,7 +380,7 @@ try {
             Add-Result 'Mỗi đơn có order_items' "$($script:orderIds.Count)" $items ([int]$items -eq $script:orderIds.Count)
             $hist = Invoke-OrderDb "select count(*) from order_status_history where order_id = $orderA"
             Add-Result "Đơn $orderA có 5 mốc lịch sử" '5' $hist ([int]$hist -eq 5)
-            $events = Invoke-OrderDb "select string_agg(event_type, ',' order by event_type) from outbox_events where aggregate_id = '$orderA' and status = 'PENDING'"
+            $events = Invoke-OrderDb "select string_agg(event_type, ',' order by event_type) from outbox_events where aggregate_id = '$orderA'"
             Add-Result "Outbox của đơn $orderA (không có dòng cho start-preparing)" 'OrderCompleted,OrderConfirmed,OrderCreated,OrderDelivering' $events ($events -eq 'OrderCompleted,OrderConfirmed,OrderCreated,OrderDelivering')
         } catch { Add-Crash 'Khối database' $_ }
     }
