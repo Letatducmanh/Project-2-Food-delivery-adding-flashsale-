@@ -73,3 +73,13 @@ Kết quả: `IdempotencyTest` 11/23 đỏ, gồm test nêu tên `theSameKeyWith
 - Vân tay gắn với danh sách trường và cách chuẩn hóa hiện tại. Thêm trường vào `PlaceOrderRequest` hay đổi cách chuẩn hóa sau này sẽ làm vân tay của đơn đã tạo không còn khớp; khi đó phải cân nhắc phiên bản hóa vân tay.
 - Chưa chạy `docker compose`, smoke hay thử với Kafka ngừng (chờ sinh viên cho phép); chưa kiểm bằng giao diện thật.
 - Giao diện: `409 IDEMPOTENCY_KEY_REUSED` hiện hiện bằng thông báo chung của `placeOrder` như các `409` không thử lại khác; chưa chụp màn hình riêng.
+
+## Smoke 008 sau việc này (nhánh `sua-smoke-008-outbox`)
+
+`scripts/smoke-008.ps1 -CheckDb` chạy trên hệ thống đang chạy (không `docker compose up`, `down`, `build`, không làm Kafka hay Redis ngừng).
+
+- **Trước khi sửa:** 33/34. Ca trượt duy nhất là "Outbox của đơn 89": mong đợi `OrderCompleted,OrderConfirmed,OrderCreated,OrderDelivering`, thực tế rỗng.
+- **Nguyên nhân:** truy vấn kiểm outbox lọc `status = 'PENDING'` (viết từ 008), nhưng từ 010 `OutboxRelay` đánh `SENT` ngay sau khi Kafka xác nhận. Đã xác minh chỉ đọc bằng `psql`: đơn 89 có đúng bốn dòng `OrderCreated`, `OrderConfirmed`, `OrderDelivering`, `OrderCompleted`, cả bốn `SENT`. Lỗi nằm ở script, không ở service.
+- **Cách sửa:** bỏ điều kiện `status` khỏi truy vấn; script đối chiếu theo loại sự kiện của đơn, không phụ thuộc đã `SENT` hay chưa. Mô tả đầu script cập nhật theo.
+- **Ca mới E5b** (ngay sau E5): gửi lại đúng `Idempotency-Key` của E4 nhưng `expectedTotal` cộng 1000, các trường khác giữ nguyên; mong đợi `409 IDEMPOTENCY_KEY_REUSED`. Có `-CheckDb` thì thêm một bước chỉ đọc: số đơn của khách thử trong `order_db` không tăng so với trước E5b.
+- **Sau khi sửa:** 36/36 đạt, 0 trượt, 20 giây (34 cũ, cộng hai dòng E5b; dòng outbox của đơn 98 đạt).
