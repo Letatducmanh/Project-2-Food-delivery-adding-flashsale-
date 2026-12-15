@@ -138,6 +138,16 @@ app:
     payment-timeout: ${ORDER_PAYMENT_TIMEOUT:10m}
     # Múi giờ của ngày trong mã đơn DH + yyMMdd + 4 số (research.md D86)
     code-zone: Asia/Ho_Chi_Minh
+    # Bộ hủy đơn quá hạn (tính năng 011, research.md D157). Sai giá trị thì service không khởi động (ExpiryProperties).
+    expiry:
+      # Tắt ở profile test: test gọi OrderExpiryService.runOnce trực tiếp
+      enabled: true
+      # Lượt sau bắt đầu 10 giây sau khi lượt trước xong (fixedDelay, không chồng lượt)
+      interval: 10s
+      # Tối đa 50 đơn mỗi lượt CHO MỖI loại (chờ thanh toán, chờ xác nhận)
+      batch-size: 50
+      # Ân hạn G sau payment_deadline rồi mới hủy PAYMENT_TIMEOUT (FR-303); không áp cho CONFIRMATION_TIMEOUT
+      payment-grace: ${ORDER_PAYMENT_GRACE:30s}
   # Bộ phát outbox (tính năng 010, research.md D132, D134). Sai giá trị thì service không khởi động (OutboxProperties).
   outbox:
     publisher:
