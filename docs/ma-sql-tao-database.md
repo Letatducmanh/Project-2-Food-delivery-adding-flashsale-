@@ -1,6 +1,6 @@
 # Mã SQL tạo các database – Đồ án 2
 
-> **Cập nhật:** 2026-10-28. File này chép **nguyên văn** các file SQL trong thư mục `database/` (bản mới nhất, đã chạy đạt trên PostgreSQL 16.15). Claude / Claude Code đọc để biết chính xác schema đang có, không cần hỏi lại sinh viên.
+> **Cập nhật:** 2026-10-28; **2026-12-15** (chỉ thêm chú thích về `V2`, `V3` của payment-service ở mục 5.7, theo tiền lệ 005). File này chép **nguyên văn** các file SQL trong thư mục `database/` (bản mới nhất, đã chạy đạt trên PostgreSQL 16.15). Claude / Claude Code đọc để biết chính xác schema đang có, không cần hỏi lại sinh viên.
 > - **Nguồn chuẩn** của cấu trúc bảng là các file `.sql` trên máy sinh viên và trong repo mã nguồn. File này là bản sao để mọi phiên làm việc đều đọc được. Nếu hai nơi lệch nhau, theo file `.sql` trong repo và báo sinh viên cập nhật file này.
 > - Giải thích thiết kế, quan hệ, từ điển dữ liệu: `docs/thiet-ke-csdl.md`. Tiến độ và quyết định: `docs/tien-do-thiet-ke-csdl.md`.
 > - Các `COMMENT ON ...` trong SQL (tiếng Việt) chính là mô tả cột; từ điển dữ liệu ở `thiet-ke-csdl.md` sinh ra từ đó.
@@ -1075,6 +1075,11 @@ COMMENT ON TABLE processed_events IS 'Idempotent Consumer cho payment-events và
 ### 5.7 `database/payment-service/V1__init_schema.sql`
 
 `payment_db`: payments, payment_transactions, vnpay_ipn_logs, refunds, outbox, processed_events (2 khóa ngoại).
+
+**Chú thích (011, không có trong V1):** tính năng 011 thêm hai migration cho payment-service, **không chép nguyên văn ở đây**; đọc hai tệp trong `database/payment-service/`:
+
+- `V2__vnpay_late_refund_reason_and_payment_deadline.sql`: bỏ rồi tạo lại `ck_refunds_reason` với bốn giá trị (`CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `CONFIRMATION_TIMEOUT`, `LATE_PAYMENT`; bản dưới đây trong V1 chỉ có ba); thêm cột `payments.payment_deadline TIMESTAMPTZ` (cho phép NULL); cập nhật `COMMENT` của `refunds.reason` và `payments.payment_deadline`.
+- `V3__refunds_payment_id_index.sql`: `CREATE INDEX idx_refunds_payment ON refunds (payment_id)` kèm `COMMENT ON INDEX`.
 
 ```sql
 -- =====================================================================

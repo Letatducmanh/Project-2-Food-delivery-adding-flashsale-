@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-15:** tính năng `011-vnpay-hoan-tien-qua-han` (thanh toán VNPay và IPN, hoàn tiền kể cả nhánh `LATE_PAYMENT`, sự kiện `payment-events`, bên nhận ở order-service, bộ hủy đơn quá hạn; `payment_db` thêm `V2` và `V3`) đã làm xong phần cài đặt, kiểm thử và smoke hai chế độ (host và container, 85/85); chỉ còn thử VNPay sandbox thật (T126, do sinh viên làm) và hội tụ. Kết quả, quyết định D145–D160, hạn chế và việc để lại ở **mục 21**.
 > **Cập nhật 2026-12-09:** tính năng `010-kafka-thanh-toan-nen` (phát outbox của order-service lên Kafka, thư viện Idempotent Consumer `event-consumer-common`, `payment-service` nền cho COD) đã làm xong phần cài đặt, kiểm thử, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định D130–D144 và hạn chế đã biết ở **mục 20**.
 > **Cập nhật 2026-12-08:** tính năng `009-giao-dien-dat-hang-cod` (giao diện khách: xem quán, giỏ hàng, đặt hàng COD, đơn của tôi) đã làm xong phần cài đặt, ảnh duyệt và tài liệu; kết quả, quyết định D98–D127 và hạn chế ở **mục 19**.
 > **Cập nhật 2026-12-07:** tính năng `007-anh-mo-ta-quan` (ảnh quán và mô tả quán, restaurant-service) đã làm xong phần cài đặt, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định mới, điều lệch so với plan và hạn chế đã biết ở **mục 17**.
@@ -25,7 +26,7 @@
 | Hệ quản trị | PostgreSQL **16** (bắt buộc ≥ 15 vì dùng `ON DELETE SET NULL (category_id)`) |
 | Mô hình | Database per Service: 1 container PostgreSQL, 6 database, 6 tài khoản riêng |
 | Quy mô | 42 bảng (32 nghiệp vụ + 10 kỹ thuật), 422 cột, 28 khóa ngoại (6/14/3/2/3/0 theo identity/restaurant/order/payment/flashsale/notification), 0 khóa ngoại giữa hai database |
-| Tạo bảng | Flyway (`V1__init_schema.sql`, `V2__seed_*.sql`), Hibernate `ddl-auto=validate` |
+| Tạo bảng | Flyway (`V1__init_schema.sql`, `V2__seed_*.sql`), Hibernate `ddl-auto=validate`. Từ 011, `payment_db` có thêm `V2__vnpay_late_refund_reason_and_payment_deadline.sql` và `V3__refunds_payment_id_index.sql` (mục 21) |
 | Kiểm thử | `database/test/kiem-thu-rang-buoc.sql`: **39 dòng `OK:`** (29 ban đầu + 10 mới cho hạn mức, số lượng, gỡ món), **0 dòng `SAI:`**. Đã chạy đầy đủ `chay-thu.sh` (6 database) trên PostgreSQL 16 ngày 2026-10-28, cả trên máy sinh viên: đạt, không lỗi. (Con số "30/37/40" ghi trước đó trong chat sai vì đếm nhầm một dòng chú thích; 39 là số đúng) |
 | Phiên bản Spring | **Spring Boot 4.x + Spring Cloud 2025.1.x** (đã chốt 2026-10-28, thay cho "3.x" trong kế hoạch cũ) |
 | Công cụ điều khiển AI | **Spec Kit** cho Claude Code (đã chốt 2026-10-28; sinh viên báo đã tải về, chưa rõ đã `specify init`) |
@@ -55,7 +56,7 @@
 
 - **PDF/PNG chưa xuất lại:** `csdl-hinh-ve.pdf`, `png/` (ERD) và `use-case-hinh-ve.pdf` (use case). Sinh viên mở draw.io với các file `.drawio` đã sửa rồi xuất lại.
 - Kết nối công cụ giao diện (pgAdmin / DBeaver) tới container: đã có cách sửa lỗi cổng và múi giờ (mục 7). Chưa rõ sinh viên đã kết nối được chưa.
-- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13), 005 (mục 14), 006 (mục 16) và 007 (mục 17, còn hội tụ và điểm dừng cuối) đã xong (003: T001–T106; 005: T001–T101; 006: T001–T156; 007: T001–T104). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
+- Repo mã nguồn đã có, Spec Kit đã cài, tính năng 001 (mục 10), 002 (mục 11), 003 (mục 12), 004 (mục 13), 005 (mục 14), 006 (mục 16), 007 (mục 17, còn hội tụ và điểm dừng cuối), 008 (mục 18), 009 (mục 19), 010 (mục 20) và 011 (mục 21, còn thử sandbox T126 và hội tụ) đã xong (003: T001–T106; 005: T001–T101; 006: T001–T156; 007: T001–T104). T105 đã xong: `docs/frontend-quy-luat-giao-dien.md` đã cập nhật 2026-11-19 sau khi sinh viên đồng ý.
 
 ### 1.3 Thời gian biểu
 
@@ -115,6 +116,7 @@ Không còn quyết định thiết kế nào chờ (tính đến 2026-10-28 t�
 - `orders.status`: `PENDING_PAYMENT` → `PENDING_CONFIRMATION` → `CONFIRMED` → `PREPARING` → `DELIVERING` → `COMPLETED`; hủy ở các bước đầu → `CANCELLED`. COD bỏ qua `PENDING_PAYMENT`.
 - `orders.order_type`: `NORMAL`, `FLASH_SALE` (đơn Flash Sale bắt buộc `payment_method = 'VNPAY'` và có `flash_sale_reservation_id`).
 - `payments.method`: `COD`, `VNPAY`; `payments.status`: `PENDING`, `PAID`, `FAILED`, `CANCELLED`, `REFUNDED`.
+- `refunds.status`: `PENDING`, `SUCCESS`, `FAILED`; `refunds.reason`: `CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `CONFIRMATION_TIMEOUT`, `LATE_PAYMENT` (giá trị thứ tư thêm ở `V2` của payment-service, tính năng 011).
 - `flash_sale_items.status`: `PENDING` → `APPROVED` hoặc `REJECTED`; `APPROVED` → `REMOVED` (Admin gỡ khỏi phiên).
 - `flash_sale_reservations.status`: `RESERVED` → `ORDERED` → `COMPLETED`, hoặc `RELEASED` (kèm `release_reason`).
 
@@ -314,7 +316,7 @@ docker exec pg-csdl psql -U postgres -d order_db -c "\d orders"
 | `docs/tien-do-thiet-ke-csdl.md` | File này: tiến độ, quyết định đã chốt, quy ước code, môi trường dev |
 | `docs/quyet-dinh-con-treo.md` | Các quyết định từng treo, nay đã chốt hết (giữ làm lịch sử lý do) |
 | `docs/use-case-tong-hop.md` | Danh sách use case và use case con (đã có UC35.3, UC27.2 mới) |
-| `docs/thiet-ke-csdl.md` | Thiết kế CSDL: nguyên tắc, thiết kế từng database, quan hệ, Redis, chỉ mục, từ điển dữ liệu |
+| `docs/thiet-ke-csdl.md` | Thiết kế CSDL: nguyên tắc, thiết kế từng database, quan hệ, Redis, chỉ mục, từ điển dữ liệu (đã đồng bộ với `V2`, `V3` của payment-service ở 011) |
 | `docs/ma-sql-tao-database.md` | Mã SQL nguyên văn (bản sao của các file trong `database/`, trừ file kiểm thử) |
 | `docs/huong-dan-spec-kit-claude-code.md` | Cách dùng Spec Kit với Claude Code, bản nháp constitution |
 
@@ -924,7 +926,7 @@ Ghi đầy đủ ở `specs/009-giao-dien-dat-hang-cod/ket-qua.md` mục "Hạn 
 ### 19.4 Việc kế tiếp
 
 - **010:** Kafka, outbox, payment-service nền cho COD.
-- **011:** VNPay, hoàn tiền, bộ lập lịch tự hủy đơn quá hạn xác nhận (sẽ bỏ hạn chế "đơn quá hạn chưa tự hủy").
+- **011:** VNPay, hoàn tiền, bộ lập lịch tự hủy đơn quá hạn. **Đã làm ở 011 (mục 21)**: hạn chế "đơn quá hạn chưa tự hủy" đã bỏ.
 - Giao diện chủ quán và Admin (màn hình đơn của quán) làm bằng prompt theo `docs/cat-giam-pham-vi.md`.
 
 ## 20. Tính năng 010-kafka-thanh-toan-nen: đã xong phần cài đặt, kiểm thử và tài liệu (2026-12-09)
@@ -972,7 +974,85 @@ Ghi đầy đủ ở `specs/010-kafka-thanh-toan-nen/ket-qua.md` mục 8. Tóm t
 
 ### 20.4 Việc để lại cho 011 và ghi chú báo cáo
 
-- **011:** VNPay và IPN; hoàn tiền; phát `payment-events` (bên gửi dùng lại mô hình outbox); order-service dùng thư viện `event-consumer-common` để nhận sự kiện thanh toán và đồng bộ `orders.payment_status` (ĐM-12); bộ lập lịch tự hủy đơn quá hạn xác nhận; dùng các bảng VNPay và hoàn tiền của `payment_db` (`payment_transactions`, `refunds`; đã có trong `V1`, 010 chưa dùng).
+- **011 (đã làm, xem mục 21):** VNPay và IPN; hoàn tiền; phát `payment-events` (bên gửi dùng lại mô hình outbox); order-service dùng thư viện `event-consumer-common` để nhận sự kiện thanh toán và đồng bộ `orders.payment_status` (ĐM-12); bộ lập lịch tự hủy đơn quá hạn xác nhận; dùng các bảng VNPay và hoàn tiền của `payment_db` (`payment_transactions`, `refunds`; đã có trong `V1`, 010 chưa dùng).
 - **Giao diện thanh toán** (012) và `notification-service`: chưa làm.
-- **Ghi chú UC15 (1a) cho báo cáo:** `docs/dac-ta-use-case-chi-tiet-p4.md` UC15, mục "Luồng thay thế / ngoại lệ" cần thêm dòng đánh số **1a**: payment-service nhận `OrderCompleted` hoặc `OrderCancelled` của đơn COD khi chưa có bản ghi `payments` thì tạo bản ghi từ chính sự kiện đó (`PAID` kèm `paid_at` theo `occurredAt`, hoặc `CANCELLED`); `OrderCreated` đến muộn thấy bản ghi đã có thì bỏ qua (C2, FR-038). Tệp đặc tả đó chưa được sửa ở 010.
-- Các mục cũ ghi "job phát outbox lên Kafka chưa làm" nay chỉ còn đúng cho `identity-service` và `restaurant-service`: 010 chỉ phát outbox của `order-service`; outbox của hai service kia vẫn chỉ được ghi (`PENDING`), chưa có bên nhận.
+- **Ghi chú UC15 (1a) cho báo cáo:** `docs/dac-ta-use-case-chi-tiet-p4.md` UC15, mục "Luồng thay thế / ngoại lệ" cần thêm dòng đánh số **1a**: payment-service nhận `OrderCompleted` hoặc `OrderCancelled` của đơn COD khi chưa có bản ghi `payments` thì tạo bản ghi từ chính sự kiện đó (`PAID` kèm `paid_at` theo `occurredAt`, hoặc `CANCELLED`); `OrderCreated` đến muộn thấy bản ghi đã có thì bỏ qua (C2, FR-038). Tệp đặc tả đó chưa được sửa ở 010 và cũng chưa sửa ở 011 (danh sách chỗ cần đổi: `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md`, mục "Chỗ cần đổi trong docs/ chưa sửa trong 011").
+- Các mục cũ ghi "job phát outbox lên Kafka chưa làm" nay chỉ còn đúng cho `identity-service` và `restaurant-service`: 010 chỉ phát outbox của `order-service`; outbox của hai service kia vẫn chỉ được ghi (`PENDING`), chưa có bên nhận. Từ 011, outbox của `payment-service` cũng được phát (`payment-events`, mục 21).
+
+## 21. Tính năng 011-vnpay-hoan-tien-qua-han: đã xong phần cài đặt, kiểm thử và smoke (2026-12-15)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/011-vnpay-hoan-tien-qua-han/` (`contracts/payment-api.md`, `contracts/payment-events.md`, `contracts/contract-deltas.md`, `data-model.md`, `research.md` D145–D160). Số liệu thật, bảng đột biến, hạn chế: `ket-qua.md`, `giai-thich-kiem-thu.md`. Tính năng không đổi frontend (diff rỗng so với `main`). Hợp đồng `order-events` chỉ đổi **một giá trị**: `OrderCompleted.paymentStatus` của đơn COD là `PAID` thay vì `UNPAID`. Migration: payment-service thêm `V2` và `V3`; order-service **không** thêm migration (còn `V1`, `V2` của 008). Chưa xác nhận trên VNPay sandbox thật: chữ ký và tham số của `refund` và `querydr` (T126, do sinh viên làm); Mock đã chạy đủ.
+
+### 21.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Lấy liên kết thanh toán (payment-service) | `POST /payments/orders/{orderId}/payment-link` (mỗi lần một `payment_transactions` mới, liên kết hết hạn đúng `payment_deadline`, được lấy nhiều liên kết đến hết hạn) và `GET /payments/orders/{orderId}` (đọc trạng thái); chưa có bản ghi `payments` thì `200` với `paymentStatus = PREPARING` và `retryAfterSeconds`; bản ghi của khách khác thì `404 PAYMENT_NOT_FOUND`; qua Gateway chỉ vai trò `CUSTOMER` |
+| IPN | `GET /vnpay/ipn` (đường công khai duy nhất của payment-service ở Gateway): ghi `vnpay_ipn_logs` cho mọi lần gọi, kiểm chữ ký HMAC-SHA512, tìm giao dịch theo `txn_ref`, đối chiếu số tiền; trả `RspCode` `00`, `01`, `02`, `04`, `97`, `99`; thành công khi `vnp_ResponseCode` = `00` **và** `vnp_TransactionStatus` = `00` |
+| Điểm nối (b) | `PaymentResultService.apply` là nơi duy nhất cập nhật `payment_transactions` và `payments` theo kết quả thanh toán (thành công, thất bại, đến muộn, thành công thứ hai); khóa dòng `payments` bằng `FOR UPDATE`; lặp lại cùng kết quả thì không đổi gì |
+| Adapter (điểm nối a) | Giao diện `PaymentGateway` (`createPaymentUrl`, `refund`, `queryTransaction`); `MockPaymentGateway` (mặc định, cùng bộ ký với VNPay) và `VnpayPaymentGateway` (gọi VNPay qua OpenFeign `VnpayApiClient`); `queryTransaction` cài ở cả hai nhưng 011 không có job hay đường HTTP nào gọi nó |
+| Hoàn tiền (điểm nối c) | `RefundService.requestRefund` (chèn `refunds` `PENDING`, `ON CONFLICT DO NOTHING`), `execute(refundId)` (chạy ngay) và `executeDue(refundId, now)` (theo lịch); `RefundTrigger` gọi lần đầu sau khi commit, `RefundRetryScheduler` quét mỗi 5 giây; `N = 5` lần gọi (tính cả lần đầu), `T = 30 s`; lý do hoàn `CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `CONFIRMATION_TIMEOUT`, `LATE_PAYMENT` |
+| Sự kiện `payment-events` | `PaymentCompleted`, `PaymentFailed`, `PaymentRefunded`, phát bằng outbox của payment-service (cùng mô hình outbox của 010) |
+| order-service nhận sự kiện | `PaymentEventListener`, `PaymentEventHandler`, `OrderPaymentService` dùng `event-consumer-common` (module mới trong `pom.xml` của order-service): `PaymentCompleted` đưa đơn `PENDING_PAYMENT` sang `PENDING_CONFIRMATION` (đặt `payment_status = PAID`, `paid_at`, `confirm_deadline`); `PaymentFailed` hủy đơn `PAYMENT_FAILED`; `PaymentRefunded` đặt `payment_status = REFUNDED`, không đổi `status`, không ghi `order_status_history` |
+| Đặt đơn VNPAY và máy trạng thái | Đơn VNPAY bắt đầu ở `PENDING_PAYMENT` với `payment_deadline` = lúc tạo + X (`ORDER_PAYMENT_TIMEOUT`, mặc định 10 phút); `OrderSystemTransitionService` và `SystemAction` (`PAYMENT_COMPLETED`, `PAYMENT_FAILED`, `PAYMENT_TIMEOUT`, `CONFIRMATION_TIMEOUT`); khách hủy được cả ở `PENDING_PAYMENT`; `complete` của đơn COD đặt `payment_status = PAID` |
+| Bộ hủy đơn quá hạn (order-service) | `OrderExpiryScheduler` (`app.order.expiry.interval`, mặc định 10 s), `OrderExpiryService`, `ExpiryProperties`; hủy đơn `PENDING_PAYMENT` quá `payment_deadline` cộng ân hạn G (`PAYMENT_TIMEOUT`) và đơn `PENDING_CONFIRMATION` quá `confirm_deadline` (`CONFIRMATION_TIMEOUT`, không có G); mỗi đơn một giao dịch, chọn từng đơn bằng `FOR UPDATE SKIP LOCKED`, tối đa 50 đơn mỗi loại mỗi lượt; pool lập lịch 2 luồng; dùng hai chỉ mục có điều kiện đã có từ `V1` |
+| Migration payment-service | `V2__vnpay_late_refund_reason_and_payment_deadline.sql`: `ck_refunds_reason` thêm `LATE_PAYMENT` (4 giá trị), thêm `payments.payment_deadline TIMESTAMPTZ` (cho phép NULL), cập nhật COMMENT; `V3__refunds_payment_id_index.sql`: `idx_refunds_payment` trên `refunds (payment_id)` (thêm sau khi đo `EXPLAIN`) |
+| API Gateway | Route IPN chính thức (đường `/api/payment-service/vnpay/ipn`); `/vnpay/return` **không còn route công khai riêng** (D158): gọi không có token bị `401` (T129), và `vnp_ReturnUrl` trỏ thẳng về trang frontend, không qua Gateway; luật vai trò `CUSTOMER` cho `/api/payment-service/payments` và `/payments/**`; không giới hạn tốc độ ở route IPN (D158) |
+| Phụ thuộc | payment-service thêm `spring-cloud-starter-openfeign` (5.0.4, Feign 13.6.1); order-service thêm `event-consumer-common`; không phiên bản nào ngoài BOM (`docs/phien-ban-cong-nghe.md` mục 12) |
+| Script | `scripts/smoke-011.ps1` (V0–V9, chế độ host và container, thêm `-Expiry` cho V9); `scripts/smoke-008.ps1` sửa hai bước E8, E10; `scripts/clean-test-data.ps1` dùng lại để dọn dữ liệu thử |
+| Kiểm thử tự động | `.\mvnw.cmd clean test` sau Phase 4, một lượt liền mạch (2026-12-15): BUILD SUCCESS, 27 phút 45 giây, **4230 test, 0 lỗi, 0 trượt, 4 bỏ qua**: `discovery-server` 2, `api-gateway` 558, `identity-service` 174, `restaurant-service` 2424, `event-consumer-common` 18, `order-service` 591 (420 → 554 → 591), `payment-service` 463 (bỏ qua 3 của `VnpaySandboxManualTest`, chỉ chạy khi đặt `VNPAY_SANDBOX=1`). Trước 011 là 3636 test |
+| Đột biến (SC-011) | Lấy đúng tên và số từ `giai-thich-kiem-thu.md`: **M1** IPN không kiểm chữ ký; **M2** ký không mã hóa URL; **M3** bỏ đối chiếu số tiền; **M4** điều kiện thành công AND thành OR; **M5** bỏ kiểm trùng; **M6a** bỏ khóa dòng `payments`; **M6b** `complete` bỏ `status = 'PENDING'` (lần đầu sống sót, thêm hai test rồi đỏ); **M7a, M7b, M7c** đổi mã `02`, `04`, `01`; **M8** IPN thất bại đổi thanh toán đã `PAID`; **M9a, M9b** bỏ `ON CONFLICT ... DO NOTHING` và bỏ "chưa từng có lệnh hoàn"; **M10a, M10b** lệch số lần gọi hoàn tiền (4 lần và 2 lần); **M11a, M11b** `PaymentCompleted` bỏ `version` và bỏ `status`; **M12a, M12b, M12c** ngưỡng `<=` thành `<`, bỏ ân hạn G ở `PAYMENT_TIMEOUT`, thêm G vào `CONFIRMATION_TIMEOUT`; **M13a, M13b** bỏ `SKIP LOCKED` ở hai câu chọn; **M14** hồi sinh đơn đã hủy; **M15a** đơn lỗi không vào danh sách loại trừ của lượt (mục thêm ngoài `tasks.md`). Mọi đột biến đều làm test đỏ sau khi hoàn nguyên có mã băm bằng "trước" |
+| `EXPLAIN` (T124) | PostgreSQL 16 trong container tạm, 100.000 dòng mỗi bảng chính; mọi truy vấn của 011 dùng chỉ mục; phát hiện `refunds` thiếu chỉ mục theo `payment_id` nên thêm `V3` (Seq Scan 0,44 ms và 0,62 ms thành Index Scan 0,03 ms và 0,08 ms); truy vấn của bộ hủy đơn quá hạn dùng Index Scan trên hai chỉ mục có điều kiện, không cần `V3` cho order_db |
+| Smoke | Chế độ host (Mock): `.\scripts\smoke-011.ps1 -CheckDb -Expiry` **85/85**, 140 giây. Chế độ container (`docker compose --profile gateway up -d --build`): **85/85**, 128 giây. V9 (hủy đơn quá hạn) đạt ở cả hai chế độ với hạn thử 1 phút và G = 10 giây |
+| Kiểm tay | T127 đến T129 đã làm: lịch hoàn tiền thật (T128, `N = 5`, `T = 30 s`) cho khoảng cách giữa các lần gọi 35,4 s, 29,2 s, 30,4 s, 25,6 s |
+| Dọn dữ liệu thử | `clean-test-data.ps1 -Apply` (có sao lưu) hai lần; lần hai (20:22) xóa 1 tài khoản `smoke*` và dữ liệu `payment_db` của đơn 71–79; sau dọn `payments` 51, `payment_transactions` 0, `refunds` 0, `vnpay_ipn_logs` 2, `outbox_events` 0 |
+
+### 21.2 Quyết định mới
+
+Đầy đủ ở `specs/011-vnpay-hoan-tien-qua-han/research.md` D145–D160 và mục "Lệch so với spec" của `plan.md`. Các điểm cần nhớ:
+
+| Mã | Quyết định |
+| --- | --- |
+| D145 | Chữ ký và tham số theo tài liệu VNPay hiện hành; các điểm tài liệu còn mơ hồ ghi thành U1–U8 trong `ket-qua.md` mục 5 (U1, U2, U5 là giả định chờ T126) |
+| D146 | Bí mật chỉ đọc từ biến môi trường; `vnpay_ipn_logs.query_params` chỉ giữ tham số `vnp_`, tối đa 30, mỗi giá trị cắt 200 ký tự, `vnp_TmnCode` che thành `***`; `last_error` của lệnh hoàn chỉ ghi mã hoặc tên lớp lỗi |
+| D147 | Ba điểm nối cho phần củng cố sau 011 (`cat-giam-pham-vi` mục 7.3.1): `PaymentGateway.queryTransaction`, `PaymentResultService.apply`, `RefundService.execute` và `executeDue`; Mock dùng cùng `VnpaySigner` với VNPay |
+| D148 | Một lớp thuần `VnpaySigner`: chuỗi truy vấn mã hóa bằng `URLEncoder` (US_ASCII) cho `pay` và IPN, chuỗi nối `\|` cho `refund` và `querydr`; kiểm chữ ký so sánh thời gian không đổi |
+| D149 | Mỗi lần lấy liên kết là một giao dịch mới; liên kết hết hạn đúng `payment_deadline`, **không** cộng ân hạn G; chưa có bản ghi `payments` thì `200 PREPARING`, không phải `404` |
+| D150, D151 | IPN chỉ kiểm chữ ký, tìm giao dịch, đối chiếu số tiền rồi gọi `PaymentResultService.apply`; thành công là **AND** của `vnp_ResponseCode` và `vnp_TransactionStatus` (lệch so với spec, ghi ở `plan.md`); IPN thành công đến sau khi đơn đã hủy thì hoàn tiền toàn bộ với lý do `LATE_PAYMENT` |
+| D152 | payment-service nhận `order-events` của đơn VNPAY và tạo `payments` (kèm `payment_deadline` chép từ `OrderCreated`); `OrderCancelled` đến trước `OrderCreated` thì tạo `payments` `CANCELLED` không có hạn; `V2` thêm `LATE_PAYMENT` và `payment_deadline` |
+| D153 | `retry_count` **tính cả lần gọi đầu**: `N = 5` nghĩa là Adapter bị gọi đúng 5 lần, rồi `FAILED`, `payments` giữ `PAID`. Lịch **tuyệt đối**: lần thứ `k` đến hạn tại `requested_at + (k−1)×T`; `T` là nhịp của lịch, không phải khoảng chờ tối thiểu giữa hai lần thử (đo thật có khoảng cách thấp hơn `T`). Không tự tạo lại lệnh hoàn đã `FAILED` |
+| D154, D155 | Hợp đồng `payment-events` và bộ phát outbox của payment-service; order-service nhận bằng Idempotent Consumer, đơn không tồn tại thì bỏ qua có cảnh báo |
+| D156 | Máy trạng thái thêm `SystemAction`; mọi bước là một câu `UPDATE ... WHERE status = :cũ AND version = :v`; `PaymentRefunded` chỉ đổi `payment_status`; đơn đã hủy không được hồi sinh (M14) |
+| D157 | Bộ hủy đơn quá hạn: mỗi đơn một giao dịch, chọn từng đơn bằng `ORDER BY deadline LIMIT 1 FOR UPDATE SKIP LOCKED`; ngưỡng `now ≥ payment_deadline + G` (G mặc định 30 giây, `ORDER_PAYMENT_GRACE`), **ân hạn G chỉ cho `PAYMENT_TIMEOUT`**; `CONFIRMATION_TIMEOUT` dùng hạn lưu trên đơn, không G; X và Y đọc lúc tạo đơn rồi lưu thành hạn trên đơn; đơn lỗi không tính vào `batch-size` và bị loại khỏi lượt chạy đó (M15a) |
+| D158 | Gateway: bỏ `/vnpay/return` khỏi route và đường công khai; giữ không giới hạn tốc độ cho IPN (rủi ro: `vnpay_ipn_logs` đầy, ghi ở hạn chế); thêm luật vai trò cho payment-service |
+| D159 | Chiến lược kiểm thử, đột biến M1–M14 (và M15a), smoke hai chế độ, dọn dữ liệu |
+| D160 | Mọi test hoặc script cũ bị sửa đều nằm trong bảng D160; phụ thuộc mới không có phiên bản nào ngoài BOM (tra ở `docs/phien-ban-cong-nghe.md` mục 10 và 12) |
+| Thêm | Pool lập lịch order-service đặt `spring.task.scheduling.pool.size: 2` để một lượt quét chậm của bộ hủy đơn không làm bộ phát outbox chậm theo (`SchedulingPoolTest`); `ErrorCode.PAYMENT_METHOD_NOT_SUPPORTED` giữ trong enum nhưng không còn phát |
+
+### 21.3 Hạn chế đã biết
+
+Ghi đầy đủ ở `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md` mục 7. Tóm tắt:
+
+- **Lưu ý khi triển khai:** lần đầu bộ hủy đơn quá hạn được bật trên một database đang có đơn tồn đọng, nó hủy **hết** đơn quá hạn trong một lượt. Đã quan sát ngày 2026-12-15 lúc 12:45 UTC: đơn 59 và 66 bị hủy `PAYMENT_TIMEOUT`, đơn 60 và 69 bị hủy `CONFIRMATION_TIMEOUT` (đơn tạo từ 06:20 đến 07:51 UTC). payment-service nhận `OrderCancelled` và tạo bốn `payments` `CANCELLED` không có hạn vì chưa có bản ghi nào. Trước khi bật ở môi trường có dữ liệu cũ, kiểm số đơn quá hạn hoặc chấp nhận hủy hàng loạt.
+- Lệnh hoàn `FAILED` không tự tạo lại và chưa có công cụ chạy lại; trong lúc đó `payments` vẫn `PAID`.
+- Không theo dõi tình trạng tất toán sau khi VNPay nhận lệnh hoàn.
+- Lịch hoàn theo mốc tuyệt đối: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 giây) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng.
+- Route IPN không giới hạn tốc độ nên `vnpay_ipn_logs` có thể đầy; dọn bằng `clean-test-data.ps1` ở dev, Nginx và giới hạn ở tuần 11.
+- Trang giả lập Mock thuộc 012; `paymentDeadline` chưa có trong `OrderDetail` (012 lấy từ `GET /payments/orders/{orderId}`).
+- Bộ hủy đơn quá hạn: một lượt có thể thử lại mỗi đơn lỗi một lần, nên chi phí tăng theo số đơn lỗi; hai luồng của pool lập lịch chỉ đủ cho hai bộ `@Scheduled` hiện có, thêm bộ thứ ba chạy lâu thì phải tăng.
+- Bộ hủy đơn quá hạn chỉ hủy đơn; hoàn kho Flash Sale (UC40.1) chưa làm ở 011.
+- Dữ liệu thử còn lại: `scripts/clean-test-data.ps1` không dọn `order_db` (đơn 59–79 của các khách thử đã xóa khỏi `identity_db`) và `vouchers.used_count`; còn 7 bản ghi `payments` của 5 khách không còn trong `identity_db` (321, 330, 332, 333, 334) và 2 nhật ký IPN mồ côi (ca mã lạ ở smoke V4, không xóa được theo `txn_ref` theo thiết kế).
+- T126 (thử VNPay sandbox thật: `refund`, `querydr`, U1, U2, U5) do sinh viên làm, **chưa xác nhận**; `refund` và `queryTransaction` của cổng VNPay thật chưa tính là xong.
+
+### 21.4 Việc để lại
+
+- **Giao diện thanh toán** (012) và `notification-service`: chưa làm.
+- **Ba việc củng cố sau 011** (`docs/cat-giam-pham-vi.md` mục 7.3; làm sau khi 011 gộp vào `main`, trước 012): (1) `Idempotency-Key` cùng khóa khác thân thì trả `409` (order-service); (2) job đối soát giao dịch treo, dùng lại `PaymentGateway.queryTransaction` và `PaymentResultService.apply` (payment-service); (3) API Admin chạy lại hoàn tiền `FAILED`, dùng lại `RefundService.execute` (payment-service). Ba điểm nối cần cho các việc này đã có ở 011 (mục 7.3.1).
+- **Số migration kế tiếp:** order-service vẫn ở `V2` (011 không thêm), payment-service ở `V3`.
+
+#### Ứng viên bổ sung (chưa vào 7.3)
+
+Hai việc dưới đây là **đề xuất của quá trình review 011**, **chưa** có trong `docs/cat-giam-pham-vi.md` mục 7.3; sinh viên quyết định có đưa vào hay không:
+
+1. **Cột "lần thử kế tiếp" cho lịch hoàn tiền (cần `V4` của payment-service):** tính mốc kế từ lần thử trước (`last_attempt_at + T`) thay vì mốc tuyệt đối `requested_at + (k−1)×T`, hoặc chấp nhận hành vi hiện tại. Cùng nhóm với việc chạy lại hoàn tiền `FAILED`.
+2. **Dọn `order_db` và `vouchers.used_count`** của các khách thử đã xóa khỏi `identity_db` (mở rộng `scripts/clean-test-data.ps1` hoặc làm bằng SQL có sao lưu).
