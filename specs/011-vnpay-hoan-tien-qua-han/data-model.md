@@ -7,6 +7,7 @@ Nguồn chuẩn của cấu trúc bảng là `database/<service>/V*.sql` (Hiến
 | Database | Migration | Nội dung |
 |---|---|---|
 | `payment_db` | **`V2__vnpay_late_refund_reason_and_payment_deadline.sql`** (mới; kiểm ngày 2026-12-09: `database/payment-service/` chỉ có `V1`) | giá trị lý do hoàn `LATE_PAYMENT`; cột `payments.payment_deadline` |
+| `payment_db` | **`V3__refunds_payment_id_index.sql`** (mới, thêm ngày 2026-12-15 sau `EXPLAIN` của T124; mục 6) | chỉ mục `idx_refunds_payment (payment_id)` |
 | `order_db` | **không có** (hiện `V1`, `V2`; số kế tiếp sẽ là `V3` nhưng không cần) | mọi cột và chỉ mục dùng cho 011 đã có từ `V1` (mục 7) |
 
 Không sửa `V1` nào, không sửa `V2` của `order-service`. Hibernate `ddl-auto=validate` giữ nguyên; entity `Payment` thêm trường `paymentDeadline`; các bảng `payment_transactions`, `refunds`, `vnpay_ipn_logs`, `outbox_events` truy cập bằng JDBC (`JdbcTemplate`) như bộ phát outbox, không thêm entity (tránh thêm ràng buộc `validate` cho bảng chỉ có câu SQL điều kiện).
@@ -106,6 +107,17 @@ Dòng `PROCESSED`/`DUPLICATE`/`INVALID_AMOUNT`/`NOT_FOUND` ghi **cùng giao dị
 - `fk_refunds_payment` không `ON DELETE CASCADE`: mã dọn dữ liệu và test phải xóa `refunds` trước `payments`.
 - Chọn lệnh tới hạn của bộ quét: `status = 'PENDING' AND requested_at + retry_count × T <= :now ORDER BY requested_at LIMIT :batch` dùng chỉ mục một phần `idx_refunds_retry (requested_at) WHERE status = 'PENDING'`.
 
+**Chỉ mục của `refunds`:**
+
+| Chỉ mục | Cột | Từ | Dùng cho |
+|---|---|---|---|
+| `uq_refunds_request_id` | `vnp_request_id` (duy nhất) | `V1` | mã yêu cầu hoàn |
+| `uq_refunds_active` | `payment_id` (duy nhất, `WHERE status IN ('PENDING','SUCCESS')`) | `V1` | chặn lệnh hoàn thứ hai |
+| `idx_refunds_retry` | `requested_at` (`WHERE status = 'PENDING'`) | `V1` | bộ quét lệnh tới hạn |
+| `idx_refunds_payment` | `payment_id` (mọi trạng thái) | `V3` | lệnh hoàn mới nhất của thanh toán; "đã từng có lệnh hoàn chưa" |
+
+`V3` chỉ có `CREATE INDEX idx_refunds_payment ON refunds (payment_id)` và chú thích: hai truy vấn cuối bảng không lọc `status` nên không dùng được chỉ mục một phần.
+
 ## 7. `outbox_events` của payment-service (topic `payment-events`)
 
 Cấu trúc `V1` giữ nguyên. Mỗi sự kiện một dòng: `id` = `eventId`, `aggregate_type = 'Payment'`, `aggregate_id` = `orderId` dạng chuỗi (khóa Kafka), `event_type` ∈ {`PaymentCompleted`, `PaymentFailed`, `PaymentRefunded`}, `topic = 'payment-events'`, `payload` JSON theo [contracts/payment-events.md](contracts/payment-events.md), `status = 'PENDING'`. Ghi trong cùng giao dịch với thay đổi trạng thái (FR-142). Bộ phát xử lý như 010 (`PENDING` → `SENT`/`FAILED`, `retry_count`, `last_error`).
@@ -145,6 +157,8 @@ Cấu trúc `V1` giữ nguyên. Mỗi sự kiện một dòng: `id` = `eventId`,
 | giao dịch gần nhất của thanh toán | `idx_payment_transactions_payment (payment_id, created_at DESC)` | `LIMIT 1` |
 | `EXISTS` giao dịch `SUCCESS` của thanh toán | `uq_payment_transactions_success` (một phần) hoặc `idx_payment_transactions_payment` | `EXPLAIN` |
 | lệnh hoàn tới hạn | `idx_refunds_retry` | `EXPLAIN` |
+| lệnh hoàn mới nhất của thanh toán (`PaymentQueryService`) | `idx_refunds_payment` | `EXPLAIN` |
+| thanh toán đã từng có lệnh hoàn (`RefundStore.insertIfNoneEver`) | `idx_refunds_payment` | `EXPLAIN` |
 | đơn quá hạn thanh toán/xác nhận | hai chỉ mục một phần ở mục 8 | `EXPLAIN` trên dữ liệu thử đủ lớn; nếu quét tuần tự thì ghi nhận (không thêm `V3` mà chưa có số đo) |
 
 ## 10. Bất biến cần giữ (cơ sở của các test và đột biến)
