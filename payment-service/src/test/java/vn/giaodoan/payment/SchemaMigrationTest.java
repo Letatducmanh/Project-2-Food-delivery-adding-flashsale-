@@ -30,14 +30,26 @@ class SchemaMigrationTest extends PaymentIntegrationTest {
     }
 
     @Test
-    void flywayAppliedExactlyV1ThenV2Successfully() {
+    void flywayAppliedExactlyV1ToV3Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
-        // 011 thêm V2 (data-model.md mục 2): đúng V1 rồi V2, đều thành công, theo thứ tự
-        assertThat(rows).hasSize(2);
+        // 011 thêm V2 và V3 (data-model.md mục 2): đúng V1, V2, V3, đều thành công, theo thứ tự
+        assertThat(rows).hasSize(3);
         assertThat(rows.get(0)).containsEntry("version", "1").containsEntry("success", true);
         assertThat(rows.get(1)).containsEntry("version", "2").containsEntry("success", true);
+        assertThat(rows.get(2)).containsEntry("version", "3").containsEntry("success", true);
+    }
+
+    @Test
+    void refundsHasAnIndexOnPaymentIdCoveringEveryStatus() {
+        // uq_refunds_active chỉ chứa PENDING/SUCCESS; hai truy vấn theo payment_id không lọc status (V3)
+        List<String> definitions = jdbc.queryForList("SELECT indexdef FROM pg_indexes "
+                + "WHERE schemaname = 'public' AND tablename = 'refunds' AND indexname = 'idx_refunds_payment'",
+                String.class);
+
+        assertThat(definitions).hasSize(1);
+        assertThat(definitions.get(0)).endsWith("USING btree (payment_id)");
     }
 
     @Test
