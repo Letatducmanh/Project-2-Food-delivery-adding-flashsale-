@@ -61,7 +61,7 @@ PostgreSQL 16 trong container tạm (đã xóa; không đụng database dev), sc
 | Việc | Kết quả |
 |---|---|
 | T130 smoke host (`smoke-011.ps1 -CheckDb`, `-CheckDb -Expiry`, `smoke-008.ps1`) | **Đạt**: `smoke-011 -CheckDb -Expiry` 85/85 (V0–V9), `smoke-011 -CheckDb` 57/57 (V0–V8), `smoke-008` 31/31 (bên dưới) |
-| T131 smoke container | **Hoãn** (chạy một lần cùng `-Expiry`; chưa chạy) |
+| T131 smoke container (`smoke-011.ps1 -CheckDb -Expiry`) | **Đạt**: 85/85, 128 s, năm service trong container (đoạn dưới) |
 | `-Expiry`, bước V9 | **Đạt**: 28 kiểm V9 trong 85/85 (bên dưới); hạn ngắn đặt ở host, không phải mặc định |
 | T127 Kafka ngừng | **Đạt** (bên dưới) |
 | T128 hoàn tiền `FAILED` | **Đạt**, kèm một chỗ lệch lời đã sửa (bảng bên dưới) |
@@ -81,6 +81,17 @@ PostgreSQL 16 trong container tạm (đã xóa; không đụng database dev), sc
 | V9d đối chứng: đã trả, quán xác nhận kịp | vẫn `CONFIRMED`/`PAID`, không có `cancelReason`; kiểm 16,1 s sau hạn xác nhận (≥ nhịp quét 10 s) | không bị hủy | – | – |
 
 Đọc số đo: cột "theo `cancelledAt`" là chênh giữa `cancelledAt` của order-service và hạn (`paymentDeadline` của payment-service cho V9a, `confirmDeadline` cho V9b, V9c); cột "thăm dò" là thời điểm script thấy `CANCELLED` bằng vòng hỏi mỗi 0,5 s, nên không nhỏ hơn số theo `cancelledAt`. V9c lớn hơn 3,8 s vì script chỉ bắt đầu chờ V9c sau khi V9a, V9b và kiểm hoàn tiền xong, lúc đó đơn đã bị hủy: số thăm dò của V9c phản ánh thứ tự chạy của script, không phải độ trễ của hệ thống; số đáng tin là số theo `cancelledAt`. Độ trễ phụ thuộc pha của nhịp quét 10 s: V9a nằm trong khoảng `G` đến `G` + 10 s (10–20 s), V9b và V9c trong khoảng 0–10 s; cả ba đều trong cận SC-006. Mỗi ca chỉ đo một lần, chưa lặp.
+
+**T131 smoke chế độ container (2026-12-15, Mock, một lượt)**: sau `docker compose --profile gateway up -d --build` (một lần, build không lỗi), `.\scripts\smoke-011.ps1 -CheckDb -Expiry -Gateway http://localhost:8080 -Eureka http://localhost:8761` thoát `0`, **85 bước, 85 đạt, 0 trượt, 128 s** (V0–V8 57 bước, V9 28 bước). Cấu hình đặt trong tiến trình chạy Compose: `ORDER_PAYMENT_TIMEOUT=1m`, `ORDER_CONFIRM_TIMEOUT=1m`, `ORDER_PAYMENT_GRACE=10s`, `PAYMENT_MOCK_REFUND_MODE=accept`, provider Mock; `VNPAY_HASH_SECRET` ở User scope (không đọc, không in). Compose: payment-service không publish cổng, các biến truyền qua `${...}`. Sau smoke đã dừng đúng năm container ứng dụng (`stop`, không `down`, không đụng postgres, kafka, redis, discovery-server).
+
+| Ca | Kết quả | Từ hạn đến `CANCELLED` theo `cancelledAt` | Thăm dò thấy sau | Cận | Cùng ca ở chế độ host |
+|---|---|---|---|---|---|
+| V9a đơn VNPAY không trả | `CANCELLED`/`PAYMENT_TIMEOUT`, `UNPAID`, có bước `SYSTEM`; không sớm hơn `G` − 1 | 17,9 s | 18,2 s | 35 s | 13,9 s |
+| V9b đã trả, quán không xác nhận | `CANCELLED`/`CONFIRMATION_TIMEOUT`; `REFUNDED` sau 0,2 s; một lệnh hoàn; một `PaymentRefunded` `SENT` | 3,0 s | 13,8 s | 25 s | 9,5 s |
+| V9c COD không xác nhận | `CANCELLED`/`CONFIRMATION_TIMEOUT`, `UNPAID` | 1,6 s | 14,4 s | 25 s | 8,1 s |
+| V9d đối chứng | vẫn `CONFIRMED`/`PAID` sau hạn, kiểm lúc 15,4 s sau hạn xác nhận | không bị hủy | – | – | cũng không bị hủy |
+
+Khác biệt container và host: (1) Các số V9 khác nhau giữa hai lần chỉ do pha của nhịp quét 10 s so với hạn của từng đơn: V9a nằm trong khoảng 10–20 s (`G` đến `G` + 10 s), V9b và V9c trong khoảng 0–10 s; cả hai lần đều trong cận. Mỗi ca chỉ đo một lần trong mỗi chế độ, chưa đủ để so độ trễ giữa hai chế độ. (2) Số "thăm dò thấy sau" của V9b, V9c lớn hơn số theo `cancelledAt` vì script chỉ bắt đầu chờ các ca này sau khi V9a xong, lúc đó đơn đã bị hủy (như ở host). (3) Eureka: các container báo `healthy` trước khi order-service và identity-service hiện trên Eureka (khoảng 40 s sau), và Gateway cần thêm thời gian cập nhật; đã chờ rồi mới chạy smoke. Eureka còn một bản ghi cũ của api-gateway chạy từ host ở trạng thái `DOWN` (không ảnh hưởng, script chỉ đếm bản `UP`). (4) V0–V8 kết quả giống host, kể cả hoàn tiền V6 (0,3 s) và V7 (1,1 s) bằng Mock. Không có khác biệt về hành vi nghiệp vụ. Smoke container dùng Mock, không gọi VNPay thật.
 
 **T127 (2026-12-15)**: đơn 69, chỉ container `kafka` bị `pause` (sinh viên đồng ý), tổng 18,8 s. Trong lúc dừng: IPN thành công HTTP 200 `RspCode 00` (+0,1 s); `PaymentCompleted` `PENDING`, `retry_count = 0`, `last_error` rỗng (+0,1 s và +18,0 s); `payments` `PAID`. Sau `unpause`: `SENT` sau 0,5 s, `retry_count = 0`; đơn `PENDING_CONFIRMATION`/`PAID`; `kafka` `healthy`. FR-140 đạt. Không kiểm trực tiếp việc bộ phát có thử gửi trong lúc dừng.
 
@@ -109,6 +120,8 @@ Sinh viên chạy thật `.\scripts\clean-test-data.ps1 -Apply` (2026-12-15), sa
 | `restaurant_db` và tệp | không đổi | 12 quán, 116 món, 24 giấy tờ |
 
 Xem thử lần hai sau `-Apply`: 0 để xóa. Còn hai nghi vấn, giữ nguyên theo thiết kế: 1 nhật ký IPN mồ côi (ca mã lạ ở V4, `txn_ref` không thuộc giao dịch nào) và khách 321 (3 bản ghi cũ). Chưa dọn: `order_db` (đơn 59–70 của các khách thử đã xóa) và `vouchers.used_count` (mục 7).
+
+**Lần dọn thứ hai (2026-12-15, 20:22, sau smoke `-Expiry`)**: sinh viên chạy `.\scripts\clean-test-data.ps1 -Apply`. Xóa 1 tài khoản `smoke*` (khách 336) và dữ liệu `payment_db` của đơn 71–79: 9 `payments`, 7 `payment_transactions` (theo `CASCADE`), 4 `refunds`, 9 `vnpay_ipn_logs`, 9 `outbox_events` (`Payment`). Sau dọn (đọc lại bằng truy vấn chỉ đọc): `payments` 60→51; `payment_transactions` 0; `refunds` 0; `vnpay_ipn_logs` 2; `outbox_events` 0. Nghi vấn giữ lại theo thiết kế: 7 bản ghi `payments` của 5 khách không còn trong `identity_db` (321, 330, 332, 333, 334) và 2 nhật ký IPN mồ côi (`NOSUCHREF…`, ca mã lạ ở V4 của hai lần chạy smoke, `txn_ref` không thuộc giao dịch nào). Đơn 71–79 còn trong `order_db`; không còn đơn nào ở `PENDING_PAYMENT`/`PENDING_CONFIRMATION` nên bộ quét hủy đơn quá hạn không đụng tới.
 
 Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay thật **chưa tính là xong**. Mock không bị ảnh hưởng.
 
@@ -141,5 +154,5 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 - Không theo dõi tình trạng tất toán sau khi VNPay nhận lệnh hoàn.
 - Lệnh hoàn `FAILED` không tự tạo lại; không có công cụ chạy lại.
 - Lịch hoàn tiền theo mốc tuyệt đối `requested_at + (k−1)×T`: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 s) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng. Ứng viên củng cố sau 011 (cùng nhóm với việc chạy lại hoàn tiền `FAILED`): tính mốc kế từ lần thử trước (`last_attempt_at + T`, cần cột mới nên cần `V4`), hoặc chấp nhận hành vi này. Tệp đang giữ danh sách việc củng cố sau 011 là `docs/cat-giam-pham-vi.md` mục 7.3 (chưa sửa; thêm ở lần đồng bộ T138).
-- `scripts/clean-test-data.ps1` không dọn `order_db` và `vouchers.used_count`: đơn 59–70 của các khách thử còn trong `order_db`, mồ côi vì tài khoản đã bị xóa khỏi `identity_db` (không khóa ngoại giữa hai database). Script cũng không liệt kê đơn dùng voucher của khách thử (thông tin đó chỉ có ở `order_db`).
-- Theo thiết kế, script giữ `processed_events` (155 dòng không đổi) và chỉ đếm là nghi vấn, không xóa: nhật ký IPN có `txn_ref` không thuộc giao dịch nào (còn 1 dòng, ca mã lạ ở V4), sự kiện `Payment` không còn thanh toán. Phần `payment_db` của script (T125) đã chạy thật ngày 2026-12-15 (mục 4).
+- `scripts/clean-test-data.ps1` không dọn `order_db` và `vouchers.used_count`: đơn 59–70 và 71–79 của các khách thử còn trong `order_db`, mồ côi vì tài khoản đã bị xóa khỏi `identity_db` (không khóa ngoại giữa hai database). Script cũng không liệt kê đơn dùng voucher của khách thử (thông tin đó chỉ có ở `order_db`).
+- Theo thiết kế, script giữ `processed_events` (155 dòng không đổi) và chỉ đếm là nghi vấn, không xóa: nhật ký IPN có `txn_ref` không thuộc giao dịch nào (sau lần dọn 20:22 còn 2 dòng, ca mã lạ ở V4 của hai lần chạy smoke), sự kiện `Payment` không còn thanh toán. Sau lần dọn đó `payment_db` có 51 `payments`, trong đó 7 bản ghi của 5 khách không còn ở `identity_db` (321, 330, 332, 333, 334) bị giữ làm nghi vấn. Bốn bản ghi `CANCELLED` của khách 330, 332, 333, 334 (đơn 59, 60, 66, 69) sinh ra lúc 12:45 UTC: bộ hủy đơn quá hạn của order-service chạy lần đầu hủy bốn đơn cũ còn treo (12:45:12 UTC), payment-service nhận `OrderCancelled` và tạo dòng `CANCELLED` (chưa có thì tạo, `VnpayPaymentService`) trong vòng 2 giây. Phần `payment_db` của script (T125) đã chạy thật ngày 2026-12-15 (mục 4).
