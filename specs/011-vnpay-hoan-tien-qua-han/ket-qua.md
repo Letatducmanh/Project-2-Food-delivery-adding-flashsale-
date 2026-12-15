@@ -1,13 +1,12 @@
-# Kết quả: 011 VNPay, hoàn tiền (đơn quá hạn chưa làm)
+# Kết quả: 011 VNPay, hoàn tiền, hủy đơn quá hạn
 
 Ngày 2026-12-15, nhánh `011-vnpay-hoan-tien-qua-han`. Kiểm thử và đột biến: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md).
 
 ## 0. Trạng thái
 
-- **Đã làm:** User Story 1 (trả bằng VNPay/Mock) và User Story 2 (hoàn tiền).
-- **Chưa làm:** User Story 3, **đơn quá hạn tự hủy** (Phase 4, T100–T108; FR-301–FR-307; SC-006, SC-007; M12, M13). Hiện đơn `PENDING_PAYMENT` và `PENDING_CONFIRMATION` **không bao giờ tự hủy**.
-- **Đã chạy thật (2026-12-15, chế độ host, Mock):** smoke (T130, trừ `-Expiry`/V9), kiểm tay T127, T128, T129, dọn dữ liệu thử (T125).
-- **Chưa chạy thật:** smoke container (T131, hoãn chờ Phase 4), `-Expiry`/V9 (Phase 4), thử sandbox (T126).
+- **Đã làm:** User Story 1 (trả bằng VNPay/Mock), User Story 2 (hoàn tiền) và User Story 3, **bộ hủy đơn quá hạn** (Phase 4, T100–T108; FR-301–FR-307; SC-006, SC-007). `order-service` quét định kỳ đơn `PENDING_PAYMENT` quá hạn thanh toán cộng ân hạn `G` (`PAYMENT_TIMEOUT`) và đơn `PENDING_CONFIRMATION` quá hạn xác nhận (`CONFIRMATION_TIMEOUT`, không có ân hạn). Test `order-service`: 591 (mục 1). Đột biến M12 (a, b, c), M13 (a, b) và M15a: đều bị test bắt (bảng ở [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md)).
+- **Đã chạy thật (2026-12-15, chế độ host, Mock):** smoke T130 gồm cả `-Expiry` (V9, mục 4), kiểm tay T127, T128, T129, dọn dữ liệu thử (T125).
+- **Chưa chạy thật:** smoke container (T131; chạy một lần cùng `-Expiry`), thử sandbox (T126).
 
 ## 1. Số test (T132)
 
@@ -61,16 +60,27 @@ PostgreSQL 16 trong container tạm (đã xóa; không đụng database dev), sc
 
 | Việc | Kết quả |
 |---|---|
-| T130 smoke host (`smoke-011.ps1 -CheckDb`, `smoke-008.ps1`) | **Đạt một phần**: `smoke-011` 57/57 (V0–V8), `smoke-008` 31/31; thiếu `-Expiry`, V9 (bên dưới) |
-| T131 smoke container | **Hoãn, chờ Phase 4** (chạy một lần cùng `-Expiry`/V9) |
-| `-Expiry`, bước V9 | **Chưa viết** (Phase 4) |
+| T130 smoke host (`smoke-011.ps1 -CheckDb`, `-CheckDb -Expiry`, `smoke-008.ps1`) | **Đạt**: `smoke-011 -CheckDb -Expiry` 85/85 (V0–V9), `smoke-011 -CheckDb` 57/57 (V0–V8), `smoke-008` 31/31 (bên dưới) |
+| T131 smoke container | **Hoãn** (chạy một lần cùng `-Expiry`; chưa chạy) |
+| `-Expiry`, bước V9 | **Đạt**: 28 kiểm V9 trong 85/85 (bên dưới); hạn ngắn đặt ở host, không phải mặc định |
 | T127 Kafka ngừng | **Đạt** (bên dưới) |
 | T128 hoàn tiền `FAILED` | **Đạt**, kèm một chỗ lệch lời đã sửa (bảng bên dưới) |
 | T129 Gateway chặn | **Đạt**: `401`, `403`, `401` (bên dưới; `PaymentRoutesTest` kiểm tự động) |
 | T125 dọn dữ liệu thử | **Đã chạy thật** (bên dưới) |
 | T126 sandbox: U1, U2, U5 | **Chưa xác nhận** |
 
-**T130 (2026-12-15, chế độ host, Mock)**: `smoke-011.ps1 -CheckDb` thoát `0`, **57 bước, 57 đạt, 0 trượt, 47 s**. Đo: lấy liên kết lần 1 sau 2,8 s; IPN thành công → đơn `PENDING_CONFIRMATION`/`PAID` sau 1,8 s (SC-001 ≤ 10 s); hủy do IPN thất bại 1,1 s; hoàn tiền (V6, V7) 1,8 s. `smoke-008.ps1` (không `-CheckDb`) thoát `0`, **31 kịch bản, 31 đạt, 0 trượt, 13 s**; E8 `PENDING_PAYMENT` và E10 `PAID` đúng sau T076, T077. Khối `-CheckDb` của `smoke-008` không chạy (kiểm outbox `PENDING`, trong khi bộ phát từ 010 chuyển `SENT`; suy ra từ mã). Các lượt trước trượt: hai lượt dừng ở V0 vì `401` khi đăng nhập `mau.quan01` (đã đặt lại mật khẩu 13 tài khoản mẫu ở dev do quên, sao lưu `identity_db` trước); một lượt trượt ở V2 với `415` (lỗi thật, T123b: Gateway chuyển POST không thân thành `Transfer-Encoding: chunked` rỗng; đã sửa `PaymentController`, giữ nguyên `smoke-011.ps1`). Thiếu: `-Expiry` và V9 (Phase 4).
+**T130 (2026-12-15, chế độ host, Mock)**: `smoke-011.ps1 -CheckDb` thoát `0`, **57 bước, 57 đạt, 0 trượt, 47 s**. Đo: lấy liên kết lần 1 sau 2,8 s; IPN thành công → đơn `PENDING_CONFIRMATION`/`PAID` sau 1,8 s (SC-001 ≤ 10 s); hủy do IPN thất bại 1,1 s; hoàn tiền (V6, V7) 1,8 s. `smoke-008.ps1` (không `-CheckDb`) thoát `0`, **31 kịch bản, 31 đạt, 0 trượt, 13 s**; E8 `PENDING_PAYMENT` và E10 `PAID` đúng sau T076, T077. Khối `-CheckDb` của `smoke-008` không chạy (kiểm outbox `PENDING`, trong khi bộ phát từ 010 chuyển `SENT`; suy ra từ mã). Các lượt trước trượt: hai lượt dừng ở V0 vì `401` khi đăng nhập `mau.quan01` (đã đặt lại mật khẩu 13 tài khoản mẫu ở dev do quên, sao lưu `identity_db` trước); một lượt trượt ở V2 với `415` (lỗi thật, T123b: Gateway chuyển POST không thân thành `Transfer-Encoding: chunked` rỗng; đã sửa `PaymentController`, giữ nguyên `smoke-011.ps1`). Phần `-Expiry` và V9 chạy sau Phase 4 (đoạn dưới).
+
+**T130 `-Expiry`, V9 (2026-12-15, chế độ host, Mock, một lượt)**: `.\scripts\smoke-011.ps1 -CheckDb -Expiry` thoát `0`, **85 bước, 85 đạt, 0 trượt, 140 s** (V0–V8 57 bước chạy lại và vẫn đạt, V9 28 bước). Cấu hình: `order-service` với `ORDER_PAYMENT_TIMEOUT=1m`, `ORDER_CONFIRM_TIMEOUT=1m`, `ORDER_PAYMENT_GRACE=10s`, nhịp quét mặc định 10 s; `payment-service` `PAYMENT_MOCK_REFUND_MODE=accept`, provider Mock. Script tự kiểm cấu hình qua dữ liệu đơn: hạn trả V9a = `createdAt` + 60,0 s; hạn xác nhận còn 59 s ở V9b, V9c, V9d. Cận chờ (hạn + `G` + nhịp + 10 s + dung sai 5 s): đơn chưa trả 35 s sau hạn thanh toán; đơn chờ xác nhận 25 s sau hạn xác nhận (không có `G`).
+
+| Ca | Kết quả | Từ hạn đến `CANCELLED` **theo `cancelledAt`** (order-service) | Thăm dò thấy sau | Cận |
+|---|---|---|---|---|
+| V9a đơn VNPAY không trả | `CANCELLED`/`PAYMENT_TIMEOUT`, `paymentStatus` `UNPAID`, lịch sử có bước `CANCELLED` do `SYSTEM` | 13,9 s (không sớm hơn `G` − 1 = 9 s: đạt) | 14,4 s | 35 s |
+| V9b đơn đã trả, quán không xác nhận | `CANCELLED`/`CONFIRMATION_TIMEOUT`; hoàn tiền `REFUNDED` sau 1,1 s; đúng một lệnh hoàn `CONFIRMATION_TIMEOUT`/`SUCCESS`/80000; một `PaymentRefunded` `SENT`, một `PaymentCompleted` | 9,5 s | 10,3 s | 25 s |
+| V9c đơn COD không xác nhận | `CANCELLED`/`CONFIRMATION_TIMEOUT`, `paymentStatus` `UNPAID` | 8,1 s | 11,9 s | 25 s |
+| V9d đối chứng: đã trả, quán xác nhận kịp | vẫn `CONFIRMED`/`PAID`, không có `cancelReason`; kiểm 16,1 s sau hạn xác nhận (≥ nhịp quét 10 s) | không bị hủy | – | – |
+
+Đọc số đo: cột "theo `cancelledAt`" là chênh giữa `cancelledAt` của order-service và hạn (`paymentDeadline` của payment-service cho V9a, `confirmDeadline` cho V9b, V9c); cột "thăm dò" là thời điểm script thấy `CANCELLED` bằng vòng hỏi mỗi 0,5 s, nên không nhỏ hơn số theo `cancelledAt`. V9c lớn hơn 3,8 s vì script chỉ bắt đầu chờ V9c sau khi V9a, V9b và kiểm hoàn tiền xong, lúc đó đơn đã bị hủy: số thăm dò của V9c phản ánh thứ tự chạy của script, không phải độ trễ của hệ thống; số đáng tin là số theo `cancelledAt`. Độ trễ phụ thuộc pha của nhịp quét 10 s: V9a nằm trong khoảng `G` đến `G` + 10 s (10–20 s), V9b và V9c trong khoảng 0–10 s; cả ba đều trong cận SC-006. Mỗi ca chỉ đo một lần, chưa lặp.
 
 **T127 (2026-12-15)**: đơn 69, chỉ container `kafka` bị `pause` (sinh viên đồng ý), tổng 18,8 s. Trong lúc dừng: IPN thành công HTTP 200 `RspCode 00` (+0,1 s); `PaymentCompleted` `PENDING`, `retry_count = 0`, `last_error` rỗng (+0,1 s và +18,0 s); `payments` `PAID`. Sau `unpause`: `SENT` sau 0,5 s, `retry_count = 0`; đơn `PENDING_CONFIRMATION`/`PAID`; `kafka` `healthy`. FR-140 đạt. Không kiểm trực tiếp việc bộ phát có thử gửi trong lúc dừng.
 
@@ -118,7 +128,7 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 
 - `PAYMENT_METHOD_NOT_SUPPORTED` **được giữ trong `ErrorCode`**, từ 011 không còn chỗ nào phát.
 - Nhánh tạm `TEMP-P3` của Phase 2 đã thay hết (T095, T096); tìm trong mã chính: 0 kết quả.
-- Phần thừa do chưa làm Phase 4: `ORDER_PAYMENT_GRACE` đã khai ở `.env.example` và `docker-compose.yml`, `app.order.expiry.enabled` đã có trong `application-test.yml` của order-service; **chưa mã nào đọc**.
+- Bộ hủy đơn quá hạn đã làm (Phase 4): `ORDER_PAYMENT_GRACE` (khai ở `.env.example`, `docker-compose.yml`) và `app.order.expiry.*` do `OrderExpiryService`, `OrderExpiryScheduler`, `ExpiryProperties` của order-service đọc; không còn phần cấu hình thừa. Chạy với hạn ngắn (1 phút) chỉ để thử smoke; mặc định của hệ thống giữ nguyên.
 
 ## 7. Hạn chế đã biết
 

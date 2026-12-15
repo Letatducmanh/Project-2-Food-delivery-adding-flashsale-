@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-  Chạy tự động phần P1 và P2 của specs/011-vnpay-hoan-tien-qua-han/quickstart.md mục 4 (bước V0–V8) qua Gateway thật (T078, T098).
+  Chạy tự động phần P1 và P2 của specs/011-vnpay-hoan-tien-qua-han/quickstart.md mục 4 (bước V0–V8) qua Gateway thật (T078, T098);
+  với công tắc -Expiry chạy thêm phần P3 (bước V9, hủy đơn quá hạn, T107).
 
 .DESCRIPTION
   Điều kiện: hạ tầng Docker Compose đang chạy (postgres, redis, kafka, discovery-server); api-gateway (cổng 8080),
@@ -28,7 +29,25 @@
     - V6 đơn D đã trả bị quán từ chối → hoàn SUCCESS, đơn CANCELLED/REFUNDED; với -CheckDb: đúng một lệnh hoàn.
     - V7 đơn E khách hủy ở PENDING_PAYMENT rồi IPN thành công tới muộn → 00, hoàn LATE_PAYMENT, không PaymentCompleted.
     - V8 đơn COD đi hết vòng đời → PAID; với -CheckDb: payments PAID có paid_at, không có lệnh hoàn.
-  Phần P3 (V9, -Expiry) thêm ở Phase sau.
+    - V9 (CHỈ khi có -Expiry, phần P3, SC-006): hủy đơn quá hạn. Tạo bốn đơn rồi chờ từng đơn tới hạn:
+        V9a đơn VNPAY không trả → CANCELLED, cancelReason PAYMENT_TIMEOUT, trong (hạn thanh toán + G + nhịp quét + 10 giây
+            + dung sai); lịch sử có bước chuyển sang CANCELLED do SYSTEM; paymentStatus vẫn UNPAID; không bị hủy trước hạn + G.
+        V9b đơn VNPAY đã trả (IPN ký bằng khóa trong môi trường) nhưng quán không xác nhận → CANCELLED, CONFIRMATION_TIMEOUT,
+            trong (hạn xác nhận + nhịp quét + 10 giây + dung sai); sau đó paymentStatus sang REFUNDED (hoàn qua OrderCancelled,
+            FR-306; với -CheckDb thêm đúng một lệnh hoàn).
+        V9c đơn COD quá hạn xác nhận → CANCELLED, CONFIRMATION_TIMEOUT, paymentStatus UNPAID.
+        V9d (đối chứng) đơn VNPAY đã trả VÀ quán xác nhận kịp hạn → sau hạn xác nhận + một nhịp quét + dung sai vẫn không bị hủy.
+      Ân hạn G chỉ áp cho hạn THANH TOÁN (V9a); hạn xác nhận (V9b, V9c, V9d) không có ân hạn.
+      Mọi lần chờ là vòng thăm dò có cận trên tính từ hạn thực của đơn (không có Start-Sleep dài cố định). Thời gian thực từ hạn
+      đến CANCELLED (giây, theo cancelledAt của order-service; kèm số đo phát hiện bằng thăm dò) in ở "Số đo và ghi nhận" để ghi
+      vào specs/011-vnpay-hoan-tien-qua-han/ket-qua.md.
+
+  Điều kiện thêm khi có -Expiry (script KHÔNG tự đặt, chỉ kiểm bằng dữ liệu đơn và dừng V9 nếu không khớp):
+    - order-service chạy với ORDER_PAYMENT_TIMEOUT=1m, ORDER_CONFIRM_TIMEOUT=1m, ORDER_PAYMENT_GRACE=10s; nhịp quét mặc định 10 giây
+      (app.order.expiry.interval). Đổi giá trị thì truyền tham số tương ứng (-PaymentTimeoutSeconds, -ConfirmTimeoutSeconds,
+      -GraceSeconds, -SweepSeconds) để cận chờ khớp.
+    - payment-service chạy với PAYMENT_MOCK_REFUND_MODE=accept và PAYMENT_PROVIDER=mock (V9b hoàn tiền bằng Mock).
+    - Một lần chạy có -Expiry mất khoảng hai đến ba phút (V0–V8 cộng V9; V9 tự nó khoảng 100 giây vì bốn đơn chờ song song).
 
   - Email khách thử có hậu tố ngẫu nhiên, khớp mẫu smoke*@example.com nên scripts/clean-test-data.ps1 dọn được tài
     khoản. Mật khẩu sinh ngẫu nhiên, không in ra.
@@ -48,6 +67,24 @@
 .PARAMETER CheckDb
   Mặc định TẮT. Bật thì đọc payment_db (docker compose exec postgres psql, CHỈ ĐỌC) và kiểm topic payment-events.
 
+.PARAMETER Expiry
+  Mặc định TẮT. Bật thì chạy thêm V9 (hủy đơn quá hạn). Cần order-service và payment-service cấu hình như mục "Điều kiện thêm".
+
+.PARAMETER PaymentTimeoutSeconds
+  Chỉ dùng với -Expiry. Hạn thanh toán order-service đang dùng (ORDER_PAYMENT_TIMEOUT), giây. Mặc định 60 (= 1m).
+
+.PARAMETER ConfirmTimeoutSeconds
+  Chỉ dùng với -Expiry. Hạn quán xác nhận order-service đang dùng (ORDER_CONFIRM_TIMEOUT), giây. Mặc định 60 (= 1m).
+
+.PARAMETER GraceSeconds
+  Chỉ dùng với -Expiry. Ân hạn G của hạn thanh toán (ORDER_PAYMENT_GRACE), giây. Mặc định 10.
+
+.PARAMETER SweepSeconds
+  Chỉ dùng với -Expiry. Nhịp quét đơn quá hạn của order-service (app.order.expiry.interval), giây. Mặc định 10.
+
+.PARAMETER ToleranceSeconds
+  Chỉ dùng với -Expiry. Dung sai cộng vào cận chờ (độ trễ mạng, đồng hồ), giây. Mặc định 5.
+
 .PARAMETER MarkdownOut
   Nếu có, ghi bảng kết quả dạng Markdown vào tệp này.
 #>
@@ -57,6 +94,12 @@ param(
     [string]$Eureka = 'http://localhost:8761',
     [string]$SeedPassword = $env:SEED_PASSWORD,
     [switch]$CheckDb,
+    [switch]$Expiry,
+    [ValidateRange(1, 86400)][int]$PaymentTimeoutSeconds = 60,
+    [ValidateRange(1, 86400)][int]$ConfirmTimeoutSeconds = 60,
+    [ValidateRange(1, 3600)][int]$GraceSeconds = 10,
+    [ValidateRange(1, 3600)][int]$SweepSeconds = 10,
+    [ValidateRange(0, 600)][int]$ToleranceSeconds = 5,
     [string]$MarkdownOut = ''
 )
 
@@ -67,6 +110,7 @@ Set-Location $repoRoot
 $OutputEncoding = [System.Text.Encoding]::UTF8
 $runClock = [System.Diagnostics.Stopwatch]::StartNew()
 $fmt = [System.Globalization.CultureInfo]::InvariantCulture
+$expiryExtraSeconds = 10   # "10 giây" của SC-006: thời gian tối đa sau mốc quét để đơn sang CANCELLED
 
 $idGw = "$Gateway/api/identity-service"
 $rsGw = "$Gateway/api/restaurant-service"
@@ -340,6 +384,84 @@ function Test-Refunded([string]$Name, [long]$OrderId, [long]$Total, [string]$Rea
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+# Hàm riêng của V9 (-Expiry): thời điểm, cận chờ, đơn đã trả, chờ đơn bị hủy
+# ---------------------------------------------------------------------------------------------------------------
+
+# Đổi giá trị thời điểm trong JSON (chuỗi ISO-8601 ở PowerShell 5.1, DateTime ở bản mới, hoặc số giây) sang UTC; rỗng → $null.
+function ConvertTo-UtcTime($Value) {
+    if ($null -eq $Value -or "$Value" -eq '') { return $null }
+    if ($Value -is [DateTime]) { return $Value.ToUniversalTime() }
+    if ($Value -is [double] -or $Value -is [decimal] -or $Value -is [long] -or $Value -is [int]) {
+        return [DateTimeOffset]::FromUnixTimeMilliseconds([long]([double]$Value * 1000)).UtcDateTime
+    }
+    $text = ([string]$Value) -replace '(\.\d{7})\d+', '$1'   # .NET đọc tối đa 7 chữ số phần giây
+    return [DateTimeOffset]::Parse($text, $fmt, [System.Globalization.DateTimeStyles]::AssumeUniversal).UtcDateTime
+}
+
+function Format-Sec([double]$Value) { return $Value.ToString('0.0', $fmt) }
+
+# Số giây (làm tròn lên, tối thiểu 1) từ bây giờ đến (hạn + $After): cận trên cho Wait-Until.
+function Get-WaitBudget([datetime]$Deadline, [int]$After) {
+    $left = ($Deadline.AddSeconds($After) - [DateTime]::UtcNow).TotalSeconds
+    return [int][Math]::Max(1, [Math]::Ceiling($left))
+}
+
+# Đặt đơn VNPAY, lấy liên kết (không in), gửi IPN thành công đã ký, chờ ≤ 10 giây tới PENDING_CONFIRMATION/PAID.
+# Trả @{ Id; Total; Detail } (Detail = chi tiết đơn lúc vừa thấy PAID). Hỏng bước nào thì ném lỗi dừng V9.
+function New-PaidVnpayOrder([string]$Name) {
+    $r = New-Order 'VNPAY'
+    Check "Đặt đơn $Name (VNPAY)" '201, PENDING_PAYMENT' $r 201 { param($x) $x.Json.status -eq 'PENDING_PAYMENT' } 'PENDING_PAYMENT'
+    if ($r.Status -ne 201) { throw "Không đặt được đơn $Name; dừng các bước sau." }
+    $paidId = [long]$r.Json.id
+    $paidTotal = [long]$r.Json.totalAmount
+    $link = Get-PaymentLink $paidId
+    $okLink = ($link.Status -eq 201) -and (-not [string]::IsNullOrEmpty($link.TxnRef))
+    Add-Result "Lấy liên kết cho đơn $Name" '201' "$($link.Status)" $okLink
+    if (-not $okLink) { throw "Không có liên kết cho đơn $Name; dừng các bước sau." }
+    $ipn = Send-Ipn (New-IpnParams $link.TxnRef $paidTotal $true)
+    Check "IPN thành công cho đơn $Name" '200, RspCode 00' $ipn 200 { param($x) $x.Json.RspCode -eq '00' } 'RspCode 00'
+    $script:paidDetail = $null
+    $w = Wait-Until 10 {
+        $o = Invoke-Api -Method GET -Url "$osGw/orders/$paidId" -Account $customer
+        if ($null -ne $o.Json) { $script:paidDetail = $o.Json }
+        ($o.Json.status -eq 'PENDING_CONFIRMATION') -and ($o.Json.paymentStatus -eq 'PAID') -and [bool]$o.Json.confirmDeadline
+    }
+    Add-Result "Đơn $Name sang PENDING_CONFIRMATION, PAID, có confirmDeadline" 'PENDING_CONFIRMATION/PAID/có hạn, ≤ 10 giây' ("{0}/{1}, {2} giây" -f $script:paidDetail.status, $script:paidDetail.paymentStatus, (Format-Sec $w.Seconds)) $w.Ok
+    if (-not $w.Ok) { throw "Đơn $Name chưa sang PENDING_CONFIRMATION; dừng các bước sau." }
+    return @{ Id = $paidId; Total = $paidTotal; Detail = $script:paidDetail }
+}
+
+# Kiểm hạn xác nhận còn lại khớp -ConfirmTimeoutSeconds (chứng tỏ order-service chạy đúng ORDER_CONFIRM_TIMEOUT); lệch thì dừng V9.
+function Add-ConfirmWindowResult([string]$Name, $Detail) {
+    $remain = $null
+    if ($null -ne $Detail.confirmRemainingSeconds) { $remain = [long]$Detail.confirmRemainingSeconds }
+    $low = $ConfirmTimeoutSeconds - 20
+    $okWindow = ($null -ne $remain) -and ($remain -le $ConfirmTimeoutSeconds) -and ($remain -ge $low)
+    $shown = if ($null -eq $remain) { 'không có confirmRemainingSeconds' } else { "còn $remain giây" }
+    Add-Result "Cấu hình: hạn xác nhận của đơn $Name khớp ORDER_CONFIRM_TIMEOUT ($ConfirmTimeoutSeconds giây)" "còn lại từ $low đến $ConfirmTimeoutSeconds giây" $shown $okWindow
+    if (-not $okWindow) { throw "Hạn xác nhận của đơn $Name không khớp -ConfirmTimeoutSeconds ${ConfirmTimeoutSeconds}: kiểm ORDER_CONFIRM_TIMEOUT của order-service. Dừng V9." }
+}
+
+# Chờ đơn sang CANCELLED, tối đa tới (hạn + $After giây). Trả @{ Ok; Order; LagLocal; LagServer }:
+# LagLocal = giây từ hạn đến lúc script thấy CANCELLED; LagServer = cancelledAt − hạn (số đo chính, $null nếu thiếu cancelledAt).
+function Wait-OrderCancelled([long]$OrderId, [datetime]$Deadline, [int]$After) {
+    $script:lastOrder = $null
+    $w = Wait-Until (Get-WaitBudget $Deadline $After) {
+        $o = Invoke-Api -Method GET -Url "$osGw/orders/$OrderId" -Account $customer
+        if ($null -ne $o.Json) { $script:lastOrder = $o.Json }
+        ($o.Status -eq 200) -and ($o.Json.status -eq 'CANCELLED')
+    }
+    $detected = [DateTime]::UtcNow
+    $lagServer = $null
+    if ($w.Ok) {
+        $cancelledAt = $null
+        try { $cancelledAt = ConvertTo-UtcTime $script:lastOrder.cancelledAt } catch { $cancelledAt = $null }
+        if ($null -ne $cancelledAt) { $lagServer = ($cancelledAt - $Deadline).TotalSeconds }
+    }
+    return @{ Ok = $w.Ok; Order = $script:lastOrder; LagLocal = ($detected - $Deadline).TotalSeconds; LagServer = $lagServer }
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 # Kịch bản
 # ---------------------------------------------------------------------------------------------------------------
 try {
@@ -564,6 +686,112 @@ try {
         Add-Result 'payments của đơn C: PAID, có paid_at' 'PAID:true' ("{0}, {1:0.0} giây" -f $script:codState, $w.Seconds) $w.Ok
         $refunds = Invoke-PaymentDb "select count(*) from refunds where payment_id = (select id from payments where order_id = $orderC)"
         Add-Result 'Đơn C không có lệnh hoàn' '0' $refunds ($refunds -eq '0')
+    }
+
+    if ($Expiry) {
+        # Cận chờ tính từ hạn thực của từng đơn: thanh toán có ân hạn G, xác nhận không có (research.md D157, SC-006).
+        $afterPay = $GraceSeconds + $SweepSeconds + $expiryExtraSeconds + $ToleranceSeconds
+        $afterConfirm = $SweepSeconds + $expiryExtraSeconds + $ToleranceSeconds
+
+        Section 'V9' 'chuẩn bị bốn đơn thử hết hạn (order-service chạy hạn ngắn)'
+        $measures.Add(("V9 cấu hình giả định: hạn thanh toán {0} giây, hạn xác nhận {1} giây, ân hạn G {2} giây, nhịp quét {3} giây, dung sai {4} giây" -f $PaymentTimeoutSeconds, $ConfirmTimeoutSeconds, $GraceSeconds, $SweepSeconds, $ToleranceSeconds))
+        $measures.Add(("V9 cận chờ: đơn chưa trả ≤ hạn thanh toán + {0} giây (G {1} + nhịp {2} + {3} + dung sai {4}); đơn chờ xác nhận ≤ hạn xác nhận + {5} giây (nhịp {2} + {3} + dung sai {4})" -f $afterPay, $GraceSeconds, $SweepSeconds, $expiryExtraSeconds, $ToleranceSeconds, $afterConfirm))
+
+        # V9a: đơn VNPAY không trả. Hạn thanh toán lấy từ payment-service (paymentDeadline), đối chiếu với createdAt của đơn.
+        $ea = New-Order 'VNPAY'
+        Check 'Đặt đơn V9a (VNPAY, sẽ không trả)' '201, PENDING_PAYMENT, UNPAID' $ea 201 { param($x) ($x.Json.status -eq 'PENDING_PAYMENT') -and ($x.Json.paymentStatus -eq 'UNPAID') } 'PENDING_PAYMENT, UNPAID'
+        if ($ea.Status -ne 201) { throw 'Không đặt được đơn V9a; dừng các bước sau.' }
+        $orderEA = [long]$ea.Json.id
+        $detailEA = Invoke-Api -Method GET -Url "$osGw/orders/$orderEA" -Account $customer
+        $createdEA = $null
+        try { $createdEA = ConvertTo-UtcTime $detailEA.Json.createdAt } catch { $createdEA = $null }
+        $script:payDeadline = $null
+        $w = Wait-Until 15 {
+            $p = Invoke-Api -Method GET -Url "$pyGw/payments/orders/$orderEA" -Account $customer
+            $script:payDeadline = ConvertTo-UtcTime $p.Json.paymentDeadline
+            $null -ne $script:payDeadline
+        }
+        $deadlineEA = $script:payDeadline
+        $spanEA = $null
+        if ($null -ne $createdEA -and $null -ne $deadlineEA) { $spanEA = ($deadlineEA - $createdEA).TotalSeconds }
+        $okSpan = ($null -ne $spanEA) -and ([Math]::Abs($spanEA - $PaymentTimeoutSeconds) -le 2)
+        $spanShown = if ($null -eq $spanEA) { 'không đọc được paymentDeadline hoặc createdAt' } else { (Format-Sec $spanEA) + ' giây' }
+        Add-Result "Cấu hình: hạn trả của đơn V9a khớp ORDER_PAYMENT_TIMEOUT ($PaymentTimeoutSeconds giây)" "paymentDeadline − createdAt = $PaymentTimeoutSeconds giây (±2)" $spanShown $okSpan
+        if (-not $okSpan) { throw "Hạn thanh toán của đơn V9a không khớp -PaymentTimeoutSeconds ${PaymentTimeoutSeconds}: kiểm ORDER_PAYMENT_TIMEOUT của order-service. Dừng V9." }
+
+        # V9b: đơn VNPAY đã trả, quán không xác nhận.
+        $pb = New-PaidVnpayOrder 'V9b'
+        Add-ConfirmWindowResult 'V9b' $pb.Detail
+        $deadlineB = ConvertTo-UtcTime $pb.Detail.confirmDeadline
+
+        # V9c: đơn COD, quán không xác nhận.
+        $ec = New-Order 'COD'
+        Check 'Đặt đơn V9c (COD, quán sẽ không xác nhận)' '201, PENDING_CONFIRMATION' $ec 201 { param($x) $x.Json.status -eq 'PENDING_CONFIRMATION' } 'PENDING_CONFIRMATION'
+        if ($ec.Status -ne 201) { throw 'Không đặt được đơn V9c; dừng các bước sau.' }
+        $orderEC = [long]$ec.Json.id
+        $detailEC = Invoke-Api -Method GET -Url "$osGw/orders/$orderEC" -Account $customer
+        Add-ConfirmWindowResult 'V9c' $detailEC.Json
+        $deadlineC = ConvertTo-UtcTime $detailEC.Json.confirmDeadline
+
+        # V9d (đối chứng): đơn VNPAY đã trả và quán xác nhận ngay, kịp hạn.
+        $pd = New-PaidVnpayOrder 'V9d'
+        Add-ConfirmWindowResult 'V9d' $pd.Detail
+        $deadlineD = ConvertTo-UtcTime $pd.Detail.confirmDeadline
+        $r = Invoke-Api -Url "$osGw/merchant/orders/$($pd.Id)/confirm" -Account $owner
+        Check 'Quán xác nhận đơn V9d kịp hạn' '200, CONFIRMED' $r 200 { param($x) $x.Json.status -eq 'CONFIRMED' } 'CONFIRMED'
+        if ($r.Status -ne 200) { throw 'Quán không xác nhận được đơn V9d; dừng các bước sau.' }
+
+        Section 'V9a' 'đơn không trả → PAYMENT_TIMEOUT (có ân hạn G)'
+        $ra = Wait-OrderCancelled $orderEA $deadlineEA $afterPay
+        $oa = $ra.Order
+        $lagA = if ($null -ne $ra.LagServer) { $ra.LagServer } else { $ra.LagLocal }
+        $lagASource = if ($null -ne $ra.LagServer) { 'theo cancelledAt' } else { 'theo thăm dò, thiếu cancelledAt' }
+        $okA = $ra.Ok -and ($oa.cancelReason -eq 'PAYMENT_TIMEOUT') -and ($lagA -le $afterPay)
+        Add-Result 'Đơn V9a (không trả) sang CANCELLED, PAYMENT_TIMEOUT trong hạn + G + nhịp quét + 10 giây (SC-006)' "CANCELLED/PAYMENT_TIMEOUT, ≤ $afterPay giây sau hạn" ("{0}/{1}, {2} giây sau hạn ({3}); thăm dò thấy sau {4} giây" -f $oa.status, $oa.cancelReason, (Format-Sec $lagA), $lagASource, (Format-Sec $ra.LagLocal)) $okA
+        $measures.Add(("V9a: hạn thanh toán → CANCELLED {0} giây ({1}); thăm dò thấy sau {2} giây; cận {3} giây" -f (Format-Sec $lagA), $lagASource, (Format-Sec $ra.LagLocal), $afterPay))
+        Add-Result 'Đơn V9a không bị hủy trước hạn + ân hạn G (dung sai 1 giây)' ("≥ {0} giây sau hạn" -f ($GraceSeconds - 1)) ("{0} giây sau hạn" -f (Format-Sec $lagA)) ($ra.Ok -and ($lagA -ge ($GraceSeconds - 1)))
+        Add-Result 'Đơn V9a vẫn UNPAID' 'UNPAID' "$($oa.paymentStatus)" ($oa.paymentStatus -eq 'UNPAID')
+        $systemStep = @($oa.timeline | Where-Object { ($_.toStatus -eq 'CANCELLED') -and ($_.actorType -eq 'SYSTEM') })
+        Add-Result 'Lịch sử đơn V9a có bước chuyển sang CANCELLED do SYSTEM' '≥ 1 bước SYSTEM' "$($systemStep.Count) bước" ($systemStep.Count -ge 1)
+
+        Section 'V9b' 'đơn đã trả, quán không xác nhận → CONFIRMATION_TIMEOUT rồi hoàn tiền'
+        $rb = Wait-OrderCancelled $pb.Id $deadlineB $afterConfirm
+        $ob = $rb.Order
+        $lagB = if ($null -ne $rb.LagServer) { $rb.LagServer } else { $rb.LagLocal }
+        $lagBSource = if ($null -ne $rb.LagServer) { 'theo cancelledAt' } else { 'theo thăm dò, thiếu cancelledAt' }
+        $okB = $rb.Ok -and ($ob.cancelReason -eq 'CONFIRMATION_TIMEOUT') -and ($lagB -le $afterConfirm)
+        Add-Result 'Đơn V9b (đã trả, không xác nhận) sang CANCELLED, CONFIRMATION_TIMEOUT trong hạn + nhịp quét + 10 giây (SC-006)' "CANCELLED/CONFIRMATION_TIMEOUT, ≤ $afterConfirm giây sau hạn" ("{0}/{1}, {2} giây sau hạn ({3}); thăm dò thấy sau {4} giây" -f $ob.status, $ob.cancelReason, (Format-Sec $lagB), $lagBSource, (Format-Sec $rb.LagLocal)) $okB
+        $measures.Add(("V9b: hạn xác nhận → CANCELLED {0} giây ({1}); thăm dò thấy sau {2} giây; cận {3} giây" -f (Format-Sec $lagB), $lagBSource, (Format-Sec $rb.LagLocal), $afterConfirm))
+        if ($rb.Ok) { Test-Refunded 'V9b' $pb.Id $pb.Total 'CONFIRMATION_TIMEOUT' 1 }
+        else { Add-Result 'Đơn V9b đã hoàn tiền (bỏ qua vì đơn chưa bị hủy)' 'REFUNDED' 'đơn chưa CANCELLED' $false }
+
+        Section 'V9c' 'đơn COD quá hạn xác nhận → CONFIRMATION_TIMEOUT'
+        $rc = Wait-OrderCancelled $orderEC $deadlineC $afterConfirm
+        $oc = $rc.Order
+        $lagC = if ($null -ne $rc.LagServer) { $rc.LagServer } else { $rc.LagLocal }
+        $lagCSource = if ($null -ne $rc.LagServer) { 'theo cancelledAt' } else { 'theo thăm dò, thiếu cancelledAt' }
+        $okC = $rc.Ok -and ($oc.cancelReason -eq 'CONFIRMATION_TIMEOUT') -and ($lagC -le $afterConfirm)
+        Add-Result 'Đơn V9c (COD, không xác nhận) sang CANCELLED, CONFIRMATION_TIMEOUT trong hạn + nhịp quét + 10 giây (SC-006)' "CANCELLED/CONFIRMATION_TIMEOUT, ≤ $afterConfirm giây sau hạn" ("{0}/{1}, {2} giây sau hạn ({3}); thăm dò thấy sau {4} giây" -f $oc.status, $oc.cancelReason, (Format-Sec $lagC), $lagCSource, (Format-Sec $rc.LagLocal)) $okC
+        $measures.Add(("V9c: hạn xác nhận → CANCELLED {0} giây ({1}); thăm dò thấy sau {2} giây; cận {3} giây" -f (Format-Sec $lagC), $lagCSource, (Format-Sec $rc.LagLocal), $afterConfirm))
+        Add-Result 'Đơn V9c vẫn UNPAID' 'UNPAID' "$($oc.paymentStatus)" ($oc.paymentStatus -eq 'UNPAID')
+
+        Section 'V9d' 'đối chứng: đã trả và quán xác nhận kịp → không bị hủy'
+        # Kiểm sau hạn xác nhận + một nhịp quét + dung sai: ít nhất một lượt quét đã chạy sau hạn mà đơn vẫn nguyên.
+        $targetD = $deadlineD.AddSeconds($SweepSeconds + $ToleranceSeconds)
+        $script:lastOrder = $null
+        $w = Wait-Until (Get-WaitBudget $deadlineD ($SweepSeconds + $ToleranceSeconds + 5)) {
+            $o = Invoke-Api -Method GET -Url "$osGw/orders/$($pd.Id)" -Account $customer
+            if ($null -ne $o.Json) { $script:lastOrder = $o.Json }
+            ($o.Json.status -eq 'CANCELLED') -or ([DateTime]::UtcNow -ge $targetD)
+        }
+        $finalD = Invoke-Api -Method GET -Url "$osGw/orders/$($pd.Id)" -Account $customer
+        $afterDeadlineD = ([DateTime]::UtcNow - $deadlineD).TotalSeconds
+        Check 'Đơn V9d đã trả và đã xác nhận vẫn không bị hủy sau hạn xác nhận' '200, CONFIRMED, PAID, không có cancelReason' $finalD 200 { param($x) ($x.Json.status -eq 'CONFIRMED') -and ($x.Json.paymentStatus -eq 'PAID') -and ($null -eq $x.Json.cancelReason) } 'CONFIRMED, PAID, không có cancelReason'
+        $measures.Add(("V9d: kiểm đơn đã xác nhận {0} giây sau hạn xác nhận (≥ nhịp quét {1} + dung sai {2}); trạng thái {3}" -f (Format-Sec $afterDeadlineD), $SweepSeconds, $ToleranceSeconds, $finalD.Json.status))
+        Add-Result 'V9d: đã chờ đủ một nhịp quét sau hạn trước khi kiểm' ("≥ {0} giây sau hạn" -f $SweepSeconds) ("{0} giây sau hạn" -f (Format-Sec $afterDeadlineD)) ($afterDeadlineD -ge $SweepSeconds)
+    }
+    else {
+        Write-Host '  [bỏ qua] V9 hủy đơn quá hạn (không có -Expiry)' -ForegroundColor Yellow
     }
 } catch {
     Add-Crash "Khối $($script:block)" $_
