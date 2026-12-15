@@ -35,7 +35,7 @@ Mỗi lượt đổi **đúng một chỗ** trong mã chính, chạy test (đỏ
 
 M12 (ba biến thể) và M13 (hai biến thể) xong ở Phase 4, tệp đích `OrderExpiryService.java`; chi tiết ở T121, T122 trong [tasks.md](tasks.md).
 
-**Cách đọc mã băm:** `tr -d '\r' < <tệp> | git hash-object --stdin` (bỏ CR để CRLF trên Windows không đổi kết quả). "Đột biến" khác "trước" nghĩa là tệp đã đổi thật. "Sau" bằng "trước" nghĩa là đã trả đúng từng byte. Tám tệp đích được băm lại quanh lượt `clean test` cuối, đều bằng "trước".
+**Cách đọc mã băm:** `tr -d '\r' < <tệp> | git hash-object --stdin` (bỏ CR để CRLF trên Windows không đổi kết quả). "Đột biến" khác "trước" nghĩa là tệp đã đổi thật. "Sau" bằng "trước" nghĩa là đã trả đúng từng byte. Chín tệp đích (tám tệp của M1–M11, M14 và `OrderExpiryService.java` của M12, M13, M15a) được băm lại sau lượt `clean test` cuối (2026-12-15, 4230 test), đều bằng "trước" (dòng "Băm lại sau chạy lại" ở T132 trong [tasks.md](tasks.md)).
 
 ## 2. Truy vết tiêu chí thành công
 
@@ -46,13 +46,13 @@ M12 (ba biến thể) và M13 (hai biến thể) xong ở Phase 4, tệp đích 
 | SC-003 (10 IPN, một sự kiện) | `PaymentResultConcurrencyTest`; M5, M6 |
 | SC-004 (hủy đua IPN, đúng một lần hoàn) | Bằng chứng chính: `RefundRequestTest`, `LatePaymentTest`, `VnpayCancelledPaidTest`; M9. `RefundRaceTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
 | SC-005 (đúng `N` lần rồi `FAILED`) | `RefundRetryScheduleTest`, `RefundExecutionTest`, `RefundSweeperTest`; M10. `RefundRetryScheduleTest` có thêm ca mô tả lịch tuyệt đối khi quét muộn. Kiểm mắt (T128) đã làm, xem `ket-qua.md` mục 4 |
-| SC-006 (hủy đúng ngưỡng) | `OrderExpiryThresholdTest` (ngưỡng đúng và lệch 1 ms hai phía, `PAYMENT_TIMEOUT` có ân hạn, `CONFIRMATION_TIMEOUT` không); M12. Mốc thời gian thật đo ở smoke V9 (T107, chưa làm) |
+| SC-006 (hủy đúng ngưỡng) | `OrderExpiryThresholdTest` (ngưỡng đúng và lệch 1 ms hai phía, `PAYMENT_TIMEOUT` có ân hạn, `CONFIRMATION_TIMEOUT` không); M12. Mốc thời gian thật đo ở smoke V9 (T107, T130, T131; hạn thử 1 phút, G = 10 giây), tính từ hạn đến `CANCELLED` theo `cancelledAt`: chế độ host V9a 13,9 s (cận 35 s), V9b 9,5 s (cận 25 s), V9c 8,1 s (cận 25 s); chế độ container V9a 17,9 s, V9b 3,0 s, V9c 1,6 s; V9d (đối chứng) không bị hủy ở cả hai chế độ |
 | SC-007 (hai bản cùng chạy, 100 đơn) | `OrderExpiryParallelTest` (mỗi đơn đúng một lần hủy, một `OrderCancelled`) và `OrderExpiryNonBlockingTest` (không chờ dòng bị khóa); M13 (chỉ `NonBlockingTest` giết được, xem mục 3) |
 | SC-008 (khách hủy đua `PaymentCompleted`) | Bằng chứng chính: `OrderPaymentServiceTest`; M11, M14. `OrderPaymentConcurrencyTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
 | SC-009 (test cũ vẫn xanh) | `clean test` toàn dự án và `git diff` so `main` (ket-qua.md mục 2) |
 | SC-010 (không lộ khóa) | `NoSecretLeakTest` (5 ca) |
 | SC-011 (đột biến điểm lõi) | Mục 1 (M1–M14, kể cả ngưỡng quá hạn M12 và `SKIP LOCKED` M13; thêm M15a) |
-| SC-012 (smoke hai chế độ) | **Chưa chạy**; phần quá hạn của smoke chưa viết |
+| SC-012 (smoke hai chế độ) | `.\scripts\smoke-011.ps1 -CheckDb -Expiry` (có V9) đạt **85/85** ở chế độ host (Mock, 140 s) và **85/85** ở chế độ container (`-Gateway http://localhost:8080 -Eureka http://localhost:8761`, 128 s), 2026-12-15. Chi tiết ở `ket-qua.md` mục 4. Phần gọi VNPay thật chưa thử (T126) |
 
 ## 3. Điều test không chứng minh
 

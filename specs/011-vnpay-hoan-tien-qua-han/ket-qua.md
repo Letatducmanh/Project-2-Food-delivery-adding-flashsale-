@@ -6,15 +6,18 @@ Ngày 2026-12-15, nhánh `011-vnpay-hoan-tien-qua-han`. Kiểm thử và đột 
 
 - **Đã làm:** User Story 1 (trả bằng VNPay/Mock), User Story 2 (hoàn tiền) và User Story 3, **bộ hủy đơn quá hạn** (Phase 4, T100–T108; FR-301–FR-307; SC-006, SC-007). `order-service` quét định kỳ đơn `PENDING_PAYMENT` quá hạn thanh toán cộng ân hạn `G` (`PAYMENT_TIMEOUT`) và đơn `PENDING_CONFIRMATION` quá hạn xác nhận (`CONFIRMATION_TIMEOUT`, không có ân hạn). Test `order-service`: 591 (mục 1). Đột biến M12 (a, b, c), M13 (a, b) và M15a: đều bị test bắt (bảng ở [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md)).
 - **Đã chạy thật (2026-12-15, chế độ host, Mock):** smoke T130 gồm cả `-Expiry` (V9, mục 4), kiểm tay T127, T128, T129, dọn dữ liệu thử (T125).
-- **Chưa chạy thật:** smoke container (T131; chạy một lần cùng `-Expiry`), thử sandbox (T126).
+- **Chạy thật ở chế độ container (2026-12-15):** smoke T131 cùng `-Expiry` (mục 4), 85/85.
+- **Chưa chạy thật:** thử sandbox (T126, do sinh viên làm).
 
 ## 1. Số test (T132)
 
-`.\mvnw.cmd clean test`, một lượt liền mạch cả dự án: **BUILD SUCCESS**, 20 phút 18 giây, **4183 test, 0 lỗi, 0 trượt, 4 bỏ qua**.
+**Chạy lại sau Phase 4 (2026-12-15, log `%TEMP%\t132-phase4.log`, kết thúc 21:19):** `.\mvnw.cmd clean test`, một lượt liền mạch cả dự án: **BUILD SUCCESS**, tổng thời gian **27 phút 45 giây**, **4230 test, 0 lỗi, 0 trượt, 4 bỏ qua**. Số từng module ở bảng dưới (tổng cộng các dòng "Tests run" của từng module trong log; module cha `food-delivery-parent` không có test).
+
+Lịch sử: lượt T132 đầu tiên, chạy trước khi có Phase 4: `.\mvnw.cmd clean test`, **BUILD SUCCESS**, 20 phút 18 giây, 4183 test, 0 lỗi, 0 trượt, 4 bỏ qua (order-service 554, payment-service 453).
 
 Sau đó thêm `V3` và một ca vào `SchemaMigrationTest`, rồi chạy lại `.\mvnw.cmd -pl payment-service -am clean test`: `payment-service` 454 test (bỏ qua 3), `event-consumer-common` 18, 0 lỗi.
 
-Sau lần chạy smoke thật phát hiện lỗi `415` (T123b), sửa `PaymentController` và thêm 8 ca (3 trong `PaymentControllerTest`, 5 trong `PaymentLinkChunkedBodyTest`), chạy lại `.\mvnw.cmd -pl payment-service -am clean test`: `payment-service` **462** test (bỏ qua 3), `event-consumer-common` 18, 0 lỗi. Sau đó thêm một ca vào `RefundRetryScheduleTest` (T128): chạy riêng bốn lớp `RefundRetryScheduleTest`, `RefundSweeperTest`, `RefundExecutionTest`, `PaymentPropertiesTest` được 35 test, 0 lỗi; **chưa chạy lại toàn bộ** `payment-service` (kỳ vọng 463). Các module khác không chạy lại (không tệp nào của chúng đổi).
+Sau lần chạy smoke thật phát hiện lỗi `415` (T123b), sửa `PaymentController` và thêm 8 ca (3 trong `PaymentControllerTest`, 5 trong `PaymentLinkChunkedBodyTest`), chạy lại `.\mvnw.cmd -pl payment-service -am clean test`: `payment-service` **462** test (bỏ qua 3), `event-consumer-common` 18, 0 lỗi. Sau đó thêm một ca vào `RefundRetryScheduleTest` (T128): chạy riêng bốn lớp `RefundRetryScheduleTest`, `RefundSweeperTest`, `RefundExecutionTest`, `PaymentPropertiesTest` được 35 test, 0 lỗi; **chưa chạy lại toàn bộ** `payment-service` (kỳ vọng 463; lượt T132 chạy lại sau Phase 4 ở đầu mục này xác nhận 463). Các module khác không chạy lại (không tệp nào của chúng đổi).
 
 | Module | Trước 011 | Sau 011 | Bỏ qua |
 |---|---|---|---|
@@ -23,8 +26,9 @@ Sau lần chạy smoke thật phát hiện lỗi `415` (T123b), sửa `PaymentCo
 | `identity-service` | 174 | 174 | 0 |
 | `restaurant-service` | 2424 | 2424 | 0 |
 | `event-consumer-common` | 18 | 18 | 0 |
-| `order-service` | 420 | 591 (chỉ module này, 2026-12-15, sau Phase 4: 554 + 36 test hủy đơn quá hạn + 1 `SchedulingPoolTest`) | 0 |
-| `payment-service` | 68 | 462 (lần chạy toàn bộ gần nhất) | 3 (`VnpaySandboxManualTest`) |
+| `order-service` | 420 | 591 (sau Phase 4: 554 + 36 test hủy đơn quá hạn + 1 `SchedulingPoolTest`) | 0 |
+| `payment-service` | 68 | 463 | 3 (`VnpaySandboxManualTest`) |
+| **Tổng toàn dự án** | 3636 | **4230** (từ log T132 sau Phase 4) | 4 |
 
 `payment/manual/VnpaySandboxManualTest` **chưa được Git theo dõi**: trên bản đã commit lúc đó, `payment-service` là 451 test, 0 bỏ qua (chưa tính các ca thêm sau đó, chưa commit). Lớp này chỉ chạy khi đặt `VNPAY_SANDBOX=1`; lượt này không đặt, không gọi VNPay.
 
@@ -153,6 +157,50 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 - `paymentDeadline` chưa có trong `OrderDetail`; 012 lấy từ `GET /payments/orders/{orderId}`.
 - Không theo dõi tình trạng tất toán sau khi VNPay nhận lệnh hoàn.
 - Lệnh hoàn `FAILED` không tự tạo lại; không có công cụ chạy lại.
-- Lịch hoàn tiền theo mốc tuyệt đối `requested_at + (k−1)×T`: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 s) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng. Ứng viên củng cố sau 011 (cùng nhóm với việc chạy lại hoàn tiền `FAILED`): tính mốc kế từ lần thử trước (`last_attempt_at + T`, cần cột mới nên cần `V4`), hoặc chấp nhận hành vi này. Tệp đang giữ danh sách việc củng cố sau 011 là `docs/cat-giam-pham-vi.md` mục 7.3 (chưa sửa; thêm ở lần đồng bộ T138).
+- Lịch hoàn tiền theo mốc tuyệt đối `requested_at + (k−1)×T`: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 s) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng. Ứng viên củng cố sau 011 (cùng nhóm với việc chạy lại hoàn tiền `FAILED`): tính mốc kế từ lần thử trước (`last_attempt_at + T`, cần cột mới nên cần `V4`), hoặc chấp nhận hành vi này. Tệp đang giữ danh sách việc củng cố sau 011 là `docs/cat-giam-pham-vi.md` mục 7.3 (chưa sửa ở 011; hai ứng viên bổ sung ghi ở `docs/tien-do-thiet-ke-csdl.md` mục 21.4, và mục 8 dưới đây).
 - `scripts/clean-test-data.ps1` không dọn `order_db` và `vouchers.used_count`: đơn 59–70 và 71–79 của các khách thử còn trong `order_db`, mồ côi vì tài khoản đã bị xóa khỏi `identity_db` (không khóa ngoại giữa hai database). Script cũng không liệt kê đơn dùng voucher của khách thử (thông tin đó chỉ có ở `order_db`).
 - Theo thiết kế, script giữ `processed_events` (155 dòng không đổi) và chỉ đếm là nghi vấn, không xóa: nhật ký IPN có `txn_ref` không thuộc giao dịch nào (sau lần dọn 20:22 còn 2 dòng, ca mã lạ ở V4 của hai lần chạy smoke), sự kiện `Payment` không còn thanh toán. Sau lần dọn đó `payment_db` có 51 `payments`, trong đó 7 bản ghi của 5 khách không còn ở `identity_db` (321, 330, 332, 333, 334) bị giữ làm nghi vấn. Bốn bản ghi `CANCELLED` của khách 330, 332, 333, 334 (đơn 59, 60, 66, 69) sinh ra lúc 12:45 UTC: bộ hủy đơn quá hạn của order-service chạy lần đầu hủy bốn đơn cũ còn treo (12:45:12 UTC), payment-service nhận `OrderCancelled` và tạo dòng `CANCELLED` (chưa có thì tạo, `VnpayPaymentService`) trong vòng 2 giây. Phần `payment_db` của script (T125) đã chạy thật ngày 2026-12-15 (mục 4).
+
+## 8. Chỗ cần đổi trong docs/ chưa sửa trong 011
+
+Ghi ngày 2026-12-15 khi đồng bộ T136–T138. Các tệp dưới đây **không sửa ở 011** (theo quyết định của sinh viên); sinh viên quyết định khi nào sửa. Số dòng là số dòng của tệp tại thời điểm ghi. Hai điểm đã kiểm lại bằng mã: (1) `/vnpay/return` **không còn route công khai riêng** (D158): gọi không có token bị `401` (T129), `vnp_ReturnUrl` trỏ thẳng về trang frontend, không qua Gateway, (2) khi chưa có bản ghi `payments`, `POST /payments/orders/{orderId}/payment-link` trả `200` với `paymentStatus = PREPARING` và `retryAfterSeconds` (không phải `404`; `404 PAYMENT_NOT_FOUND` chỉ dành cho thanh toán của khách khác: `PaymentLinkService.java:52`, `contracts/payment-api.md` dòng 25, 42, 50).
+
+### 8.1 `docs/dac-ta-use-case-chi-tiet-p4.md`
+
+- **UC14, bước 8 (dòng 51):** thêm tên biến cấu hình của X và Y: `ORDER_PAYMENT_TIMEOUT` (mặc định 10 phút), `ORDER_CONFIRM_TIMEOUT` (mặc định 7 phút). Phần "VNPay = `PENDING_PAYMENT`, `payment_deadline` = bây giờ + X" đã khớp mã. Bước 9 (dòng 52): `OrderCreated` mang `paymentDeadline` (D156).
+- **UC15, hậu điều kiện (dòng 78) và bước 2 (dòng 83):** `payments` của đơn VNPAY có thêm `payment_deadline` (cột mới `V2`, chép từ `OrderCreated`).
+- **UC15, bước 4 và 5 (dòng 85–86):** liên kết lấy bằng `POST /payments/orders/{orderId}/payment-link` (Gateway: `/api/payment-service/payments/orders/{orderId}/payment-link`); mỗi lần gọi một `payment_transactions` mới, được gọi nhiều lần đến hết hạn; `expires_at` và `vnp_ExpireDate` lấy theo `payment_deadline` của đơn (**không** cộng ân hạn G), không tính từ lúc bấm. Đoạn "đơn Flash Sale: H phút" không thuộc 011.
+- **UC15, bước 7 và 8 (dòng 88–89):** backend **không có xử lý Return URL**; `/vnpay/return` không còn route công khai riêng ở Gateway (D158; gọi không có token bị `401`, T129); `vnp_ReturnUrl` trỏ thẳng về trang `/thanh-toan/ket-qua` của frontend, không qua Gateway; trang đó hỏi `GET /payments/orders/{orderId}`.
+- **UC15, ngoại lệ 4a (dòng 93):** "payment-service chưa có `payments` thì trả 'đang chuẩn bị'" → ghi rõ: `200` với `paymentStatus = PREPARING` và `retryAfterSeconds` (mặc định 2 giây), không ghi gì, giống hệt cho mọi mã đơn chưa có bản ghi.
+- **UC15, ngoại lệ 6a và E2 (dòng 94 và 97):** hủy bởi UC40 với `PAYMENT_TIMEOUT` khi `now ≥ payment_deadline + G` (G = 30 giây). "Thanh toán lại/thử lại: ĐM-02" → ĐM-02 đã chốt **không làm** (spec 011, Clarifications Q1): `PaymentFailed` hủy đơn ngay, không có đường thử lại.
+- **UC41, bước 1 (dòng 115):** `vnpay_ipn_logs`: `txn_ref` cắt 50 ký tự hoặc NULL; `query_params` chỉ giữ tham số `vnp_`, tối đa 30, mỗi giá trị cắt 200 ký tự, `vnp_TmnCode` che thành `***`.
+- **UC41, bước 5 (dòng 119):** thành công khi `vnp_ResponseCode` = `00` **và** `vnp_TransactionStatus` = `00`; mọi trường hợp khác là thất bại. Cập nhật qua `PaymentResultService.apply` (khóa dòng `payments` bằng `FOR UPDATE`).
+- **UC41, bước 8 (dòng 122):** `PaymentCompleted` chỉ áp khi đơn còn `PENDING_PAYMENT`; `confirm_deadline` đặt tại lúc order-service xử lý (không theo `paidAt`).
+- **UC41, ngoại lệ 5a (dòng 129):** lý do hoàn tiền của IPN đến muộn là `LATE_PAYMENT` (thay "ĐM-05"); hoàn tiền theo lịch tuyệt đối có thử lại; `PaymentRefunded` đặt `orders.payment_status = REFUNDED`, **không** đổi `status`, **không** ghi `order_status_history`.
+- **UC17, bước 6 (dòng 152):** trình tự thật: `refunds` `PENDING` → `SUCCESS`, rồi `payments` `PAID` → `REFUNDED` và phát `PaymentRefunded` trong cùng giao dịch; không phải một bước.
+- **UC17, ngoại lệ E1 (dòng 156):** `retry_count` đếm cả lần gọi đầu (`N = 5` nghĩa là gọi đúng 5 lần); lịch tuyệt đối `requested_at + (k−1)×T` (`T` mặc định 30 giây là nhịp, không phải khoảng chờ tối thiểu); `FAILED` thì `payments` vẫn `PAID`; "Admin xử lý tay" chưa có API (việc củng cố sau 011, `docs/cat-giam-pham-vi.md` mục 7.3 việc 3).
+- **UC25, bước 4 nhánh từ chối (dòng 177):** không đổi nội dung; chỉ ghi chú hoàn tiền dùng chung `RefundService` với lý do `RESTAURANT_REJECTED`.
+
+### 8.2 `docs/dac-ta-use-case-chi-tiet-p5.md`
+
+- **UC40, bước 1 (dòng 192):** chu kỳ mặc định 10 giây (`app.order.expiry.interval`); bật hoặc tắt bằng `app.order.expiry.enabled` (mặc định bật).
+- **UC40, bước 2 (dòng 193):** đơn `PENDING_PAYMENT` bị hủy khi `now ≥ payment_deadline + G` (G = 30 giây, `ORDER_PAYMENT_GRACE`); đơn `PENDING_CONFIRMATION` bị hủy khi `now ≥ confirm_deadline`, **không** có G; mỗi lượt tối đa 50 đơn mỗi loại (`batch-size`). Đơn Flash Sale (H = 5 phút) chưa thuộc 011.
+- **UC40, bước 3 (dòng 194):** mỗi đơn một giao dịch (`TransactionTemplate`); chọn từng đơn bằng `ORDER BY hạn LIMIT 1 FOR UPDATE SKIP LOCKED`; tác nhân `SYSTEM`; đơn lỗi bị loại khỏi phần còn lại của lượt chạy và không tính vào `batch-size`; có nhật ký mã đơn và lý do.
+- **UC40, bước 6 (dòng 197) và hậu điều kiện (dòng 188):** hoàn kho Flash Sale (UC40.1) **chưa làm ở 011**; ghi chú để không đọc nhầm.
+- **UC40, ngoại lệ E2 (dòng 205):** hai instance cùng chạy: `SKIP LOCKED` cộng cập nhật có điều kiện (trạng thái và `version`) bảo đảm mỗi đơn hủy đúng một lần; pool lập lịch 2 luồng (`spring.task.scheduling.pool.size: 2`).
+- **UC40, quy tắc (dòng 206):** "X, Y, H lưu thành hạn chót trên bản ghi" vẫn đúng; ân hạn G đọc lúc chạy từ cấu hình, không lưu trên đơn.
+- **UC40, lưu ý triển khai (thêm):** lần đầu bộ quét được bật trên database có đơn tồn đọng thì hủy hết đơn quá hạn trong một lượt (đã quan sát 2026-12-15 12:45 UTC: đơn 59, 60, 66, 69).
+- **UC16, bước 10 (dòng 165):** "quá hạn thì UC40 hủy đơn và hoàn suất": 011 hủy được đơn `FLASH_SALE` ở `PENDING_PAYMENT`, nhưng hoàn suất chưa làm; ghi "hoàn suất thuộc spec Flash Sale".
+
+### 8.3 `docs/cat-giam-pham-vi.md` mục 7.3
+
+- **Dòng 301:** câu "order-service đang ở `V2`; 011 có thể đã thêm" → "order-service ở `V2` (011 không thêm migration cho order_db); payment-service đã ở `V3` (011 thêm `V2`, `V3`)".
+- **Mục 7.3 (hoặc ngay sau):** hai ứng viên bổ sung từ review 011, **chưa** vào 7.3: cột "lần thử kế tiếp" (kiểu `V4`) cho lịch hoàn tiền, và dọn `order_db` + `vouchers.used_count` của khách thử. Hiện chỉ ghi ở `docs/tien-do-thiet-ke-csdl.md` mục 21.4.
+
+### 8.4 Lỗ hổng có từ 008 (không phải của 011)
+
+`order_db` `V2` (008, `Idempotency-Key`) có ở `docs/tien-do-thiet-ke-csdl.md` mục 18 nhưng **không có** ở `docs/thiet-ke-csdl.md` (mục 3.3, 9.3) và `docs/ma-sql-tao-database.md` (mục 5.6). 011 không sửa; cần một lần đồng bộ riêng.
+
+### 8.5 Trong thư mục spec này
+
+- `giai-thich-kiem-thu.md` (không thuộc `docs/`, chưa sửa ở khối này): mục 2 hàng SC-006 ("Mốc thời gian thật đo ở smoke V9 (T107, chưa làm)") và hàng SC-012 ("Chưa chạy; phần quá hạn của smoke chưa viết") đã lỗi thời: V9 đã viết và chạy ở cả hai chế độ (mục 4 của tệp này, 85/85).
