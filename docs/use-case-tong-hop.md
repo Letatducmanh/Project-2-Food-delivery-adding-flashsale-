@@ -1,6 +1,6 @@
 # Tổng hợp use case – Đồ án 2: Hệ thống giao đồ ăn trực tuyến tích hợp Flash Sale
 
-> **Tài liệu ngữ cảnh cho phiên đặc tả use case.** Cập nhật: 2026-10-28 (bản trước: 2026-10-07).
+> **Tài liệu ngữ cảnh cho phiên đặc tả use case.** Cập nhật: 2026-10-28 (bản trước: 2026-10-07). **Đồng bộ tính năng 011 (2026-12-15):** chỉ sửa các dòng tóm tắt UC14, UC15, UC17, UC40, UC41 (và UC40.2, UC41.1, UC41.2), hai quy tắc ở mục 6 và điểm mở số 3 ở mục 7; đặc tả chi tiết (`dac-ta-use-case-chi-tiet-p4.md`, `p5.md`) chưa sửa.
 > Claude / AI đọc file này: đây là kết quả của phiên phân tích use case (đã chốt với sinh viên). Đọc kèm `ke-hoach-do-an-2.md` (phạm vi, kiến trúc, Nhật ký quyết định đến 2026-10-07) **và `docs/tien-do-thiet-ke-csdl.md` (quyết định từ 2026-10-20 trở đi; khi lệch kế hoạch thì theo file tiến độ)**. Khi phạm vi use case thay đổi, cập nhật các file liên quan.
 > **Thay đổi so với bản 2026-10-07 (đã chốt 2026-10-28):** thêm use case con **UC35.3 Gỡ món khỏi phiên Flash Sale**; Flash Sale chuyển sang hạn mức mua nhiều suất (UC16, UC27); giá trị thời hạn X, Y, H đã chốt; các quy tắc ở mục 6 và điểm còn mở ở mục 7 đã cập nhật. **Biểu đồ phân rã đã vẽ UC35.3 (trang 5, phân hệ Quản trị) và đổi tên UC27.2 (trang 3, phân hệ Nhà hàng) ngày 2026-10-28**; file `use-case-phan-ra.drawio` nằm trên máy sinh viên, PDF `use-case-hinh-ve.pdf` chưa xuất lại.
 
@@ -57,10 +57,10 @@ Chuỗi kế thừa trên biểu đồ: Khách hàng → Người dùng đã đ�
 | UC11 | Nhận thông báo | | Người dùng đã đăng ký (Customer, Merchant) | notification | Must | Tài khoản dùng chung |
 | UC12 | Quản lý địa chỉ giao hàng | | Customer | identity | Must | Khách hàng |
 | UC13 | Quản lý giỏ hàng | Một quán mỗi giỏ, ghi chú từng món | Customer | order | Must | Khách hàng |
-| UC14 | Đặt hàng | | Customer | order | Must | Khách hàng |
-| UC15 | Thanh toán đơn hàng | COD/VNPay | Customer, VNPay | payment | Must | Khách hàng |
+| UC14 | Đặt hàng | Đơn COD bắt đầu ở "chờ quán xác nhận"; đơn VNPay bắt đầu ở "chờ thanh toán" với hạn thanh toán `payment_deadline` = lúc tạo + X | Customer | order | Must | Khách hàng |
+| UC15 | Thanh toán đơn hàng | COD/VNPay; kết quả VNPay do IPN (UC41) quyết định, không lấy từ trang quay về | Customer, VNPay | payment | Must | Khách hàng |
 | UC16 | Săn mua món Flash Sale | Một lượt giữ mỗi món, gồm nhiều suất (≤ hạn mức) | Customer | flashsale, order | Must | Khách hàng |
-| UC17 | Hủy đơn hàng | | Customer | order, payment | Must | Khách hàng |
+| UC17 | Hủy đơn hàng | Hủy được khi đơn "chờ thanh toán" hoặc "chờ quán xác nhận"; đơn VNPay đã trả thì hoàn toàn bộ | Customer | order, payment | Must | Khách hàng |
 | UC18 | Theo dõi trạng thái đơn | Real-time (WebSocket) | Customer | order, notification | Must | Khách hàng |
 | UC19 | Xem lịch sử đơn hàng | Kèm xem chi tiết đơn | Customer | order | Must | Khách hàng |
 | UC20 | Viết đánh giá | Món ăn, nhà hàng | Customer | restaurant | Should | Khách hàng |
@@ -83,8 +83,8 @@ Chuỗi kế thừa trên biểu đồ: Khách hàng → Người dùng đã đ�
 | UC37 | Giám sát đơn hàng | Toàn hệ thống | Admin | order | Should | Quản trị |
 | UC38 | Xem dashboard thống kê | | Admin | order, flashsale | Should | Quản trị |
 | UC39 | Mở/đóng phiên Flash Sale | Tự động | Scheduler | flashsale | Must | Tác vụ tự động |
-| UC40 | Hủy đơn quá hạn | Chưa thanh toán, quán chưa xác nhận; hoàn kho, hoàn tiền | Scheduler | order, flashsale, payment | Must | Tác vụ tự động |
-| UC41 | Xử lý kết quả thanh toán (IPN) | | VNPay | payment | Must | Tác vụ tự động |
+| UC40 | Hủy đơn quá hạn | Chưa thanh toán (có ân hạn G), quán chưa xác nhận; hoàn kho, hoàn tiền. Từ 011: bộ lập lịch của order-service hủy đơn và hoàn tiền; hoàn kho Flash Sale (UC40.1) chưa làm | Scheduler | order, flashsale, payment | Must | Tác vụ tự động |
+| UC41 | Xử lý kết quả thanh toán (IPN) | Thành công khi `vnp_ResponseCode` và `vnp_TransactionStatus` cùng bằng `00`; IPN thành công đến sau khi đơn đã hủy thì hoàn tiền (lý do `LATE_PAYMENT`) | VNPay | payment | Must | Tác vụ tự động |
 | UC42 | Gửi email thông báo | | Email (SMTP) | notification | Should | Tác vụ tự động |
 
 ## 5. Phân rã theo phân hệ
@@ -121,7 +121,7 @@ Tác nhân: Khách hàng nối 8 use case gốc UC12, UC13, UC14, UC16, UC17, UC
 | UC13.2 | Cập nhật số lượng, ghi chú | «extend» UC13 | Ghi chú tự do, không đổi giá |
 | UC13.3 | Xóa món khỏi giỏ | «extend» UC13 | |
 | UC14.1 | Chọn địa chỉ giao hàng | UC14 «include» | Lấy từ UC12 |
-| UC15 | Thanh toán đơn hàng | UC14, UC16 «include» | Hai nhánh: COD (chỉ chọn trả khi nhận) và VNPay (chuyển sang cổng). Đơn Flash Sale chỉ VNPay |
+| UC15 | Thanh toán đơn hàng | UC14, UC16 «include» | Hai nhánh: COD (chỉ chọn trả khi nhận) và VNPay (chuyển sang cổng). Đơn Flash Sale chỉ VNPay. Nhánh VNPay (011): payment-service tạo thanh toán khi nhận `OrderCreated`; khách lấy liên kết thanh toán của đơn (mỗi lần một giao dịch, hết hạn đúng hạn thanh toán của đơn); thanh toán thành công thì đơn sang "chờ quán xác nhận", thất bại thì đơn bị hủy `PAYMENT_FAILED` |
 | UC21 | Áp dụng mã giảm giá | «extend» UC14 | Could |
 | UC19.1 | Xem chi tiết đơn hàng | «extend» UC19 | |
 
@@ -193,9 +193,9 @@ Tác nhân: Bộ lập lịch nối UC39, UC40; VNPay (bên trái) nối UC41; V
 | UC39.1 | Nạp suất bán vào Redis | UC39 «include» | Khi mở phiên (Cache Pre-warming); nạp cả `maxPerCustomer` và `status` của món |
 | UC39.2 | Đối soát tồn kho | UC39 «include» | Khi đóng phiên, đối soát Redis ↔ DB theo **tổng `quantity`** của các lượt giữ chưa hoàn kho |
 | UC40.1 | Hoàn kho suất Flash Sale | «extend» UC40 | Chỉ với đơn Flash Sale; hoàn đúng `quantity` của lượt giữ |
-| UC40.2 | Hoàn tiền qua VNPay | «extend» UC40 | Chỉ khi đơn đã trả VNPay mà quán chưa xác nhận |
-| UC41.1 | Kiểm tra chữ ký giao dịch | UC41 «include» | |
-| UC41.2 | Bỏ qua thông báo trùng | «extend» UC41 | Idempotent Consumer |
+| UC40.2 | Hoàn tiền qua VNPay | «extend» UC40 | Chỉ khi đơn đã trả VNPay mà quán chưa xác nhận. Từ 011, lý do hoàn tiền có bốn giá trị: `CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `CONFIRMATION_TIMEOUT`, `LATE_PAYMENT` (IPN thành công đến sau khi đơn đã hủy) |
+| UC41.1 | Kiểm tra chữ ký giao dịch | UC41 «include» | Kiểm trước mọi bước khác; chữ ký sai trả `97` và không đổi dữ liệu; mọi lần gọi đều ghi nhật ký |
+| UC41.2 | Bỏ qua thông báo trùng | «extend» UC41 | Idempotent Consumer; IPN lặp lại trả `02`, nhật ký `DUPLICATE`, không đổi dữ liệu |
 
 UC42 không có use case con.
 
@@ -210,8 +210,8 @@ Bản đầy đủ ở mục 4 file kế hoạch ("Quy tắc nghiệp vụ đã 
 - **Giỏ hàng:** một quán mỗi giỏ (thêm món quán khác thì hỏi xóa giỏ); ghi chú tự do từng món, không có size/topping; cùng món cùng ghi chú thì tăng số lượng; lưu Redis, tự xóa sau 24 giờ; khi đặt hàng kiểm tra lại quán mở, món còn bán, giá.
 - **Phí giao hàng:** do quán đặt một mức cố định (mặc định 0); đơn Flash Sale tính phí giao như đơn thường.
 - **Thanh toán:** VNPay trả trước → quán xác nhận hoặc từ chối (từ chối thì tự hoàn tiền). COD: quán xác nhận → chuẩn bị → giao → thu tiền.
-- **Thời hạn (chốt 2026-10-28):** đơn VNPay chưa trả sau **X = 10 phút** thì hủy; đơn chưa được quán xác nhận sau **Y = 7 phút** thì hủy và hoàn tiền nếu đã trả; lượt giữ suất Flash Sale hết hạn sau **H = 5 phút** thì hoàn kho. Nằm trong cấu hình, đổi được.
-- **Hủy đơn:** khách chỉ hủy được khi quán chưa xác nhận; đã trả VNPay thì hoàn toàn bộ.
+- **Thời hạn (chốt 2026-10-28):** đơn VNPay chưa trả sau **X = 10 phút** thì hủy; đơn chưa được quán xác nhận sau **Y = 7 phút** thì hủy và hoàn tiền nếu đã trả; lượt giữ suất Flash Sale hết hạn sau **H = 5 phút** thì hoàn kho. Nằm trong cấu hình, đổi được. **Từ 011:** X và Y đọc từ `ORDER_PAYMENT_TIMEOUT` và `ORDER_CONFIRM_TIMEOUT` lúc tạo đơn rồi lưu thành hạn chót trên đơn; thêm **ân hạn G = 30 giây** (`ORDER_PAYMENT_GRACE`) chỉ cho việc hủy đơn quá hạn thanh toán (`PAYMENT_TIMEOUT`), để IPN sát hạn kịp tới; hủy đơn quá hạn xác nhận (`CONFIRMATION_TIMEOUT`) không có ân hạn.
+- **Hủy đơn:** khách chỉ hủy được khi quán chưa xác nhận; đã trả VNPay thì hoàn toàn bộ. **Từ 011:** lý do hoàn tiền có thêm `LATE_PAYMENT`: tiền về muộn so với việc đơn đã hủy (IPN thành công đến sau khi đơn bị hủy, hoặc đơn hủy vì `PAYMENT_TIMEOUT`/`PAYMENT_FAILED` mà thanh toán đã `PAID`) cũng được hoàn toàn bộ.
 - **Flash Sale:** chỉ VNPay trong thời hạn giữ chỗ H; **mỗi khách tối đa một lượt giữ cho mỗi món, mỗi lượt gồm `quantity` suất không vượt hạn mức `max_per_customer` của món** (quán đặt khi đăng ký, mặc định 1); đơn tạo riêng, **chỉ một món**, không qua giỏ, tạo bất đồng bộ qua Kafka; quá hạn hoàn kho; chỉ món đã duyệt mới đăng ký được; các phiên không chồng khung giờ; Admin gỡ món khỏi phiên (UC35.3) thì chặn lượt giữ mới nhưng lượt đã giữ vẫn hợp lệ.
 - **Đánh giá:** chỉ đơn đã hoàn tất, mỗi đơn một lần; chấm sao từng món kèm nhận xét chung; điểm quán = trung bình điểm các món.
 
@@ -219,7 +219,7 @@ Bản đầy đủ ở mục 4 file kế hoạch ("Quy tắc nghiệp vụ đã 
 
 1. ~~Giá trị X, Y phút và thời hạn giữ chỗ Flash Sale~~ **Đã chốt 2026-10-28:** X = 10, Y = 7, H = 5 phút.
 2. **COD bị bùng hàng:** có thêm trạng thái "giao thất bại" và tự khóa quyền đặt COD sau N lần không – chưa chốt.
-3. **Thanh toán lại đơn VNPay chưa trả** từ trang chi tiết đơn (thêm «extend» từ UC15 vào UC19.1) – chưa chốt.
+3. ~~**Thanh toán lại đơn VNPay chưa trả** từ trang chi tiết đơn (thêm «extend» từ UC15 vào UC19.1)~~ **Đã chốt ở spec 011 (ĐM-02):** không làm thanh toán lại. VNPay báo thất bại thì hủy đơn ngay (`PAYMENT_FAILED`), không có đường thử lại và không có nút "thanh toán lại"; khách muốn mua lại thì đặt đơn mới.
 4. Mốc **24 giờ** tự xóa giỏ là giá trị mặc định, có thể đổi.
 5. **Tự động gỡ món khỏi phiên Flash Sale** khi món bị gỡ trên toàn nền tảng (UC32.3) cần sự kiện `DishRemoved` từ restaurant-service sang flashsale-service; chưa có trong danh sách sự kiện (Could). Hiện Admin gỡ thủ công bằng UC35.3.
 

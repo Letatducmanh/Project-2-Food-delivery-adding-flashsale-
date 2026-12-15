@@ -15,6 +15,8 @@ COPY payment-service/pom.xml payment-service/
 # Migration Flyway nằm ngoài module (nguồn duy nhất của cấu trúc bảng); Maven chép vào db/migration lúc build
 # (order-service/pom.xml, khối resources), nên phải có mặt trong tầng build.
 COPY database/order-service database/order-service
+# Thư viện dùng chung (event-consumer-common) được build cùng (-am) nên cần mã nguồn của nó.
+COPY event-consumer-common/src event-consumer-common/src
 COPY order-service/src order-service/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -pl order-service -am package -DskipTests

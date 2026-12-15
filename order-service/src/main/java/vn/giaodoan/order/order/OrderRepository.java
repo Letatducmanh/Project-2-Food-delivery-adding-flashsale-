@@ -34,8 +34,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /**
      * Đổi trạng thái CÓ ĐIỀU KIỆN (research.md D93): chỉ cập nhật khi đơn vẫn ở {@code from} với đúng {@code version}
      * vừa đọc; tăng {@code version}, ghi {@code updated_at} và cột thời điểm của bước (tham số khác {@code null} mới ghi
-     * đè). Hai thao tác cùng lúc: PostgreSQL bắt câu thứ hai chờ khóa dòng rồi kiểm lại điều kiện trên bản mới, nên đúng
-     * một câu đổi được dòng.
+     * đè; từ 011 gồm cả {@code payment_status}, {@code paid_at} và {@code confirm_deadline}, để {@code complete} đơn COD
+     * đặt "đã trả" trong cùng câu, FR-102). Hai thao tác cùng lúc: PostgreSQL bắt câu thứ hai chờ khóa dòng rồi kiểm lại
+     * điều kiện trên bản mới, nên đúng một câu đổi được dòng.
      *
      * @return số dòng đã đổi: 1 thành công, 0 khi trạng thái hoặc {@code version} đã khác
      */
@@ -47,11 +48,45 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + " o.completedAt = COALESCE(:completedAt, o.completedAt),"
             + " o.cancelledAt = COALESCE(:cancelledAt, o.cancelledAt),"
             + " o.cancelReason = COALESCE(:cancelReason, o.cancelReason),"
-            + " o.cancelNote = COALESCE(:cancelNote, o.cancelNote)"
+            + " o.cancelNote = COALESCE(:cancelNote, o.cancelNote),"
+            + " o.paymentStatus = COALESCE(:paymentStatus, o.paymentStatus),"
+            + " o.paidAt = COALESCE(:paidAt, o.paidAt),"
+            + " o.confirmDeadline = COALESCE(:confirmDeadline, o.confirmDeadline)"
             + " WHERE o.id = :id AND o.status = :from AND o.version = :version")
     int transition(@Param("id") long id, @Param("from") OrderStatus from, @Param("version") int version,
             @Param("to") OrderStatus to, @Param("now") Instant now, @Param("confirmedAt") Instant confirmedAt,
             @Param("preparingAt") Instant preparingAt, @Param("deliveringAt") Instant deliveringAt,
             @Param("completedAt") Instant completedAt, @Param("cancelledAt") Instant cancelledAt,
-            @Param("cancelReason") CancelReason cancelReason, @Param("cancelNote") String cancelNote);
+            @Param("cancelReason") CancelReason cancelReason, @Param("cancelNote") String cancelNote,
+            @Param("paymentStatus") PaymentStatus paymentStatus, @Param("paidAt") Instant paidAt,
+            @Param("confirmDeadline") Instant confirmDeadline);
+
+    /**
+     * Bước {@code PAYMENT_COMPLETED} (research.md D155, D156): một câu đổi cả bốn cột của đơn đã trả,
+     * {@code PENDING_PAYMENT} sang {@code PENDING_CONFIRMATION}, {@code payment_status = PAID}, {@code paid_at},
+     * {@code confirm_deadline}. Có điều kiện theo cả {@code status} lẫn {@code version} (FR-161, FR-302): đơn đã sang
+     * trạng thái khác, hoặc {@code version} đã bị bên khác đổi, thì không đổi dòng nào.
+     *
+     * @return số dòng đã đổi: 1 thành công, 0 khi trạng thái hoặc {@code version} đã khác
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Order o SET o.status = vn.giaodoan.order.order.OrderStatus.PENDING_CONFIRMATION,"
+            + " o.paymentStatus = vn.giaodoan.order.order.PaymentStatus.PAID, o.paidAt = :paidAt,"
+            + " o.confirmDeadline = :confirmDeadline, o.updatedAt = :now, o.version = o.version + 1"
+            + " WHERE o.id = :id AND o.status = vn.giaodoan.order.order.OrderStatus.PENDING_PAYMENT"
+            + " AND o.version = :version")
+    int paymentCompleted(@Param("id") long id, @Param("version") int version, @Param("paidAt") Instant paidAt,
+            @Param("confirmDeadline") Instant confirmDeadline, @Param("now") Instant now);
+
+    /**
+     * Bản sao trạng thái tiền khi payment-service báo đã hoàn (FR-166): chỉ đổi {@code payment_status}, không đổi
+     * {@code status}. Có điều kiện để sự kiện nhận lại không tăng {@code version} lần nữa.
+     *
+     * @return số dòng đã đổi: 1 thành công, 0 khi không có đơn hoặc đơn đã {@code REFUNDED}
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Order o SET o.paymentStatus = vn.giaodoan.order.order.PaymentStatus.REFUNDED,"
+            + " o.updatedAt = :now, o.version = o.version + 1"
+            + " WHERE o.id = :id AND o.paymentStatus <> vn.giaodoan.order.order.PaymentStatus.REFUNDED")
+    int markRefunded(@Param("id") long id, @Param("now") Instant now);
 }

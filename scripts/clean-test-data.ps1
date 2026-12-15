@@ -12,9 +12,13 @@
   (danh sách lấy TRƯỚC khi xóa tài khoản ở identity_db; giao dịch payment_db chạy trước giao dịch identity_db), kèm
   payment_transactions của chúng (ON DELETE CASCADE). Bản ghi payments có customer_id không còn trong identity_db.users
   (ví dụ khách thử đã bị xóa ở lần dọn trước) chỉ được liệt kê là NGHI VẤN, KHÔNG bị xóa. Không đụng processed_events
-  (không gắn được với khách; giữ lại để thông điệp cũ không bị xử lý lại), không đụng order_db. Có refunds tham chiếu
-  bản ghi sẽ xóa (spec 011) thì dừng, không xóa gì. payment_db chưa có hoặc chưa có bảng payments (payment-service chưa
-  chạy Flyway) thì bỏ qua phần này.
+  (không gắn được với khách; giữ lại để thông điệp cũ không bị xử lý lại), không đụng order_db.
+
+  Tính năng 011 (T125): cùng giao dịch đó xóa trước, theo đúng thứ tự, vnpay_ipn_logs (txn_ref của các giao dịch thuộc
+  thanh toán sẽ xóa), refunds (theo payment_id) và outbox_events có aggregate_type = 'Payment' của các đơn thuộc thanh
+  toán sẽ xóa. Còn refunds PENDING thì cảnh báo (payment-service đang chạy có thể đang xử lý) nhưng vẫn xóa. Nhật ký IPN
+  có txn_ref không còn giao dịch và sự kiện Payment không còn thanh toán chỉ được đếm là NGHI VẤN, KHÔNG bị xóa.
+  payment_db chưa có hoặc chưa có bảng payments (payment-service chưa chạy Flyway) thì bỏ qua phần này.
 
   Đối tượng bị xóa (chỉ những gì khớp mẫu dưới đây):
     - Tài khoản có email khớp: smoke*@example.com, khach.thu*@example.com, chu.thu*@example.com, khoa.thu*@example.com, dk.*@example.com,
@@ -344,7 +348,14 @@ $paySuspects = @()
 $paySuspectRows = 0
 $payTxCount = 0
 $payRefundCount = 0
-$paymentTables = @('payments', 'payment_transactions', 'refunds', 'processed_events')
+$payRefundByStatus = @()
+$payRefundPending = 0
+$payIpnCount = 0
+$payOutboxCount = 0
+$payOrderIds = "'-'"
+$payOrphanIpn = 0
+$payOrphanOutbox = 0
+$paymentTables = @('payments', 'payment_transactions', 'refunds', 'vnpay_ipn_logs', 'outbox_events', 'processed_events')
 $paymentBefore = $null
 
 Write-Host ''
@@ -360,7 +371,15 @@ else {
     $delPayIds = @($delPays | ForEach-Object { $_.Ma })
     $pList = ConvertTo-InList $delPayIds
     $payTxCount = [long](Get-Scalar 'payment_db' "select count(*) from payment_transactions where payment_id in ($pList)")
-    $payRefundCount = [long](Get-Scalar 'payment_db' "select count(*) from refunds where payment_id in ($pList)")
+    $payRefundByStatus = @((Get-Rows 'payment_db' "select status, count(*) from refunds where payment_id in ($pList) group by status order by status") | ForEach-Object { [pscustomobject]@{ TrangThai = $_[0]; SoDongSeXoa = [long]$_[1] } })
+    $payRefundCount = [long]($payRefundByStatus | Measure-Object SoDongSeXoa -Sum).Sum
+    $payRefundPending = [long]($payRefundByStatus | Where-Object { $_.TrangThai -eq 'PENDING' } | Measure-Object SoDongSeXoa -Sum).Sum
+    $payIpnCount = [long](Get-Scalar 'payment_db' "select count(*) from vnpay_ipn_logs where txn_ref in (select txn_ref from payment_transactions where payment_id in ($pList))")
+    # aggregate_id của sự kiện Payment là mã đơn dạng chuỗi (PaymentEventWriter)
+    $payOrderIds = ConvertTo-QuotedList @($delPays | ForEach-Object { $_.Don })
+    $payOutboxCount = [long](Get-Scalar 'payment_db' "select count(*) from outbox_events where aggregate_type = 'Payment' and aggregate_id in ($payOrderIds)")
+    $payOrphanIpn = [long](Get-Scalar 'payment_db' "select count(*) from vnpay_ipn_logs l where not exists (select 1 from payment_transactions t where t.txn_ref = l.txn_ref)")
+    $payOrphanOutbox = [long](Get-Scalar 'payment_db' "select count(*) from outbox_events o where o.aggregate_type = 'Payment' and not exists (select 1 from payments p where p.order_id::text = o.aggregate_id)")
 
     $userIds = New-Object 'System.Collections.Generic.HashSet[long]'
     foreach ($r in (Get-Rows 'identity_db' 'select id from users')) { [void]$userIds.Add([long]$r[0]) }
@@ -374,9 +393,19 @@ else {
     $byPayStatus = @($delPays | Group-Object TrangThai | Sort-Object Name | ForEach-Object { [pscustomobject]@{ TrangThai = $_.Name; SoLuong = $_.Count; TongTien = ($_.Group | Measure-Object SoTien -Sum).Sum } })
     Write-Table $byPayStatus "Thanh toán SẼ XÓA: $($delPays.Count) (gộp theo trạng thái)"
     Write-Table $delPays "Thanh toán SẼ XÓA – chi tiết ($($delPays.Count))"
-    Write-Table @([pscustomobject]@{ Bang = 'payment_transactions (ON DELETE CASCADE)'; SoDongSeXoa = $payTxCount }, [pscustomobject]@{ Bang = 'refunds (có thì dừng, không xóa)'; SoDongSeXoa = $payRefundCount }) 'Dữ liệu đi kèm của các thanh toán sẽ xóa (payment_db)'
+    Write-Table @(
+        [pscustomobject]@{ Bang = 'vnpay_ipn_logs'; SoDongSeXoa = $payIpnCount }
+        [pscustomobject]@{ Bang = 'refunds'; SoDongSeXoa = $payRefundCount }
+        [pscustomobject]@{ Bang = 'outbox_events (Payment)'; SoDongSeXoa = $payOutboxCount }
+        [pscustomobject]@{ Bang = 'payment_transactions (ON DELETE CASCADE)'; SoDongSeXoa = $payTxCount }
+    ) 'Dữ liệu đi kèm của các thanh toán sẽ xóa (payment_db)'
+    Write-Table $payRefundByStatus 'refunds sẽ xóa, theo trạng thái'
+    if ($payRefundPending -gt 0) {
+        Write-Host "CẢNH BÁO: có $payRefundPending lệnh hoàn PENDING sẽ bị xóa; payment-service đang chạy có thể đang xử lý chúng." -ForegroundColor Yellow
+    }
     Write-Table $paySuspects "NGHI VẤN – thanh toán của khách không còn trong identity_db.users; KHÔNG xóa ($(@($paySuspects).Count) khách, $paySuspectRows bản ghi)"
-    Write-Host ("payment_db hiện có: payments {0}, payment_transactions {1}, refunds {2}, processed_events {3} (processed_events không bị đụng tới)" -f $paymentBefore['payments'], $paymentBefore['payment_transactions'], $paymentBefore['refunds'], $paymentBefore['processed_events'])
+    Write-Host "NGHI VẤN – không xóa: vnpay_ipn_logs có txn_ref không còn giao dịch: $payOrphanIpn; sự kiện Payment không còn thanh toán: $payOrphanOutbox" -ForegroundColor Cyan
+    Write-Host ("payment_db hiện có: payments {0}, payment_transactions {1}, refunds {2}, vnpay_ipn_logs {3}, outbox_events {4}, processed_events {5} (processed_events không bị đụng tới)" -f $paymentBefore['payments'], $paymentBefore['payment_transactions'], $paymentBefore['refunds'], $paymentBefore['vnpay_ipn_logs'], $paymentBefore['outbox_events'], $paymentBefore['processed_events'])
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -449,7 +478,7 @@ Write-Host ''
 Write-Host '================ TÓM TẮT ================' -ForegroundColor Yellow
 Write-Host ("Tài khoản: xóa {0}, giữ {1}   |   Quán: xóa {2}, giữ {3}   |   Tệp: xóa {4} (host) + {5} (volume)" -f $delUsers.Count, $keepUsers.Count, $delRests.Count, $keepRests.Count, $plannedHost.Count, $plannedVol.Count)
 if ($payReady) {
-    Write-Host ("Thanh toán (payment_db): xóa {0} bản ghi payments (+ {1} payment_transactions); nghi vấn giữ lại {2} bản ghi của {3} khách" -f $delPays.Count, $payTxCount, $paySuspectRows, @($paySuspects).Count)
+    Write-Host ("Thanh toán (payment_db): xóa {0} bản ghi payments (+ {1} payment_transactions, {2} refunds, {3} vnpay_ipn_logs, {4} outbox_events); nghi vấn giữ lại {5} bản ghi của {6} khách" -f $delPays.Count, $payTxCount, $payRefundCount, $payIpnCount, $payOutboxCount, $paySuspectRows, @($paySuspects).Count)
 }
 else {
     Write-Host 'Thanh toán (payment_db): bỏ qua (chưa có bảng payments).'
@@ -481,10 +510,6 @@ $ignored = & git check-ignore -q (Join-Path $BackupDir 'x.dump')
 if ($LASTEXITCODE -ne 0) { Write-Host "CẢNH BÁO: $BackupDir chưa nằm trong .gitignore." -ForegroundColor Red; exit 2 }
 
 $cleanPayments = $payReady -and $delPays.Count -gt 0
-if ($cleanPayments -and $payRefundCount -gt 0) {
-    Write-Host "Có $payRefundCount dòng refunds tham chiếu thanh toán sẽ xóa (spec 011); script chưa dọn bảng này. Dừng, chưa xóa gì." -ForegroundColor Red
-    exit 2
-}
 $backupDbs = @('identity_db', 'restaurant_db')
 if ($cleanPayments) { $backupDbs += 'payment_db' }
 
@@ -530,8 +555,13 @@ function Invoke-SqlFile([string]$Db, [string]$Name, [string]$Sql) {
 
 # --- payment_db: TRƯỚC identity_db (lỗi ở đây thì tài khoản thử còn nguyên, chạy lại được) ---------------------------
 if ($cleanPayments) {
+    $payIdList = ConvertTo-InList $delPayIds
+    # Thứ tự: nhật ký IPN phải xóa khi payment_transactions còn (txn_ref lấy từ đó); refunds trước payments (khóa ngoại)
     $sql = @"
-DELETE FROM payments WHERE id IN ($(ConvertTo-InList $delPayIds)) AND customer_id IN ($idList);
+DELETE FROM vnpay_ipn_logs WHERE txn_ref IN (SELECT txn_ref FROM payment_transactions WHERE payment_id IN ($payIdList));
+DELETE FROM refunds        WHERE payment_id IN ($payIdList);
+DELETE FROM outbox_events  WHERE aggregate_type = 'Payment' AND aggregate_id IN ($payOrderIds);
+DELETE FROM payments       WHERE id IN ($payIdList) AND customer_id IN ($idList);
 "@
     Write-Host 'Xóa payment_db ...'
     Invoke-SqlFile 'payment_db' 'clean-payment' $sql

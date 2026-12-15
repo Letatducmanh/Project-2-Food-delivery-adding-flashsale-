@@ -20,6 +20,12 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        # Hai luồng cho @Scheduled: bộ phát outbox bị chặn khi Kafka ngừng (tới delivery.timeout.ms mỗi lượt) không được làm
+        # bộ hủy đơn quá hạn trễ quá cận G + nhịp quét + 10 giây của SC-006 (011)
+        size: 2
   # Redis giữ giỏ hàng và bộ đếm mã đơn (research.md D86, D92). Cổng 6380 là cổng host của Redis trong Docker Compose;
   # Compose đặt lại host và cổng cho container
   data:
@@ -64,6 +70,17 @@ spring:
         request.timeout.ms: 5000
         # Tổng thời gian tối đa cho một thông điệp; cũng là chặn trên của giao dịch giữ khóa dòng outbox (D132)
         delivery.timeout.ms: 10000
+    consumer:
+      # Nhóm bên nhận riêng của order-service; nhóm mới đọc từ đầu topic (tính năng 011, research.md D152)
+      group-id: order-service
+      auto-offset-reset: earliest
+      # Đọc chuỗi rồi tự phân tích JSON trong EventEnvelope: JSON hỏng là lỗi trong phương thức nhận, đi qua cùng bộ xử
+      # lý lỗi, không cần ErrorHandlingDeserializer
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      # Xác nhận đã đọc theo từng thông điệp, sau khi giao dịch xử lý đã commit
+      ack-mode: record
 
 # Resilience4j (research.md D81). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do Feign báo.
 # Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500.
@@ -121,10 +138,22 @@ eureka:
 
 app:
   order:
-    # Hạn quán xác nhận đơn COD (FR-026): chỉ lưu và hiển thị ở 008 (FR-046); phải dương
-    confirm-timeout: 7m
+    # Hạn quán xác nhận Y (FR-026, FR-161): đơn COD tính từ lúc tạo, đơn VNPAY từ lúc được trả; phải dương
+    confirm-timeout: ${ORDER_CONFIRM_TIMEOUT:7m}
+    # Hạn thanh toán X của đơn VNPAY tính từ lúc tạo đơn (FR-101); phải dương
+    payment-timeout: ${ORDER_PAYMENT_TIMEOUT:10m}
     # Múi giờ của ngày trong mã đơn DH + yyMMdd + 4 số (research.md D86)
     code-zone: Asia/Ho_Chi_Minh
+    # Bộ hủy đơn quá hạn (tính năng 011, research.md D157). Sai giá trị thì service không khởi động (ExpiryProperties).
+    expiry:
+      # Tắt ở profile test: test gọi OrderExpiryService.runOnce trực tiếp
+      enabled: true
+      # Lượt sau bắt đầu 10 giây sau khi lượt trước xong (fixedDelay, không chồng lượt)
+      interval: 10s
+      # Tối đa 50 đơn mỗi lượt CHO MỖI loại (chờ thanh toán, chờ xác nhận)
+      batch-size: 50
+      # Ân hạn G sau payment_deadline rồi mới hủy PAYMENT_TIMEOUT (FR-303); không áp cho CONFIRMATION_TIMEOUT
+      payment-grace: ${ORDER_PAYMENT_GRACE:30s}
   # Bộ phát outbox (tính năng 010, research.md D132, D134). Sai giá trị thì service không khởi động (OutboxProperties).
   outbox:
     publisher:
@@ -138,3 +167,8 @@ app:
       max-retries: 10
       # Nhịp ghi cảnh báo tóm tắt các đơn bị giữ sau một dòng FAILED (FR-006, FR-009)
       held-log-interval: 60s
+  # Bên nhận payment-events (tính năng 011, research.md D152): tối đa 3 lần thử, cách nhau 1 giây, rồi vào payment-events.order-service.DLT
+  consumer:
+    retry:
+      interval: 1s
+      max-attempts: 3

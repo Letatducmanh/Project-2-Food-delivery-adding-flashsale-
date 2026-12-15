@@ -21,9 +21,26 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        # Hai luồng cho @Scheduled: bộ quét lệnh hoàn chờ cổng thanh toán chậm không giữ bộ phát outbox (011)
+        size: 2
   kafka:
     # localhost:9094 là listener HOST của Kafka trong Docker Compose; Compose đặt kafka:19092 cho container (research.md D141)
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      # Chỉ đánh SENT khi mọi bản sao đã nhận (như bộ phát của order-service, 010)
+      acks: all
+      properties:
+        # Không ghi trùng do client tự gửi lại (ghi rõ để không phụ thuộc mặc định của client)
+        enable.idempotence: true
+        # Chờ metadata tối đa 5 giây khi Kafka ngừng, để một lượt phát không bị chặn lâu
+        max.block.ms: 5000
+        # Chờ phản hồi của broker tối đa 5 giây cho mỗi yêu cầu
+        request.timeout.ms: 5000
+        # Tổng thời gian tối đa cho một thông điệp; cũng là chặn trên của giao dịch giữ khóa dòng outbox (D132)
+        delivery.timeout.ms: 10000
     consumer:
       # Nhóm bên nhận riêng của payment-service (FR-032); nhóm mới đọc từ đầu topic (research.md D142)
       group-id: payment-service
@@ -53,6 +70,53 @@ eureka:
     prefer-ip-address: true
 
 app:
+  # Bộ phát outbox lên topic payment-events (tính năng 011, research.md D154). Sai giá trị thì service không khởi động.
+  outbox:
+    publisher:
+      # Test của payment-service tắt bằng thuộc tính hệ thống của surefire (pom.xml) và tự bật lại khi cần
+      enabled: true
+      # Lượt sau bắt đầu 1 giây sau khi lượt trước xong (fixedDelay, không chồng lượt)
+      interval: 1s
+      # Tối đa 50 dòng mỗi lượt, mỗi đơn tối đa một dòng (giữ thứ tự trong đơn)
+      batch-size: 50
+      # Lỗi của chính thông điệp tới lần thứ 10 thì FAILED; mất kết nối Kafka không tính
+      max-retries: 10
+      # Nhịp ghi cảnh báo tóm tắt các đơn bị giữ sau một dòng FAILED
+      held-log-interval: 60s
+      # Giới hạn chờ một xác nhận của Kafka trong một lượt phát (FR-112); phải dương
+      ack-wait: 15s
+  payment:
+    # Cổng thanh toán (tính năng 011, research.md D146). mock (mặc định): dựng liên kết như VNPay nhưng trỏ tới địa chỉ không
+    # phân giải được; vnpay: gọi VNPay thật qua OpenFeign. Bí mật chỉ đến từ biến môi trường, KHÔNG viết giá trị vào tệp này.
+    provider: ${PAYMENT_PROVIDER:mock}
+    vnpay:
+      tmn-code: ${VNPAY_TMN_CODE:}
+      hash-secret: ${VNPAY_HASH_SECRET:}
+      pay-url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      # Một địa chỉ cho cả API hoàn tiền (refund) lẫn API truy vấn (querydr) (D145)
+      api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      return-url: ${VNPAY_RETURN_URL:http://localhost:5173/thanh-toan/ket-qua}
+      # vnp_IpAddr của API hoàn tiền và truy vấn: IP máy chủ gọi
+      server-ip: ${VNPAY_SERVER_IP:127.0.0.1}
+      # vnp_OrderType (D145 U8)
+      order-type: other
+    mock:
+      # Tên miền .invalid không phân giải (011 không có trang giả lập)
+      pay-url: https://mock.vnpay.invalid/paymentv2/vpcpay.html
+      # accept hoặc fail
+      refund-mode: ${PAYMENT_MOCK_REFUND_MODE:accept}
+    link:
+      # Gợi ý chờ khi bản ghi thanh toán chưa có (FR-123)
+      retry-after: 2s
+    refund:
+      # N: số lần gọi cổng tối đa cho một lệnh hoàn, tính cả lần đầu
+      max-attempts: 5
+      # T: nhịp của lịch tuyệt đối, lần thử thứ k đến hạn tại requested_at + (k-1)*T (không phải khoảng chờ tối thiểu giữa hai lần)
+      retry-interval: 30s
+      sweep-interval: 5s
+      batch-size: 20
+      connect-timeout: 3s
+      read-timeout: 10s
   consumer:
     retry:
       # Lỗi tạm thời ở bên nhận: tối đa 3 lần thử, cách nhau 1 giây, rồi vào order-events.payment-service.DLT (research.md D138)

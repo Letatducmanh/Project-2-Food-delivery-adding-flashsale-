@@ -47,4 +47,4 @@ Không có thân, trừ `reject`. Mỗi đường: kiểm có đơn (`404`), quy
 
 `reason` bắt buộc, bỏ khoảng trắng hai đầu, 1–255; thiếu, rỗng, dài hơn → `400 VALIDATION_ERROR` tại `reason`. Lỗi thân kiểm **trước** trạng thái.
 
-`confirm` sau `confirmDeadline` vẫn thành công (FR-046). `complete` không đổi `paymentStatus` (vẫn `UNPAID`, FR-047).
+`confirm` sau `confirmDeadline` vẫn thành công (FR-046). `complete` với đơn COD đặt `paymentStatus = PAID` và `paid_at` trong cùng một `UPDATE` (từ tính năng 011, FR-102, ĐM-12; 008 trước đó giữ `UNPAID`, FR-047); đơn VNPAY không đổi vì đã `PAID` từ `PaymentCompleted`.

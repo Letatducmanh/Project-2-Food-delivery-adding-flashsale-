@@ -51,7 +51,10 @@ public abstract class OrderIntegrationTest {
     /** Phân tích JSON trong test (Jackson 3, gói {@code tools.jackson}). */
     protected static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
+    // max_connections 300 (mặc định 100): mỗi ngữ cảnh Spring có pool Hikari riêng (tới 10 kết nối) và các ngữ cảnh khác
+    // nhau về thuộc tính được giữ lại cả JVM; hơn chục ngữ cảnh thì mặc định 100 hết ("too many clients already")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16")
+            .withCommand("postgres", "-c", "max_connections=300");
     private static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:8")).withExposedPorts(6379);
     protected static final FakeRestaurantServer RESTAURANT = FakeRestaurantServer.shared();

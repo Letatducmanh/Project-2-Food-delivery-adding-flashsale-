@@ -33,7 +33,7 @@ Thiếu hoặc sai `X-User-Id` → `401 UNAUTHENTICATED`; sai vai trò → `403 
 | HTTP | `code` | Khi nào | `details` |
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | Trường sai, JSON hỏng, `Idempotency-Key` sai/thiếu (trường `Idempotency-Key`), `page`/`size`/`status` sai | — |
-| 400 | `PAYMENT_METHOD_NOT_SUPPORTED` | `paymentMethod = VNPAY` ("Chưa hỗ trợ thanh toán VNPay") | — |
+| 400 | `PAYMENT_METHOD_NOT_SUPPORTED` | **không còn phát từ 011** (VNPAY đã được hỗ trợ); mã giữ trong danh sách cho tương thích, `ErrorCode` không đổi (trước 011: `paymentMethod = VNPAY`, "Chưa hỗ trợ thanh toán VNPay") | — |
 | 401 | `UNAUTHENTICATED` | Thiếu/sai `X-User-Id` (chỉ khi gọi thẳng, không qua Gateway) | — |
 | 403 | `FORBIDDEN` | Sai vai trò; chủ quán đọc hoặc đổi đơn của quán khác | — |
 | 404 | `ORDER_NOT_FOUND` | Không có đơn; **khách** xem/hủy đơn của khách khác | — |
@@ -68,7 +68,7 @@ Tham số `page` (từ 0, mặc định 0), `size` (1–100, mặc định 20); 
 
 ## 5. Trạng thái và nhãn
 
-`status`: `PENDING_PAYMENT`, `PENDING_CONFIRMATION`, `CONFIRMED`, `PREPARING`, `DELIVERING`, `COMPLETED`, `CANCELLED`. `paymentStatus`: `UNPAID`, `PAID`, `REFUNDED`. `cancelReason`: `CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `PAYMENT_FAILED`, `PAYMENT_TIMEOUT`, `CONFIRMATION_TIMEOUT`. Nhãn tiếng Việt do giao diện ánh xạ (`frontend/src/lib/status.ts`), không trả từ service.
+`status`: `PENDING_PAYMENT`, `PENDING_CONFIRMATION`, `CONFIRMED`, `PREPARING`, `DELIVERING`, `COMPLETED`, `CANCELLED`. `paymentStatus`: `UNPAID`, `PAID`, `REFUNDED`. `cancelReason`: `CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `PAYMENT_FAILED`, `PAYMENT_TIMEOUT`, `CONFIRMATION_TIMEOUT`. Từ 011: `paymentStatus = REFUNDED` do sự kiện `PaymentRefunded` đặt và **không đổi `status`**; ba `cancelReason` `PAYMENT_FAILED`, `PAYMENT_TIMEOUT`, `CONFIRMATION_TIMEOUT` nay được ghi thật. Nhãn tiếng Việt do giao diện ánh xạ (`frontend/src/lib/status.ts`), không trả từ service.
 
 ## 6. Chi tiết đơn (`OrderDetail`, dùng chung cho khách và quán)
 

@@ -51,6 +51,10 @@ public class Payment {
     @Column(name = "refunded_at")
     private Instant refundedAt;
 
+    /** Hạn thanh toán VNPay (bản sao {@code orders.payment_deadline} từ {@code OrderCreated}); {@code null} với COD. */
+    @Column(name = "payment_deadline")
+    private Instant paymentDeadline;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -98,6 +102,10 @@ public class Payment {
 
     public Instant getRefundedAt() {
         return refundedAt;
+    }
+
+    public Instant getPaymentDeadline() {
+        return paymentDeadline;
     }
 
     public Instant getCreatedAt() {

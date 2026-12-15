@@ -20,7 +20,7 @@ class OrderStateMachineTest {
     private record Expected(OrderStatus to, CancelReason reason, String event) {
     }
 
-    /** Đúng sáu cặp hợp lệ của data-model.md mục 2. */
+    /** Đúng bảy cặp hợp lệ của {@link OrderAction}: sáu cặp của 008 và khách hủy đơn {@code PENDING_PAYMENT} (011, D156). */
     private static final Map<String, Expected> VALID = Map.of(
             key(OrderStatus.PENDING_CONFIRMATION, OrderAction.CONFIRM),
             new Expected(OrderStatus.CONFIRMED, null, OrderEventWriter.CONFIRMED),
@@ -33,6 +33,8 @@ class OrderStateMachineTest {
             key(OrderStatus.DELIVERING, OrderAction.COMPLETE),
             new Expected(OrderStatus.COMPLETED, null, OrderEventWriter.COMPLETED),
             key(OrderStatus.PENDING_CONFIRMATION, OrderAction.CANCEL),
+            new Expected(OrderStatus.CANCELLED, CancelReason.CUSTOMER_CANCELLED, OrderEventWriter.CANCELLED),
+            key(OrderStatus.PENDING_PAYMENT, OrderAction.CANCEL),
             new Expected(OrderStatus.CANCELLED, CancelReason.CUSTOMER_CANCELLED, OrderEventWriter.CANCELLED));
 
     private static String key(OrderStatus from, OrderAction action) {
@@ -66,12 +68,12 @@ class OrderStateMachineTest {
     }
 
     @Test
-    void exactlySixPairsOutOfFortyTwoAreValid() {
+    void exactlySevenPairsOutOfFortyTwoAreValid() {
         long valid = everyPair().filter(args -> OrderStateMachine
                 .transition((OrderStatus) args.get()[0], (OrderAction) args.get()[1]).isPresent()).count();
 
         assertThat(OrderStatus.values().length * OrderAction.values().length).isEqualTo(42);
-        assertThat(valid).isEqualTo(6);
+        assertThat(valid).isEqualTo(7);
     }
 
     @Test
@@ -83,13 +85,14 @@ class OrderStateMachineTest {
     }
 
     @Test
-    void rejectAndCancelOnlyFromPendingConfirmation() {
+    void rejectOnlyFromPendingConfirmationAndCancelFromPendingPaymentOrConfirmation() {
         for (OrderStatus from : OrderStatus.values()) {
-            boolean pending = from == OrderStatus.PENDING_CONFIRMATION;
+            boolean pendingConfirmation = from == OrderStatus.PENDING_CONFIRMATION;
+            boolean cancellable = pendingConfirmation || from == OrderStatus.PENDING_PAYMENT;
             assertThat(OrderStateMachine.transition(from, OrderAction.REJECT).isPresent()).as(from.name())
-                    .isEqualTo(pending);
+                    .isEqualTo(pendingConfirmation);
             assertThat(OrderStateMachine.transition(from, OrderAction.CANCEL).isPresent()).as(from.name())
-                    .isEqualTo(pending);
+                    .isEqualTo(cancellable);
         }
     }
 

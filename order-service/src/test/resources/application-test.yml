@@ -10,8 +10,14 @@ spring:
   kafka:
     admin:
       auto-create: false
+    listener:
+      # Tính năng 011: bên nhận payment-events không tự chạy ở test cũ (cần Kafka); PaymentEventConsumerWiringTest bật lại
+      auto-startup: false
 
 app:
   outbox:
     publisher:
+      enabled: false
+  order:
+    expiry:
       enabled: false

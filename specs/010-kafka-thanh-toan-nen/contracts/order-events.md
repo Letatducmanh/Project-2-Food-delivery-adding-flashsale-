@@ -23,6 +23,10 @@ Trường chung và trường thêm theo loại: xem hợp đồng 008. Trườn
 | `paymentMethod` | `OrderCreated`, `OrderCompleted`, `OrderCancelled` | `COD` hoặc `VNPAY` |
 | `orderCode`, `customerId`, `totalAmount` | khi cần **tạo** bản ghi thanh toán (FR-033, FR-038) | `orderCode` không rỗng và **không quá 20 ký tự** (khớp `payments.order_code VARCHAR(20)`); `customerId` là số nguyên dương; `totalAmount` > 0 |
 | `occurredAt` | `OrderCompleted` khi chuyển hoặc tạo `PAID` | thời điểm ISO-8601 |
+| `paymentDeadline` | `OrderCreated` của đơn VNPAY (011) | thời điểm ISO-8601 |
+| `cancelReason` | `OrderCancelled` của đơn VNPAY (011) | một trong năm giá trị: `CUSTOMER_CANCELLED`, `RESTAURANT_REJECTED`, `PAYMENT_FAILED`, `PAYMENT_TIMEOUT`, `CONFIRMATION_TIMEOUT` |
+
+Hai hàng `paymentDeadline` và `cancelReason` là **kiểm bên nhận** (011), không đổi trường của sự kiện.
 
 Thiếu hoặc sai → thông điệp hỏng (mục 3).
 
@@ -30,7 +34,7 @@ Thiếu hoặc sai → thông điệp hỏng (mục 3).
 
 | Nhóm bên nhận | Service | Loại xử lý | Loại bỏ qua (vẫn ghi `processed_events`) |
 |---|---|---|---|
-| `payment-service` | payment-service | `OrderCreated`, `OrderCompleted`, `OrderCancelled` của đơn COD (research D139) | `OrderConfirmed`, `OrderDelivering`, loại lạ, mọi sự kiện của đơn VNPay (log `WARN` cho VNPay) |
+| `payment-service` | payment-service | `OrderCreated`, `OrderCompleted`, `OrderCancelled` của đơn COD (research D139) và của đơn VNPAY (011, research D152) | `OrderConfirmed`, `OrderDelivering`, loại lạ; `OrderCompleted` của đơn VNPAY không đổi dữ liệu |
 
 Nhóm mới đọc từ đầu topic (`auto-offset-reset: earliest`). Xác nhận đã đọc theo từng thông điệp sau khi giao dịch database đã commit.
 
@@ -44,4 +48,4 @@ Nhóm mới đọc từ đầu topic (`auto-offset-reset: earliest`). Xác nhậ
 | Header | header lỗi do Spring Kafka thêm (`kafka_dlt-exception-fqcn`, `kafka_dlt-exception-message`, `kafka_dlt-original-topic`, `kafka_dlt-original-partition`, `kafka_dlt-original-offset`…) |
 | Xử lý | người vận hành xem trên Kafka UI; 010 không có công cụ phát lại |
 
-payment-service ghi vào topic này nhưng **không** phát `payment-events` (FR-031).
+payment-service phát `payment-events` từ 011 (xem `specs/011-vnpay-hoan-tien-qua-han/contracts/payment-events.md`).

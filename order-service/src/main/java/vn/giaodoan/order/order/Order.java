@@ -19,7 +19,8 @@ import jakarta.persistence.Table;
  * {@code status = :from AND version = :version} ({@link OrderRepository#transition}, research.md D93); vì vậy
  * {@code version} là cột thường, KHÔNG dùng {@code @Version} (tránh hai cơ chế khóa lạc quan cùng lúc). Không sửa thuộc
  * tính của thực thể đang được quản lý. Các cột V1 không dùng ở 008 ({@code flash_sale_reservation_id},
- * {@code address_id}, {@code voucher_*}, {@code paid_at}) không ánh xạ: luôn {@code NULL}.
+ * {@code address_id}, {@code voucher_*}) không ánh xạ: luôn {@code NULL}. {@code paid_at} được ánh xạ từ 011 (đơn VNPAY
+ * đã trả, đơn COD đã hoàn tất).
  */
 @Entity
 @Table(name = "orders")
@@ -96,6 +97,9 @@ public class Order {
     @Column(name = "confirm_deadline")
     private Instant confirmDeadline;
 
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
@@ -145,6 +149,25 @@ public class Order {
     public static Order newCod(String orderCode, long customerId, long restaurantId, String restaurantName,
             long merchantId, Delivery delivery, OrderPricing pricing, Instant now, Instant confirmDeadline,
             String idempotencyKey) {
+        return create(PaymentMethod.COD, OrderStatus.PENDING_CONFIRMATION, null, confirmDeadline, orderCode,
+                customerId, restaurantId, restaurantName, merchantId, delivery, pricing, now, idempotencyKey);
+    }
+
+    /**
+     * Đơn VNPAY mới ở {@code PENDING_PAYMENT}, {@code UNPAID}, {@code NORMAL} (FR-101, research.md D156):
+     * {@code payment_deadline = now + X}, chưa có {@code confirm_deadline} (chỉ có sau khi đã trả, FR-161), giảm giá 0,
+     * {@code version = 0}.
+     */
+    public static Order newVnpay(String orderCode, long customerId, long restaurantId, String restaurantName,
+            long merchantId, Delivery delivery, OrderPricing pricing, Instant now, Instant paymentDeadline,
+            String idempotencyKey) {
+        return create(PaymentMethod.VNPAY, OrderStatus.PENDING_PAYMENT, paymentDeadline, null, orderCode, customerId,
+                restaurantId, restaurantName, merchantId, delivery, pricing, now, idempotencyKey);
+    }
+
+    private static Order create(PaymentMethod method, OrderStatus status, Instant paymentDeadline,
+            Instant confirmDeadline, String orderCode, long customerId, long restaurantId, String restaurantName,
+            long merchantId, Delivery delivery, OrderPricing pricing, Instant now, String idempotencyKey) {
         Order order = new Order();
         order.orderCode = orderCode;
         order.customerId = customerId;
@@ -152,8 +175,8 @@ public class Order {
         order.restaurantName = restaurantName;
         order.merchantId = merchantId;
         order.orderType = OrderType.NORMAL;
-        order.paymentMethod = PaymentMethod.COD;
-        order.status = OrderStatus.PENDING_CONFIRMATION;
+        order.paymentMethod = method;
+        order.status = status;
         order.paymentStatus = PaymentStatus.UNPAID;
         order.recipientName = delivery.recipientName();
         order.recipientPhone = delivery.recipientPhone();
@@ -165,6 +188,7 @@ public class Order {
         order.shippingFee = pricing.shippingFee();
         order.discountAmount = pricing.discount();
         order.totalAmount = pricing.total();
+        order.paymentDeadline = paymentDeadline;
         order.confirmDeadline = confirmDeadline;
         order.createdAt = now;
         order.updatedAt = now;
@@ -259,6 +283,10 @@ public class Order {
 
     public Instant getConfirmDeadline() {
         return confirmDeadline;
+    }
+
+    public Instant getPaidAt() {
+        return paidAt;
     }
 
     public Instant getConfirmedAt() {

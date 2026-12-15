@@ -1,6 +1,6 @@
 # Thiết kế cơ sở dữ liệu – Đồ án 2: Hệ thống giao đồ ăn trực tuyến tích hợp Flash Sale
 
-> **Tài liệu ngữ cảnh cho phần CSDL.** Cập nhật: 2026-10-28 (bản trước: 2026-10-20).
+> **Tài liệu ngữ cảnh cho phần CSDL.** Cập nhật: 2026-10-28 (bản trước: 2026-10-20). **Đồng bộ tính năng 011 (2026-12-15):** `V2` và `V3` của payment_db (cột `payments.payment_deadline`, lý do hoàn `LATE_PAYMENT`, chỉ mục `idx_refunds_payment`) đã ghi ở mục 3.4, 4.5, 6 và 9.4; các dòng này sửa tay theo SQL, không sinh lại từ catalog.
 > Đọc kèm `ke-hoach-do-an-2.md` (phạm vi, quy tắc nghiệp vụ, kiến trúc), `docs/use-case-tong-hop.md` và `docs/tien-do-thiet-ke-csdl.md` (quyết định mới nhất). **Thứ tự ưu tiên khi lệch nhau: file SQL > `tien-do-thiet-ke-csdl.md` > file này > `ke-hoach-do-an-2.md`** (kế hoạch chưa cập nhật một số điểm từ 2026-10-20); mâu thuẫn thật sự thì hỏi sinh viên.
 > Script SQL đã chạy thử trên PostgreSQL 16.15 ngày 2026-10-28: tạo đủ 42 bảng, 422 cột, 28 khóa ngoại, và qua bộ kiểm thử ràng buộc (`database/test/kiem-thu-rang-buoc.sql`: 39 dòng `OK:`, 0 dòng `SAI:`). Từ điển dữ liệu ở mục 9 **sinh trực tiếp từ catalog** của database đó nên khớp với script. Mã SQL nguyên văn: `docs/ma-sql-tao-database.md`.
 > Hình vẽ: `csdl-erd.drawio` (12 trang, sửa được; **đã cập nhật hướng B và 3C ở Hình 7, 10, 12 ngày 2026-10-28**) và `csdl-hinh-ve.pdf`, `png/` (**chưa xuất lại**, cần mở draw.io và xuất lại). Các quyết định thiết kế nằm ở mục 8.
@@ -76,17 +76,17 @@ Tổng: 42 bảng (32 bảng nghiệp vụ, 10 bảng kỹ thuật), 422 cột, 
 
 - Giỏ hàng **không** có bảng: lưu Redis `cart:{customerId}` (mục 5), đặt hàng thì chuyển thành `orders` + `order_items`.
 - `orders`: snapshot tên quán, địa chỉ, tiền; `merchant_id` lưu sẵn để kiểm tra quyền xác nhận đơn và gửi thông báo mà không gọi restaurant-service. CHECK bảo đảm `total_amount = subtotal + shipping_fee − discount_amount`, đơn Flash Sale chỉ VNPay và phải có `flash_sale_reservation_id` (duy nhất – sự kiện lặp không tạo 2 đơn), đơn hủy phải có `cancel_reason`. Đơn Flash Sale chỉ có một dòng món và tính phí giao như đơn thường (3B).
-- Thời hạn X, Y không ghi cứng trong DB mà tính thành hạn chót trên từng đơn: `payment_deadline`, `confirm_deadline`. Scheduler (UC40) quét bằng 2 chỉ mục có điều kiện chỉ chứa đơn đang chờ. **Giá trị chốt 2026-10-28: X = 10 phút, Y = 7 phút**; H = 5 phút (giữ chỗ Flash Sale, `flash_sale_reservations.expires_at`).
+- Thời hạn X, Y không ghi cứng trong DB mà tính thành hạn chót trên từng đơn: `payment_deadline`, `confirm_deadline`. Scheduler (UC40) quét bằng 2 chỉ mục có điều kiện chỉ chứa đơn đang chờ. **Giá trị chốt 2026-10-28: X = 10 phút, Y = 7 phút**; H = 5 phút (giữ chỗ Flash Sale, `flash_sale_reservations.expires_at`). *Chú thích (011):* bộ lập lịch đã có từ 011 (`OrderExpiryScheduler`, mỗi 10 giây, `app.order.expiry.interval`): mỗi đơn một giao dịch, chọn từng đơn bằng `FOR UPDATE SKIP LOCKED` trên hai chỉ mục có điều kiện đó; `PAYMENT_TIMEOUT` hủy khi `now ≥ payment_deadline + G` (G = 30 giây, `ORDER_PAYMENT_GRACE`), `CONFIRMATION_TIMEOUT` hủy khi `now ≥ confirm_deadline`, không có ân hạn. X và Y cấu hình bằng `ORDER_PAYMENT_TIMEOUT` và `ORDER_CONFIRM_TIMEOUT` (mặc định 10 phút và 7 phút).
 - `order_items`: ghi chú tự do; chỉ mục duy nhất `(order_id, dish_id, coalesce(note,''))` thể hiện quy tắc "cùng món cùng ghi chú thì gộp số lượng". `line_total = unit_price × quantity`; `quantity` 1–99 (đơn Flash Sale: bằng `quantity` của lượt giữ suất).
 - `order_status_history`: mỗi lần đổi trạng thái thêm một dòng (dòng thời gian UC18, kiểm tra Saga). Trạng thái hợp lệ ở Hình 11.
 - `vouchers` (UC21 – Could): chỉ có dữ liệu nạp sẵn. Chỉ mục duy nhất có điều kiện trên `orders (voucher_id, customer_id)` bảo đảm mỗi khách dùng một mã tối đa 1 lần (đơn đã hủy không tính).
 
 ### 3.4 payment_db
 
-- `payments`: mỗi đơn đúng 1 dòng (`order_id` duy nhất), tạo khi nhận `OrderCreated`. COD: PENDING → PAID khi nhận `OrderCompleted`. VNPay: PENDING → PAID khi IPN thành công → REFUNDED nếu đơn bị hủy sau khi trả. CHECK chặn hoàn tiền đơn COD.
+- `payments`: mỗi đơn đúng 1 dòng (`order_id` duy nhất), tạo khi nhận `OrderCreated`. COD: PENDING → PAID khi nhận `OrderCompleted`. VNPay: PENDING → PAID khi IPN thành công → REFUNDED nếu đơn bị hủy sau khi trả. CHECK chặn hoàn tiền đơn COD. *Chú thích (011, `V2`):* cột `payment_deadline` (cho phép NULL) chép từ `OrderCreated.paymentDeadline`; liên kết thanh toán hết hạn đúng thời điểm này; NULL với COD và với bản ghi `CANCELLED` tạo từ `OrderCancelled` đến trước `OrderCreated`. Đơn VNPAY đã hủy mà IPN thành công đến muộn thì `payments` vẫn ghi nhận giao dịch rồi hoàn tiền với lý do `LATE_PAYMENT`.
 - `payment_transactions`: mỗi lần tạo URL VNPay sinh một `txn_ref` duy nhất; IPN tra theo cột này. Chỉ mục duy nhất có điều kiện: mỗi thanh toán tối đa 1 giao dịch SUCCESS.
 - `vnpay_ipn_logs`: ghi mọi lần VNPay gọi IPN, kể cả gọi trùng (`DUPLICATE`) và chữ ký sai – minh chứng cho UC41.1, UC41.2. Không đặt khóa ngoại vì IPN giả cũng phải ghi lại.
-- `refunds`: giao dịch bù trừ của Saga; chỉ hoàn toàn bộ nên mỗi thanh toán tối đa 1 lệnh PENDING/SUCCESS; lệnh lỗi được thử lại (`retry_count`).
+- `refunds`: giao dịch bù trừ của Saga; chỉ hoàn toàn bộ nên mỗi thanh toán tối đa 1 lệnh PENDING/SUCCESS; lệnh lỗi được thử lại (`retry_count`). *Chú thích (011):* `retry_count` đếm số lần đã gọi VNPay, **kể cả lần đầu**; lệnh `FAILED` khi `retry_count` đạt `N` (mặc định 5), khi đó `payments` vẫn `PAID`. Lịch tuyệt đối: lần gọi thứ `k` đến hạn tại `requested_at + (k−1)×T` (`T` mặc định 30 giây là nhịp của lịch, không phải khoảng chờ tối thiểu giữa hai lần). Lý do hoàn có bốn giá trị, thêm `LATE_PAYMENT` ở `V2`.
 
 ### 3.5 flashsale_db
 
@@ -194,8 +194,8 @@ Xóa theo (CASCADE) chỉ dùng cho dữ liệu "thuộc về" bản ghi cha (to
 | OrderCreated (order-events) | payment, flashsale, notification | payments; flash_sale_reservations (ORDERED, order_id); notifications |
 | OrderConfirmed, OrderDelivering (order-events) | notification | notifications |
 | OrderCompleted (order-events) | restaurant, payment, flashsale, notification | completed_orders(+items); payments (COD → PAID); flash_sale_reservations (COMPLETED); notifications |
-| OrderCancelled (order-events) | payment, flashsale, notification | payments (CANCELLED) hoặc refunds → REFUNDED; flash_sale_reservations (RELEASED) + hoàn kho Redis (cộng lại `quantity`); notifications |
-| PaymentCompleted, PaymentFailed, PaymentRefunded (payment-events) | order, notification | orders (status, payment_status), order_status_history; notifications |
+| OrderCancelled (order-events) | payment, flashsale, notification | payments (CANCELLED) nếu chưa trả; nếu đã PAID thì refunds (PENDING → SUCCESS) rồi payments (REFUNDED) kèm sự kiện PaymentRefunded (lý do hoàn theo lý do hủy; `LATE_PAYMENT` khi lý do hủy là PAYMENT_TIMEOUT hoặc PAYMENT_FAILED mà payments đã PAID); flash_sale_reservations (RELEASED) + hoàn kho Redis (cộng lại `quantity`); notifications |
+| PaymentCompleted, PaymentFailed, PaymentRefunded (payment-events) | order, notification | PaymentCompleted: orders (PENDING_PAYMENT → PENDING_CONFIRMATION, payment_status = PAID, paid_at, confirm_deadline), order_status_history; PaymentFailed: orders (CANCELLED, PAYMENT_FAILED), order_status_history, phát OrderCancelled; PaymentRefunded: chỉ orders.payment_status = REFUNDED, không đổi status, không ghi order_status_history; chỉ áp khi đơn còn đúng trạng thái cũ, ngược lại bỏ qua; notifications |
 | FlashSaleReserved (flashsale-events) | order | orders (FLASH_SALE), order_items (một dòng, số lượng = `quantity`), order_status_history |
 | FlashSaleSessionStarted (flashsale-events) | notification | (đẩy WebSocket chung, không ghi bảng) |
 
@@ -234,8 +234,9 @@ Mọi service nhận ghi `processed_events` trong cùng giao dịch với thay �
 | `idx_flash_sale_reservations_expiring` | có điều kiện | job dự phòng hoàn kho |
 | `idx_notifications_unread` | có điều kiện | UC11 – đếm thông báo chưa đọc |
 | `idx_outbox_events_pending` (mỗi DB) | có điều kiện | job đẩy outbox |
+| `idx_refunds_payment` | B-tree `refunds (payment_id)` (payment_db, thêm ở `V3`, tính năng 011) | tìm lệnh hoàn theo thanh toán (kiểm "đã từng có lệnh hoàn", đọc lệnh hoàn mới nhất): `uq_refunds_active` là chỉ mục một phần nên không phục vụ truy vấn không lọc `status` |
 
-Đã thử với 50.000 đơn: truy vấn doanh thu dùng `idx_orders_revenue`, Scheduler dùng `idx_orders_confirm_deadline`, lịch sử đơn dùng `idx_orders_customer_created`.
+Đã thử với 50.000 đơn: truy vấn doanh thu dùng `idx_orders_revenue`, Scheduler dùng `idx_orders_confirm_deadline`, lịch sử đơn dùng `idx_orders_customer_created`. *Chú thích (011):* bộ hủy đơn quá hạn mới dùng hai chỉ mục có điều kiện `idx_orders_payment_deadline`, `idx_orders_confirm_deadline` đã có từ `V1`; `EXPLAIN` cho thấy Index Scan nên order_db không thêm chỉ mục. Ở payment_db, đo 100.000 dòng mỗi bảng chính cho thấy hai truy vấn theo `refunds.payment_id` quét toàn bảng (0,44 ms và 0,62 ms) nên thêm `idx_refunds_payment` ở `V3` (còn 0,03 ms và 0,08 ms).
 
 ## 7. Đối chiếu use case với bảng dữ liệu
 
@@ -833,12 +834,13 @@ Thanh toán của đơn. VNPAY: PENDING → PAID → (REFUNDED); COD: PENDING �
 | `customer_id` | BIGINT | không |  | LR | Khách thanh toán (tham chiếu logic identity_db.users.id) |
 | `method` | VARCHAR(10) | không |  |  | COD hoặc VNPAY |
 | `amount` | BIGINT | không |  |  | Số tiền phải trả (= orders.total_amount) |
-| `status` | VARCHAR(12) | không | PENDING |  | PENDING: chờ; PAID: đã trả/đã thu; FAILED: VNPay báo thất bại; CANCELLED: đơn hủy khi chưa trả; REFUNDED: đã hoàn tiền |
+| `status` | VARCHAR(12) | không | PENDING |  | PENDING: chờ; PAID: đã trả/đã thu; FAILED: VNPay báo thất bại; CANCELLED: đơn hủy khi chưa trả (từ 011 cũng có thể được tạo thẳng khi nhận `OrderCancelled` mà chưa có bản ghi, khi đó `payment_deadline` là NULL); REFUNDED: đã hoàn tiền |
 | `paid_at` | TIMESTAMPTZ | có |  |  | Thời điểm trả thành công (VNPay) hoặc thu tiền (COD) |
 | `refunded_at` | TIMESTAMPTZ | có |  |  | Thời điểm hoàn tiền xong |
 | `created_at` | TIMESTAMPTZ | không | now() |  | Thời điểm tạo |
 | `updated_at` | TIMESTAMPTZ | không | now() |  | Thời điểm cập nhật |
 | `version` | INTEGER | không | 0 |  | Khóa lạc quan: IPN và hủy đơn đến cùng lúc |
+| `payment_deadline` | TIMESTAMPTZ | có |  |  | Hạn thanh toán VNPay của đơn (bản sao `orders.payment_deadline` từ `OrderCreated`); liên kết hết hạn đúng thời điểm này; NULL với COD (thêm ở `V2`, tính năng 011) |
 
 Ràng buộc và chỉ mục:
 
@@ -888,8 +890,8 @@ Nhật ký IPN; txn_ref không đặt khóa ngoại vì IPN giả/sai vẫn ph�
 | Cột | Kiểu | Null | Mặc định | Khóa | Mô tả |
 | --- | --- | --- | --- | --- | --- |
 | `id` | BIGINT | không | IDENTITY | PK | Mã dòng |
-| `txn_ref` | VARCHAR(50) | có |  |  | vnp_TxnRef nhận được (tham chiếu mềm tới payment_transactions.txn_ref) |
-| `query_params` | JSONB | không |  |  | Toàn bộ tham số vnp_* nhận được |
+| `txn_ref` | VARCHAR(50) | có |  |  | vnp_TxnRef nhận được (tham chiếu mềm tới payment_transactions.txn_ref); từ 011 cắt còn 50 ký tự, hoặc NULL nếu không có |
+| `query_params` | JSONB | không |  |  | Tham số vnp_* nhận được; từ 011 chỉ giữ tham số bắt đầu bằng `vnp_`, tối đa 30 tham số, mỗi giá trị cắt 200 ký tự, `vnp_TmnCode` che thành `***` |
 | `signature_valid` | BOOLEAN | không |  |  | Kết quả kiểm tra chữ ký vnp_SecureHash (HMAC-SHA512) |
 | `result` | VARCHAR(20) | không |  |  | PROCESSED, DUPLICATE (đã xử lý trước đó), INVALID_SIGNATURE, NOT_FOUND, INVALID_AMOUNT, ERROR |
 | `rsp_code` | VARCHAR(2) | không |  |  | RspCode trả cho VNPay (00, 01, 02, 04, 97, 99) |
@@ -902,19 +904,19 @@ Ràng buộc và chỉ mục:
 
 #### `refunds`
 
-Lệnh hoàn tiền (giao dịch bù trừ của Saga); FAILED quá số lần thử thì Admin xử lý tay
+Lệnh hoàn tiền (giao dịch bù trừ của Saga); FAILED quá số lần thử thì Admin xử lý tay (011 chưa có API chạy lại lệnh `FAILED`: việc củng cố sau 011, `docs/cat-giam-pham-vi.md` mục 7.3)
 
 | Cột | Kiểu | Null | Mặc định | Khóa | Mô tả |
 | --- | --- | --- | --- | --- | --- |
 | `id` | BIGINT | không | IDENTITY | PK | Mã lệnh hoàn |
 | `payment_id` | BIGINT | không |  | FK | Thanh toán được hoàn |
 | `amount` | BIGINT | không |  |  | Số tiền hoàn (toàn bộ) |
-| `reason` | VARCHAR(25) | không |  |  | CUSTOMER_CANCELLED, RESTAURANT_REJECTED, CONFIRMATION_TIMEOUT |
+| `reason` | VARCHAR(25) | không |  |  | CUSTOMER_CANCELLED, RESTAURANT_REJECTED, CONFIRMATION_TIMEOUT (theo lý do của OrderCancelled khi payments đã PAID); LATE_PAYMENT: IPN thành công đến khi payments đã CANCELLED/FAILED, hoặc OrderCancelled lý do PAYMENT_TIMEOUT/PAYMENT_FAILED khi payments đã PAID (thêm ở `V2`) |
 | `status` | VARCHAR(10) | không | PENDING |  | PENDING: đang gửi/chờ thử lại; SUCCESS: VNPay chấp nhận; FAILED: thất bại |
 | `vnp_request_id` | VARCHAR(32) | không |  | UQ | vnp_RequestId gửi API hoàn tiền, duy nhất |
 | `vnp_response_code` | VARCHAR(2) | có |  |  | vnp_ResponseCode của API hoàn tiền |
 | `vnp_transaction_no` | VARCHAR(20) | có |  |  | Mã giao dịch hoàn phía VNPay |
-| `retry_count` | SMALLINT | không | 0 |  | Số lần gọi lại |
+| `retry_count` | SMALLINT | không | 0 |  | Số lần đã gọi VNPay, kể cả lần đầu (từ 011); lệnh `FAILED` khi đạt `N` |
 | `last_error` | VARCHAR(500) | có |  |  | Lỗi gần nhất |
 | `requested_at` | TIMESTAMPTZ | không | now() |  | Thời điểm tạo lệnh |
 | `completed_at` | TIMESTAMPTZ | có |  |  | Thời điểm hoàn xong |
@@ -923,8 +925,9 @@ Ràng buộc và chỉ mục:
 
 - `uq_refunds_request_id`: UNIQUE (vnp_request_id)
 - `ck_refunds_amount`: CHECK ((amount > 0))
-- `ck_refunds_reason`: CHECK (reason IN ('CUSTOMER_CANCELLED', 'RESTAURANT_REJECTED', 'CONFIRMATION_TIMEOUT'))
+- `ck_refunds_reason`: CHECK (reason IN ('CUSTOMER_CANCELLED', 'RESTAURANT_REJECTED', 'CONFIRMATION_TIMEOUT', 'LATE_PAYMENT'))
 - `ck_refunds_status`: CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED'))
+- `idx_refunds_payment`: (payment_id) (thêm ở `V3`, tính năng 011)
 - `idx_refunds_retry`: requested_at WHERE (status = 'PENDING')
 - `uq_refunds_active`: UNIQUE payment_id WHERE status IN ('PENDING', 'SUCCESS')
 
