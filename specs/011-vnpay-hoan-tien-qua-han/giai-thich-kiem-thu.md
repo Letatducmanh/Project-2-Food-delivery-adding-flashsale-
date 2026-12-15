@@ -1,6 +1,6 @@
 # Giải thích kiểm thử: 011 VNPay và hoàn tiền
 
-Ngày 2026-12-15. Số test từng module, `EXPLAIN` và phần chưa làm: [ket-qua.md](ket-qua.md). Chi tiết từng lượt đột biến (tên đầy đủ, mã băm 40 ký tự): các dòng "Kết quả" của T110–T120, T123 trong [tasks.md](tasks.md).
+Ngày 2026-12-15. Số test từng module, `EXPLAIN` và phần chưa làm: [ket-qua.md](ket-qua.md). Chi tiết từng lượt đột biến (tên đầy đủ, mã băm 40 ký tự): các dòng "Kết quả" của T110–T123 trong [tasks.md](tasks.md).
 
 ## 1. Đột biến: bỏ một điều kiện thì test nào đỏ
 
@@ -26,8 +26,14 @@ Mỗi lượt đổi **đúng một chỗ** trong mã chính, chạy test (đỏ
 | M11a | `PaymentCompleted` bỏ `version` | `OrderPaymentServiceTest`: `theUpdateChangesNothingWhenTheStatusIsRightButTheVersionIsStale` | `458d638b` / `2e4146b7` / `458d638b` |
 | M11b | `PaymentCompleted` bỏ `status` | `OrderPaymentServiceTest`: `theUpdateChangesNothingWhenTheVersionIsRightButTheStatusIsCancelled` | `458d638b` / `89bfb3c3` / `458d638b` |
 | M14 | Hồi sinh đơn đã hủy | `OrderSystemStateMachineTest`: `everyPairFollowsTheTable`; `OrderPaymentServiceTest`: `aCancelledOrderIsNotBroughtBackToLife` | `ee51332b` / `07541dcc` / `ee51332b` |
+| M12a | Ngưỡng `payment_deadline <= ?` thành `<` | `OrderExpiryThresholdTest`: `paymentTimeoutCancelsFromPaymentDeadlinePlusGraceInclusive` ca +45000 ms (đúng ngưỡng) và 4 ca khác (5 trượt) | `1c4bcb29` / `d516a4f7` / `1c4bcb29` |
+| M12b | Bỏ ân hạn G ở `PAYMENT_TIMEOUT` | `OrderExpiryThresholdTest`: `paymentTimeoutCancelsFromPaymentDeadlinePlusGraceInclusive` ca 0 ms và 44999 ms; `theGraceIsTakenFromConfigurationNotHardCodedAndOnlyThatLongIsWaited` (3 trượt) | `1c4bcb29` / `dde6896b` / `1c4bcb29` |
+| M12c | Thêm ân hạn G vào `CONFIRMATION_TIMEOUT` | `OrderExpiryThresholdTest`: `confirmationTimeoutCancelsFromConfirmDeadlineWithoutGraceInclusive` (COD và VNPAY, offset 0 và +1 ms) và 3 ca khác (7 trượt) | `1c4bcb29` / `b7657b72` / `1c4bcb29` |
+| M13a | Bỏ `SKIP LOCKED` ở câu chọn `PAYMENT` | `OrderExpiryNonBlockingTest`: `aSweepSkipsRowsLockedByAnotherTransactionInsteadOfWaitingAndCancelsThemOnTheNextRun` (quá 10 giây). `OrderExpiryParallelTest` **xanh** | `1c4bcb29` / `71ce2485` / `1c4bcb29` |
+| M13b | Bỏ `SKIP LOCKED` ở câu chọn `CONFIRMATION` | Cùng ca trên. `OrderExpiryParallelTest` **xanh** | `1c4bcb29` / `93856318` / `1c4bcb29` |
+| M15a | Đơn lỗi không vào danh sách loại trừ của lượt (mục thêm, ngoài `tasks.md`) | `OrderExpiryBatchTest`: `aFailingOrderRollsBackAloneAndEveryOtherOrderIsStillCancelled`, `aFailedOrderIsNotRememberedAcrossRunsSoTheNextRunCancelsItOnceTheCauseIsGone`, `aFailedOrderIsLoggedWithItsIdOrCodeAndTheReasonAtWarnOrAbove` (quá 30 giây: đơn lỗi bị chọn lại mãi) | `1c4bcb29` / `bd27c668` / `1c4bcb29` |
 
-M12, M13 (ngưỡng quá hạn, `SKIP LOCKED` khi chọn đơn) **chưa làm**, đi theo Phase 4.
+M12 (ba biến thể) và M13 (hai biến thể) xong ở Phase 4, tệp đích `OrderExpiryService.java`; chi tiết ở T121, T122 trong [tasks.md](tasks.md).
 
 **Cách đọc mã băm:** `tr -d '\r' < <tệp> | git hash-object --stdin` (bỏ CR để CRLF trên Windows không đổi kết quả). "Đột biến" khác "trước" nghĩa là tệp đã đổi thật. "Sau" bằng "trước" nghĩa là đã trả đúng từng byte. Tám tệp đích được băm lại quanh lượt `clean test` cuối, đều bằng "trước".
 
@@ -40,17 +46,19 @@ M12, M13 (ngưỡng quá hạn, `SKIP LOCKED` khi chọn đơn) **chưa làm**, 
 | SC-003 (10 IPN, một sự kiện) | `PaymentResultConcurrencyTest`; M5, M6 |
 | SC-004 (hủy đua IPN, đúng một lần hoàn) | Bằng chứng chính: `RefundRequestTest`, `LatePaymentTest`, `VnpayCancelledPaidTest`; M9. `RefundRaceTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
 | SC-005 (đúng `N` lần rồi `FAILED`) | `RefundRetryScheduleTest`, `RefundExecutionTest`, `RefundSweeperTest`; M10. `RefundRetryScheduleTest` có thêm ca mô tả lịch tuyệt đối khi quét muộn. Kiểm mắt (T128) đã làm, xem `ket-qua.md` mục 4 |
-| SC-006, SC-007 (đơn quá hạn) | **Chưa có** (Phase 4) |
+| SC-006 (hủy đúng ngưỡng) | `OrderExpiryThresholdTest` (ngưỡng đúng và lệch 1 ms hai phía, `PAYMENT_TIMEOUT` có ân hạn, `CONFIRMATION_TIMEOUT` không); M12. Mốc thời gian thật đo ở smoke V9 (T107, chưa làm) |
+| SC-007 (hai bản cùng chạy, 100 đơn) | `OrderExpiryParallelTest` (mỗi đơn đúng một lần hủy, một `OrderCancelled`) và `OrderExpiryNonBlockingTest` (không chờ dòng bị khóa); M13 (chỉ `NonBlockingTest` giết được, xem mục 3) |
 | SC-008 (khách hủy đua `PaymentCompleted`) | Bằng chứng chính: `OrderPaymentServiceTest`; M11, M14. `OrderPaymentConcurrencyTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
 | SC-009 (test cũ vẫn xanh) | `clean test` toàn dự án và `git diff` so `main` (ket-qua.md mục 2) |
 | SC-010 (không lộ khóa) | `NoSecretLeakTest` (5 ca) |
-| SC-011 (đột biến điểm lõi) | Mục 1; **thiếu ngưỡng quá hạn** |
+| SC-011 (đột biến điểm lõi) | Mục 1 (M1–M14, kể cả ngưỡng quá hạn M12 và `SKIP LOCKED` M13; thêm M15a) |
 | SC-012 (smoke hai chế độ) | **Chưa chạy**; phần quá hạn của smoke chưa viết |
 
 ## 3. Điều test không chứng minh
 
 - **M9a:** `RefundRaceTest` vẫn xanh, vì khóa dòng `payments` đã xếp hàng hai bên. Chỉ test chèn thẳng ở `RefundStore` bắt được.
 - **M11a, M11b:** `OrderPaymentConcurrencyTest` vẫn xanh. Chỉ test ở mức câu `UPDATE` bắt được. M11b đỏ nhờ ràng buộc của bảng (`DataIntegrityViolation`).
+- **M13a, M13b:** `OrderExpiryParallelTest` **vẫn xanh** khi bỏ `SKIP LOCKED`. Luồng kia chỉ chờ khóa; sau khi có khóa PostgreSQL kiểm lại điều kiện (`READ COMMITTED`), và cập nhật có điều kiện giữ mỗi đơn hủy đúng một lần. Test đó vì vậy **không chứng minh** FR-304 "bỏ qua dòng đang bị khóa, không chờ"; chỉ `OrderExpiryNonBlockingTest` (giữ khóa bằng kết nối riêng, đòi `runOnce` kết thúc trong 10 giây) giết được M13.
 - **M14:** ở `OrderPaymentServiceTest` đỏ dạng ném `OrderUpdateConflictException`: câu `UPDATE` còn điều kiện trạng thái nên đơn không bị hồi sinh.
 - **VNPay thật:** chữ ký `refund`, `querydr` theo giả định U1, U2, U5, chưa thử trên sandbox (T126).
 - **Quét khóa:** tìm theo mẫu, không chứng minh được mọi dạng lộ.

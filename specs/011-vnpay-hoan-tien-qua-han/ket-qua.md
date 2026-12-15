@@ -24,7 +24,7 @@ Sau lần chạy smoke thật phát hiện lỗi `415` (T123b), sửa `PaymentCo
 | `identity-service` | 174 | 174 | 0 |
 | `restaurant-service` | 2424 | 2424 | 0 |
 | `event-consumer-common` | 18 | 18 | 0 |
-| `order-service` | 420 | 554 | 0 |
+| `order-service` | 420 | 591 (chỉ module này, 2026-12-15, sau Phase 4: 554 + 36 test hủy đơn quá hạn + 1 `SchedulingPoolTest`) | 0 |
 | `payment-service` | 68 | 462 (lần chạy toàn bộ gần nhất) | 3 (`VnpaySandboxManualTest`) |
 
 `payment/manual/VnpaySandboxManualTest` **chưa được Git theo dõi**: trên bản đã commit lúc đó, `payment-service` là 451 test, 0 bỏ qua (chưa tính các ca thêm sau đó, chưa commit). Lớp này chỉ chạy khi đặt `VNPAY_SANDBOX=1`; lượt này không đặt, không gọi VNPay.
@@ -55,7 +55,7 @@ PostgreSQL 16 trong container tạm (đã xóa; không đụng database dev), sc
 
 - Outbox: cùng hình dạng đã đo ở 010 (T061), dưới ngưỡng 100 ms.
 - Lần đo đầu phát hiện `refunds` không có chỉ mục dùng được theo `payment_id` (`uq_refunds_active` là chỉ mục một phần, hai truy vấn không lọc `status`). Sinh viên duyệt thêm `V3`: `idx_refunds_payment (payment_id)`; `SchemaMigrationTest` kiểm chỉ mục này.
-- Truy vấn đơn quá hạn: chưa có (Phase 4).
+- Truy vấn đơn quá hạn (T103, Phase 4): `Index Scan using idx_orders_payment_deadline` và `idx_orders_confirm_deadline` trên 20 000 đơn đã xong + 3 000 + 3 000 đơn chờ, sau `ANALYZE`; không có `Seq Scan`, không cần `V3` cho order-service.
 
 ## 4. Smoke và kiểm tay
 
@@ -122,6 +122,9 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 
 ## 7. Hạn chế đã biết
 
+- Bộ hủy đơn quá hạn: đơn lỗi **không tính vào `batch-size`** (tránh một nhóm đơn lỗi vĩnh viễn chiếm hết lô). Hệ quả: mỗi lượt có thể thử lại mỗi đơn lỗi đúng một lần, nên chi phí một lượt cộng thêm số đơn lỗi (mỗi đơn một giao dịch thất bại). Đơn lỗi không bị loại khỏi lượt sau; chỉ nhật ký WARN báo.
+- Container PostgreSQL của test order-service đặt `max_connections=300` (`OrderIntegrationTest`): mỗi ngữ cảnh Spring khác nhau về thuộc tính giữ một pool Hikari riêng suốt JVM test và mặc định 100 kết nối đã hết (lần chạy cả bộ lỗi 15 test `too many clients already`). Ngoài ra các lớp test hết hạn dùng chung một ngữ cảnh (`OrderExpiryIntegrationTest`).
+- Một lượt quét chậm của bộ hủy đơn không còn làm bộ phát outbox chậm theo: `spring.task.scheduling.pool.size: 2` ở `application.yml` của order-service (như payment-service), có `SchedulingPoolTest`. Hai luồng chỉ đủ cho hai bộ lập lịch hiện có; thêm bộ `@Scheduled` thứ ba chạy lâu thì phải tăng.
 - Route IPN không giới hạn tốc độ; `vnpay_ipn_logs` có thể đầy.
 - Trang giả lập Mock thuộc 012.
 - `paymentDeadline` chưa có trong `OrderDetail`; 012 lấy từ `GET /payments/orders/{orderId}`.

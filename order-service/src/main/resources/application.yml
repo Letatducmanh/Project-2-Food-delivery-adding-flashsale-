@@ -20,6 +20,12 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        # Hai luồng cho @Scheduled: bộ phát outbox bị chặn khi Kafka ngừng (tới delivery.timeout.ms mỗi lượt) không được làm
+        # bộ hủy đơn quá hạn trễ quá cận G + nhịp quét + 10 giây của SC-006 (011)
+        size: 2
   # Redis giữ giỏ hàng và bộ đếm mã đơn (research.md D86, D92). Cổng 6380 là cổng host của Redis trong Docker Compose;
   # Compose đặt lại host và cổng cho container
   data:
