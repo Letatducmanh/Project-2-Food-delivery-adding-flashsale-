@@ -407,7 +407,7 @@ Chốt ngày 2026-12-09, sau `/speckit-analyze` (báo cáo phát hiện H1–H3,
   - Kết quả T137 (2026-12-15): sửa `docs/tien-do-thiet-ke-csdl.md`: banner "Cập nhật 2026-12-15"; mục 1.2 (danh sách tính năng xong thêm 008–011); dòng Flyway ở bảng đầu (`V2`, `V3` của payment); mục 3 (thêm `refunds.status` và `refunds.reason` bốn giá trị); mục 9 (dòng `thiet-ke-csdl.md`); mục 19.4 (bỏ hạn chế "đơn quá hạn chưa tự hủy"); mục 20.4 (đánh dấu 011 đã làm, ghi chú UC15 1a và outbox payment); thêm **mục 21** (21.1 đã làm, 21.2 quyết định, 21.3 hạn chế gồm lưu ý triển khai bộ quét hủy hết đơn tồn đọng, 21.4 việc để lại gồm ba việc của `cat-giam-pham-vi` 7.3 và tiểu mục "Ứng viên bổ sung (chưa vào 7.3)"). Danh sách đột biến lấy từ `giai-thich-kiem-thu.md`.
 - [X] T138 **Có duyệt của sinh viên**: đề xuất đồng bộ `docs/thiet-ke-csdl.md`, `docs/ma-sql-tao-database.md` (cột và giá trị mới) và các use case UC14, UC15, UC17, UC41 trong `docs/use-case-tong-hop.md`; **không sửa** `docs/dac-ta-use-case-chi-tiet-p4.md` và `docs/dac-ta-use-case-chi-tiet-p5.md` (liệt kê chỗ cần đổi trong `ket-qua.md` thay vào đó).
   - Kết quả T138 (2026-12-15): sửa `docs/thiet-ke-csdl.md` (15 chỗ: đầu tệp, mục 3.3, 3.4 hai chỗ, 4.5 hai dòng, mục 6 hai chỗ, từ điển 9.4 tám chỗ cho `payments`, `vnpay_ipn_logs`, `refunds`); `docs/ma-sql-tao-database.md` (Cách A: chú thích 011 dưới mục 5.7 và dòng "Cập nhật", không chép `V2`, `V3`, không thêm ghi chú về order_db `V2`); `docs/use-case-tong-hop.md` (UC14, UC15 hai chỗ, UC17, UC40, UC40.2, UC41, UC41.1, UC41.2; mục 6 hai chỗ (X/Y/G và `LATE_PAYMENT`); mục 7 điểm 3 "thanh toán lại" đổi thành đã chốt không làm vì `spec.md` Clarifications Q1 nói rõ ĐM-02; dòng đầu tệp). **Không sửa** `p4`, `p5`, `cat-giam-pham-vi.md`: danh sách chỗ cần đổi ghi ở `ket-qua.md` mục 8. T139 chưa đánh dấu (điểm dừng của sinh viên).
-- [ ] T139 **⏸ ĐIỂM DỪNG 3**: báo sinh viên: tệp đã tạo và sửa, số test, kết quả smoke, trạng thái T126 (chưa xác nhận thì nói rõ), chỗ lệch plan. Chưa sang Phase 6 khi chưa được duyệt.
+- [X] T139 **⏸ ĐIỂM DỪNG 3**: báo sinh viên: tệp đã tạo và sửa, số test, kết quả smoke, trạng thái T126 (chưa xác nhận thì nói rõ), chỗ lệch plan. Chưa sang Phase 6 khi chưa được duyệt.
 
 **Điểm commit gợi ý (Phase 5):** `docs(011): kết quả kiểm chứng, đột biến M1–M14, smoke hai chế độ và đồng bộ tài liệu (Phase 5)`
 
@@ -416,7 +416,7 @@ Chốt ngày 2026-12-09, sau `/speckit-analyze` (báo cáo phát hiện H1–H3,
 ## Phase 6: Củng cố (Convergence)
 
 - [ ] T140 Gọi skill `speckit-converge` bằng công cụ Skill (không viết tay): so mã hiện tại với spec, plan và tasks; task chưa dựng được thêm vào cuối `tasks.md`.
-- [ ] T141 **⏸ ĐIỂM DỪNG CUỐI**: báo kết quả converge (các task mới nếu có) và trạng thái T126. Chưa commit khi sinh viên chưa yêu cầu.
+- [X] T141 **⏸ ĐIỂM DỪNG CUỐI**: báo kết quả converge (các task mới nếu có) và trạng thái T126. Chưa commit khi sinh viên chưa yêu cầu.
 
 ---
 
