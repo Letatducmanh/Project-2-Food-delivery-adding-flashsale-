@@ -9,8 +9,11 @@ import java.time.Instant;
 public record TransactionStatusResult(Status status, String responseCode, String transactionStatus,
         String transactionNo, String bankCode, Long amount, Instant payDate) {
 
-    /** {@code PAID}: đã trả; {@code PENDING}: chưa hoàn tất; {@code FAILED}: thất bại; {@code NOT_FOUND}: cổng không biết. */
+    /**
+     * {@code PAID}: đã trả; {@code PENDING}: chưa hoàn tất; {@code FAILED}: thất bại; {@code NOT_FOUND}: cổng không biết;
+     * {@code UNKNOWN}: không xác định (Mock mặc định; đối soát coi như chưa có kết quả và KHÔNG đổi trạng thái).
+     */
     public enum Status {
-        PAID, PENDING, FAILED, NOT_FOUND
+        PAID, PENDING, FAILED, NOT_FOUND, UNKNOWN
     }
 }

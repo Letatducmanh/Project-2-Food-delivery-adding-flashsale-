@@ -181,7 +181,7 @@ class PaymentLinkServiceTest extends VnpayIntegrationTest {
         PaymentProperties noSecret = new PaymentProperties(PaymentProperties.Provider.MOCK,
                 new PaymentProperties.Vnpay("TMN", "", "https://pay.invalid", "https://api.invalid",
                         "https://return.invalid", "127.0.0.1", "other"),
-                new PaymentProperties.Mock("https://mock.invalid/pay", "accept"),
+                new PaymentProperties.Mock("https://mock.invalid/pay", "accept", "unknown"),
                 new PaymentProperties.Link(Duration.ofSeconds(2)));
         PaymentLinkService unconfigured = new PaymentLinkService(payments, transactions, gateway, noSecret,
                 clock);

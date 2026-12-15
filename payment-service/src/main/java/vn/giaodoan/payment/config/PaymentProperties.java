@@ -70,9 +70,10 @@ public record PaymentProperties(Provider provider, @DefaultValue Vnpay vnpay, @D
 
     /**
      * Cổng giả lập: dựng liên kết như VNPay nhưng trỏ tới {@code payUrl} không phân giải được; {@code refundMode} là
-     * {@code accept} hoặc {@code fail}.
+     * {@code accept} hoặc {@code fail}; {@code queryMode} (truy vấn trạng thái, đối soát) là {@code success}, {@code failed},
+     * {@code notfound} hoặc {@code unknown} (mặc định).
      */
-    public record Mock(String payUrl, String refundMode) {
+    public record Mock(String payUrl, String refundMode, String queryMode) {
     }
 
     /** {@code app.payment.link.retry-after}: gợi ý chờ khi bản ghi thanh toán chưa có (FR-123). */

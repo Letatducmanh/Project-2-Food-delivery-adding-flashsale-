@@ -20,7 +20,7 @@ public interface PaymentGateway {
 
     /**
      * <b>Điểm nối (a).</b> Truy vấn trạng thái một giao dịch theo mã tham chiếu. 011 không có job hay đường HTTP nào gọi
-     * hàm này (FR-113): đối soát là việc của tính năng sau. Lỗi hạ tầng hoặc phản hồi sai chữ ký ném
+     * hàm này (FR-113); từ phần củng cố sau 011 chỉ {@code PaymentReconcileService} gọi. Lỗi hạ tầng hoặc phản hồi sai chữ ký ném
      * {@link PaymentGatewayException}.
      */
     TransactionStatusResult queryTransaction(TransactionLookup lookup);

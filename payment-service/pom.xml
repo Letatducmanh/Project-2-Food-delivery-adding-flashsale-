@@ -136,6 +136,7 @@
 					     gọi OutboxRelay.runOnce() trực tiếp, hoặc tự bật lại bằng @TestPropertySource (tasks.md T018). -->
 					<systemPropertyVariables>
 						<app.outbox.publisher.enabled>false</app.outbox.publisher.enabled>
+						<app.payment.reconcile.enabled>false</app.payment.reconcile.enabled>
 					</systemPropertyVariables>
 				</configuration>
 			</plugin>

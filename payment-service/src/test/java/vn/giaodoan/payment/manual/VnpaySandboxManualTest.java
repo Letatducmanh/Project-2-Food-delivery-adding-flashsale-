@@ -230,7 +230,7 @@ class VnpaySandboxManualTest {
                     optional("VNPAY_RETURN_URL", "http://localhost:5173/thanh-toan/ket-qua"),
                     optional("VNPAY_SERVER_IP", "127.0.0.1"), "other");
             PaymentProperties properties = new PaymentProperties(PaymentProperties.Provider.VNPAY, vnpay,
-                    new PaymentProperties.Mock("https://mock.vnpay.invalid/paymentv2/vpcpay.html", "accept"),
+                    new PaymentProperties.Mock("https://mock.vnpay.invalid/paymentv2/vpcpay.html", "accept", "unknown"),
                     new PaymentProperties.Link(Duration.ofSeconds(2)));
             // Giống VnpayFeignConfiguration: không thử lại, không log, bộ mã hóa/giải mã chuỗi, hạn chờ 5 giây nối và 20 giây đọc
             VnpayApiClient client = Feign.builder()

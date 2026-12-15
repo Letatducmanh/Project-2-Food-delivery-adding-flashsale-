@@ -119,7 +119,7 @@ class NoSecretLeakTest extends VnpayIntegrationTest {
                 new PaymentProperties.Vnpay(tmn, secret, "https://pay.example.invalid/vpcpay.html",
                         "https://api.example.invalid/transaction", "http://localhost:5173/thanh-toan/ket-qua",
                         "127.0.0.1", "other"),
-                new PaymentProperties.Mock("https://mock.vnpay.invalid/paymentv2/vpcpay.html", "accept"),
+                new PaymentProperties.Mock("https://mock.vnpay.invalid/paymentv2/vpcpay.html", "accept", "unknown"),
                 new PaymentProperties.Link(Duration.ofSeconds(2)));
 
         assertThat(properties.toString()).doesNotContain(secret).doesNotContain(tmn);

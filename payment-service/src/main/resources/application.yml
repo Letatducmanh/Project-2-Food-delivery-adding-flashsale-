@@ -24,8 +24,8 @@ spring:
   task:
     scheduling:
       pool:
-        # Hai luồng cho @Scheduled: bộ quét lệnh hoàn chờ cổng thanh toán chậm không giữ bộ phát outbox (011)
-        size: 2
+        # Ba luồng cho @Scheduled: bộ quét lệnh hoàn và job đối soát chờ cổng thanh toán chậm không giữ bộ phát outbox (011)
+        size: 3
   kafka:
     # localhost:9094 là listener HOST của Kafka trong Docker Compose; Compose đặt kafka:19092 cho container (research.md D141)
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
@@ -105,6 +105,9 @@ app:
       pay-url: https://mock.vnpay.invalid/paymentv2/vpcpay.html
       # accept hoặc fail
       refund-mode: ${PAYMENT_MOCK_REFUND_MODE:accept}
+      # Kết quả truy vấn trạng thái giao dịch (đối soát): success, failed, notfound hoặc unknown (mặc định: không xác định, job
+      # giữ nguyên PENDING)
+      query-mode: ${PAYMENT_MOCK_QUERY_MODE:unknown}
     link:
       # Gợi ý chờ khi bản ghi thanh toán chưa có (FR-123)
       retry-after: 2s
@@ -117,6 +120,17 @@ app:
       batch-size: 20
       connect-timeout: 3s
       read-timeout: 10s
+    reconcile:
+      # Job đối soát giao dịch VNPay còn PENDING khi IPN thất lạc (củng cố sau 011). Test tắt bằng thuộc tính hệ thống của surefire
+      enabled: true
+      # Nhịp quét (fixedDelay, không chồng lượt)
+      interval: 60s
+      batch-size: 20
+      # Ân hạn sau hạn thanh toán (payment_transactions.expires_at) trước khi hỏi cổng
+      grace: 5m
+      # Mỗi giao dịch hỏi tối đa 10 lần, hai lần cách nhau tối thiểu 5 phút; quá thì ngừng và ghi WARN, không đổi trạng thái
+      max-attempts: 10
+      min-gap: 5m
   consumer:
     retry:
       # Lỗi tạm thời ở bên nhận: tối đa 3 lần thử, cách nhau 1 giây, rồi vào order-events.payment-service.DLT (research.md D138)
