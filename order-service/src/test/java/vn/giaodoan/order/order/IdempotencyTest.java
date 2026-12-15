@@ -22,6 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import vn.giaodoan.order.support.OrderIntegrationTest;
 
@@ -68,8 +70,17 @@ class IdempotencyTest extends OrderIntegrationTest {
         return jdbc.queryForObject(sql, Integer.class);
     }
 
+    /** Gửi thân hợp lệ mặc định (đã sửa bằng {@code change}) với khóa {@code key}. */
+    private Response placeChanged(long customer, String key, java.util.function.Consumer<Map<String, Object>> change) {
+        Map<String, Object> body = PlaceOrderRequestValidationTest.validBody();
+        body.put("expectedTotal", TOTAL);
+        body.put("recipientName", "Nguyễn Văn A");
+        change.accept(body);
+        return postJson("/orders", asCustomer(customer), JSON.writeValueAsString(body), "Idempotency-Key", key);
+    }
+
     @Test
-    void theSameKeyReturnsTheSameOrderWith200EvenWithAnEmptyCartOrAnotherBody() {
+    void theSameKeyAndTheSameBodyReturnTheSameOrderWith200EvenWithAnEmptyCart() {
         seedCart(CUSTOMER);
         String key = UUID.randomUUID().toString();
 
@@ -82,15 +93,201 @@ class IdempotencyTest extends OrderIntegrationTest {
         assertThat(again.status()).isEqualTo(200);
         assertThat(again.json().get("id").asLong()).isEqualTo(id);
         assertThat(again.header("Location")).isNull();
+        assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+    }
+
+    // ----- Củng cố sau 011, việc 1: cùng khóa nhưng thân khác thì 409 IDEMPOTENCY_KEY_REUSED -----
+
+    @Test
+    void theSameKeyWithAnotherExpectedTotalIs409AndMakesNoSecondOrder() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        Response first = place(key);
+        assertThat(first.status()).isEqualTo(201);
+        long id = first.json().get("id").asLong();
+
+        Response other = place(CUSTOMER, key, 1, "Nguyễn Văn A");
+
+        assertThat(other.status()).as(other.text()).isEqualTo(409);
+        assertThat(other.json().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM outbox_events WHERE event_type = 'OrderCreated'")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT recipient_name FROM orders WHERE id = ?", String.class, id))
+                .isEqualTo("Nguyễn Văn A");
+        assertThat(jdbc.queryForObject("SELECT total_amount FROM orders WHERE id = ?", Long.class, id)).isEqualTo(TOTAL);
+        // Gửi lại thân đúng của đơn đầu vẫn nhận đơn cũ
+        Response same = place(key);
+        assertThat(same.status()).isEqualTo(200);
+        assertThat(same.json().get("id").asLong()).isEqualTo(id);
+    }
+
+    @Test
+    void theSameKeyWithAnotherAddressIs409() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        assertThat(place(key).status()).isEqualTo(201);
+
+        Response other = placeChanged(CUSTOMER, key, body -> body.put("deliveryStreet", "99 Phố Khác"));
+
+        assertThat(other.status()).as(other.text()).isEqualTo(409);
+        assertThat(other.json().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+    }
+
+    @ParameterizedTest(name = "đổi {0}")
+    @CsvSource({"paymentMethod,VNPAY", "recipientName,Người Khác", "recipientPhone,0987654321",
+            "deliveryStreet,1 Đường Khác", "deliveryWard,Phường Khác", "deliveryProvince,Đà Nẵng",
+            "deliveryNote,Để ở cổng"})
+    void changingAnyFieldOfTheFingerprintGives409(String field, String value) {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        assertThat(place(key).status()).isEqualTo(201);
+
+        Response other = placeChanged(CUSTOMER, key, body -> body.put(field, value));
+
+        assertThat(other.status()).as(other.text()).isEqualTo(409);
+        assertThat(other.json().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+    }
+
+    @Test
+    void removingTheDeliveryNoteIsAnotherBody() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        assertThat(place(key).status()).isEqualTo(201);
+
+        Response other = placeChanged(CUSTOMER, key, body -> body.remove("deliveryNote"));
+
+        assertThat(other.status()).as(other.text()).isEqualTo(409);
+    }
+
+    @Test
+    void extraWhitespaceAndPhoneSeparatorsDoNotChangeTheFingerprint() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        Response first = place(key);
+        assertThat(first.status()).isEqualTo(201);
+
+        Response again = placeChanged(CUSTOMER, key, body -> {
+            body.put("recipientName", "   Nguyễn Văn A \t");
+            body.put("recipientPhone", "090.123.4567");
+            body.put("deliveryStreet", "  12 Lý Thường Kiệt  ");
+            body.put("deliveryNote", "  Gọi trước khi tới ");
+        });
+
+        assertThat(again.status()).as(again.text()).isEqualTo(200);
+        assertThat(again.json().get("id").asLong()).isEqualTo(first.json().get("id").asLong());
+    }
+
+    @Test
+    void aBlankNoteAndNoNoteAreTheSameBody() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        Response first = placeChanged(CUSTOMER, key, body -> body.put("deliveryNote", "   "));
+        assertThat(first.status()).as(first.text()).isEqualTo(201);
+
+        Response again = placeChanged(CUSTOMER, key, body -> body.remove("deliveryNote"));
+
+        assertThat(again.status()).as(again.text()).isEqualTo(200);
+        assertThat(again.json().get("id").asLong()).isEqualTo(first.json().get("id").asLong());
+    }
+
+    @Test
+    void theFingerprintIsStoredAsSha256HexOfTheNormalizedBody() {
+        seedCart(CUSTOMER);
+        Response first = place(UUID.randomUUID().toString());
+        assertThat(first.status()).isEqualTo(201);
+
+        String stored = jdbc.queryForObject("SELECT request_fingerprint FROM orders WHERE id = ?", String.class,
+                first.json().get("id").asLong());
+
+        assertThat(stored).matches("[0-9a-f]{64}");
+    }
+
+    @Test
+    void twoCustomersWithTheSameKeyAndDifferentBodiesNeverConflict() {
+        seedCart(CUSTOMER);
+        seedCart(CUSTOMER + 1);
+        String key = UUID.randomUUID().toString();
+        assertThat(place(CUSTOMER, key, TOTAL, "A").status()).isEqualTo(201);
+
+        Response other = placeChanged(CUSTOMER + 1, key, body -> body.put("recipientName", "B"));
+
+        assertThat(other.status()).as(other.text()).isEqualTo(201);
+        assertThat(count("SELECT count(*) FROM orders")).isEqualTo(2);
+    }
+
+    @Test
+    void anOrderWithoutAFingerprintMatchesAnyBodyEvenAnInvalidOne() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        Response first = place(key);
+        assertThat(first.status()).isEqualTo(201);
+        long id = first.json().get("id").asLong();
+        jdbc.update("UPDATE orders SET request_fingerprint = NULL WHERE id = ?", id);
 
         Response otherBody = place(CUSTOMER, key, 1, "Người khác");
-        assertThat(otherBody.status()).isEqualTo(200);
+        Response invalidBody = postJson("/orders", asCustomer(CUSTOMER), "{}", "Idempotency-Key", key);
+
+        assertThat(otherBody.status()).as(otherBody.text()).isEqualTo(200);
         assertThat(otherBody.json().get("id").asLong()).isEqualTo(id);
-        assertThat(otherBody.json().get("recipient").get("name").asString()).isEqualTo("Nguyễn Văn A");
+        assertThat(invalidBody.status()).as(invalidBody.text()).isEqualTo(200);
+        assertThat(invalidBody.json().get("id").asLong()).isEqualTo(id);
+        assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+    }
+
+    @Test
+    void anInvalidBodyWithTheKeyOfAFingerprintedOrderIs400NotTheOldOrder() {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        assertThat(place(key).status()).isEqualTo(201);
 
         Response invalidBody = postJson("/orders", asCustomer(CUSTOMER), "{}", "Idempotency-Key", key);
-        assertThat(invalidBody.status()).isEqualTo(200);
+
+        assertThat(invalidBody.status()).as(invalidBody.text()).isEqualTo(400);
+        assertThat(invalidBody.json().get("code").asString()).isEqualTo("VALIDATION_ERROR");
         assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentRequestsWithTheSameKeyAndTwoDifferentBodiesMakeOneOrderAndTheOtherBodyGets409() throws Exception {
+        seedCart(CUSTOMER);
+        String key = UUID.randomUUID().toString();
+        int threads = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Response>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < threads; i++) {
+                String name = i % 2 == 0 ? "Người Một" : "Người Hai";
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return place(CUSTOMER, key, TOTAL, name);
+                }));
+            }
+            start.countDown();
+            List<Response> responses = new ArrayList<>();
+            for (Future<Response> future : futures) {
+                responses.add(future.get(60, TimeUnit.SECONDS));
+            }
+
+            assertThat(count("SELECT count(*) FROM orders")).isEqualTo(1);
+            String winnerName = jdbc.queryForObject("SELECT recipient_name FROM orders", String.class);
+            assertThat(responses).filteredOn(r -> r.status() == 201).hasSize(1);
+            for (int i = 0; i < threads; i++) {
+                String name = i % 2 == 0 ? "Người Một" : "Người Hai";
+                Response response = responses.get(i);
+                if (name.equals(winnerName)) {
+                    assertThat(response.status()).as(response.text()).isIn(200, 201);
+                } else {
+                    assertThat(response.status()).as(response.text()).isEqualTo(409);
+                    assertThat(response.json().get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(count("SELECT count(*) FROM outbox_events WHERE event_type = 'OrderCreated'")).isEqualTo(1);
     }
 
     @Test

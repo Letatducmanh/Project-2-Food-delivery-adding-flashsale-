@@ -36,9 +36,17 @@ Thứ tự xử lý: research.md D88. Kết quả:
 | Trường hợp | Phản hồi |
 |---|---|
 | Tạo đơn mới | `201 OrderDetail`, header `Location: /api/order-service/orders/{id}`; giỏ bị xóa. Đơn VNPAY trả `"status": "PENDING_PAYMENT"` (đơn COD: `"status": "PENDING_CONFIRMATION"`) |
-| Khóa đã dùng cho một đơn của khách này | `200 OrderDetail` của đơn đó (không kiểm thân, không đọc giỏ) |
+| Khóa đã dùng cho một đơn của khách này, thân yêu cầu cùng vân tay (hoặc đơn cũ chưa có vân tay) | `200 OrderDetail` của đơn đó (không đọc giỏ, không tạo đơn) |
+| Khóa đã dùng cho một đơn của khách này, thân yêu cầu KHÁC vân tay | `409 IDEMPOTENCY_KEY_REUSED`; không tạo đơn, không đổi đơn cũ (củng cố sau 011, việc 1) |
 | Yêu cầu cùng khóa đang chạy, chờ quá 3 s | `409 ORDER_REQUEST_IN_PROGRESS` |
 | Lỗi theo bảng D88 | `400`/`409`/`503` theo [common.md](common.md) mục 3; không tạo đơn |
+
+**Vân tay thân yêu cầu (củng cố sau 011, việc 1; cột `orders.request_fingerprint`, Flyway V3).** SHA-256 (hex thường, 64 ký tự, không khóa bí mật) của tám trường đã chuẩn hóa theo đúng cách lưu: `paymentMethod`, `expectedTotal`, `recipientName`, `recipientPhone` (đã bỏ khoảng trắng và dấu chấm), `deliveryStreet`, `deliveryWard`, `deliveryProvince`, `deliveryNote` (rỗng thành `null`). Khoảng trắng thừa hai đầu nên không đổi vân tay. Khi gửi lại cùng khóa:
+
+- Đơn có vân tay: thân phải hợp lệ (sai thì `400 VALIDATION_ERROR` như mọi thân sai), rồi so vân tay: khớp thì `200`, khác thì `409 IDEMPOTENCY_KEY_REUSED`.
+- Đơn tạo trước V3 (vân tay `NULL`) coi như khớp: `200` với bất kỳ thân nào, như hành vi cũ.
+- Hai yêu cầu đồng thời cùng khóa: một yêu cầu tạo đơn (`201`); yêu cầu thua đọc lại đơn thắng rồi so vân tay (cùng thân `200`, khác thân `409 IDEMPOTENCY_KEY_REUSED`).
+- Khóa của khách này không ảnh hưởng khách khác (chỉ mục duy nhất theo `(customer_id, idempotency_key)`).
 
 ## 2. `GET /orders` — đơn của tôi
 

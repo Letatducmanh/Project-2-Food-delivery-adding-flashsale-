@@ -124,7 +124,7 @@ Test định tuyến mới ở `api-gateway` (theo mẫu `SecurityChainOrderTest
   3. Không có: chạy luồng đặt hàng (D88). Trong giao dịch đặt `SET LOCAL lock_timeout = '3s'`.
   4. Lệnh chèn vi phạm `uq_orders_customer_idempotency` (một yêu cầu cùng khóa vừa xác nhận trước): giao dịch hủy, tìm lại đơn theo khóa và trả `200` như bước 2.
 - **Yêu cầu thứ hai đến khi yêu cầu đầu còn xử lý:** PostgreSQL bắt lệnh chèn thứ hai **chờ** trên chỉ mục duy nhất tới khi giao dịch đầu kết thúc; đầu xác nhận thì thứ hai nhận `200` cùng đơn, đầu hủy thì thứ hai tự tạo đơn. Chỉ khi phải chờ quá `lock_timeout` 3 s thì trả `409 ORDER_REQUEST_IN_PROGRESS` "Đơn hàng đang được xử lý, vui lòng thử lại sau giây lát". Lệnh chèn `orders` chỉ có thể chờ trên khóa trùng đang chờ xác nhận (mã đơn khác nhau nhờ D86), nên lỗi này đúng nghĩa "trùng đang xử lý".
-- **Cùng khóa, thân khác:** trả đơn đã tạo bởi khóa đó (khóa đại diện cho một lần bấm; giao diện đổi khóa khi khách sửa giỏ hoặc thông tin, giả định A7).
+- **Cùng khóa, thân khác:** trả đơn đã tạo bởi khóa đó (khóa đại diện cho một lần bấm; giao diện đổi khóa khi khách sửa giỏ hoặc thông tin, giả định A7). **Đã thay (củng cố sau 011, việc 1):** thân khác vân tay thì `409 IDEMPOTENCY_KEY_REUSED`; đơn cũ chưa có vân tay vẫn trả `200`.
 
 **Lý do:** ràng buộc duy nhất trong cùng giao dịch tạo đơn bảo đảm "nhiều nhất một đơn mỗi khóa" ngay cả khi tiến trình chết giữa chừng (SC-003). Khóa chỉ ở Redis không giao dịch cùng PostgreSQL: đơn đã ghi mà ghi khóa lỗi thì lần thử lại tạo đơn thứ hai.
 
