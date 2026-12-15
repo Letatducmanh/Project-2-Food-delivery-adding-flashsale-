@@ -83,6 +83,8 @@ app:
       max-retries: 10
       # Nhịp ghi cảnh báo tóm tắt các đơn bị giữ sau một dòng FAILED
       held-log-interval: 60s
+      # Giới hạn chờ một xác nhận của Kafka trong một lượt phát (FR-112); phải dương
+      ack-wait: 15s
   payment:
     # Cổng thanh toán (tính năng 011, research.md D146). mock (mặc định): dựng liên kết như VNPay nhưng trỏ tới địa chỉ không
     # phân giải được; vnpay: gọi VNPay thật qua OpenFeign. Bí mật chỉ đến từ biến môi trường, KHÔNG viết giá trị vào tệp này.

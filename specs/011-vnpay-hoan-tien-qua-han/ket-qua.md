@@ -27,10 +27,10 @@ Sau lần chạy smoke thật phát hiện lỗi `415` (T123b), sửa `PaymentCo
 | `restaurant-service` | 2424 | 2424 | 0 |
 | `event-consumer-common` | 18 | 18 | 0 |
 | `order-service` | 420 | 591 (sau Phase 4: 554 + 36 test hủy đơn quá hạn + 1 `SchedulingPoolTest`) | 0 |
-| `payment-service` | 68 | 463 | 3 (`VnpaySandboxManualTest`) |
-| **Tổng toàn dự án** | 3636 | **4230** (từ log T132 sau Phase 4) | 4 |
+| `payment-service` | 68 | **468** (463 của T132 + 5 của T143: 4 ca `OutboxPropertiesTest`, 1 ca `PaymentOutboxAckWaitTest`; chạy lại `.\mvnw.cmd -pl payment-service test` 2026-12-15, 9 phút 25 giây, 0 lỗi, 0 trượt) | 3 (`VnpaySandboxManualTest`) |
+| **Tổng toàn dự án** | 3636 | **4230** (từ log T132 sau Phase 4, chưa tính T143); cộng 5 ca của T143 là **4235**, chưa chạy lại cả dự án | 4 |
 
-`payment/manual/VnpaySandboxManualTest` **chưa được Git theo dõi**: trên bản đã commit lúc đó, `payment-service` là 451 test, 0 bỏ qua (chưa tính các ca thêm sau đó, chưa commit). Lớp này chỉ chạy khi đặt `VNPAY_SANDBOX=1`; lượt này không đặt, không gọi VNPay.
+Ba test "bỏ qua" của `payment-service` đều đến từ một tệp: `payment/manual/VnpaySandboxManualTest` (ba ca, mỗi ca một bước của T126). Lớp này chỉ chạy khi đặt `VNPAY_SANDBOX=1`; các lượt chạy đã ghi ở đây không đặt, không gọi VNPay. Tệp **chưa được Git theo dõi** (sinh viên quyết định theo dõi hay xóa, T144); trên bản đã commit lúc đó, `payment-service` là 451 test, 0 bỏ qua (chưa tính các ca thêm sau đó, chưa commit).
 
 ## 2. SC-009: không phá cái cũ (T133, so với `main`)
 
@@ -160,6 +160,11 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 - Lịch hoàn tiền theo mốc tuyệt đối `requested_at + (k−1)×T`: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 s) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng. Ứng viên củng cố sau 011 (cùng nhóm với việc chạy lại hoàn tiền `FAILED`): tính mốc kế từ lần thử trước (`last_attempt_at + T`, cần cột mới nên cần `V4`), hoặc chấp nhận hành vi này. Tệp đang giữ danh sách việc củng cố sau 011 là `docs/cat-giam-pham-vi.md` mục 7.3 (chưa sửa ở 011; hai ứng viên bổ sung ghi ở `docs/tien-do-thiet-ke-csdl.md` mục 21.4, và mục 8 dưới đây).
 - `scripts/clean-test-data.ps1` không dọn `order_db` và `vouchers.used_count`: đơn 59–70 và 71–79 của các khách thử còn trong `order_db`, mồ côi vì tài khoản đã bị xóa khỏi `identity_db` (không khóa ngoại giữa hai database). Script cũng không liệt kê đơn dùng voucher của khách thử (thông tin đó chỉ có ở `order_db`).
 - Theo thiết kế, script giữ `processed_events` (155 dòng không đổi) và chỉ đếm là nghi vấn, không xóa: nhật ký IPN có `txn_ref` không thuộc giao dịch nào (sau lần dọn 20:22 còn 2 dòng, ca mã lạ ở V4 của hai lần chạy smoke), sự kiện `Payment` không còn thanh toán. Sau lần dọn đó `payment_db` có 51 `payments`, trong đó 7 bản ghi của 5 khách không còn ở `identity_db` (321, 330, 332, 333, 334) bị giữ làm nghi vấn. Bốn bản ghi `CANCELLED` của khách 330, 332, 333, 334 (đơn 59, 60, 66, 69) sinh ra lúc 12:45 UTC: bộ hủy đơn quá hạn của order-service chạy lần đầu hủy bốn đơn cũ còn treo (12:45:12 UTC), payment-service nhận `OrderCancelled` và tạo dòng `CANCELLED` (chưa có thì tạo, `VnpayPaymentService`) trong vòng 2 giây. Phần `payment_db` của script (T125) đã chạy thật ngày 2026-12-15 (mục 4).
+
+**Đã xử lý ở lượt converge (2026-12-15; không còn là hạn chế):**
+
+- **F1 (T142):** chú thích của `.env.example` và `docker-compose.yml` từng nói chế độ mock không cần khóa. Đã sửa đúng với mã: mock thiếu `VNPAY_HASH_SECRET` thì service vẫn khởi động (cảnh báo) nhưng lấy liên kết trả `503 PAYMENT_NOT_CONFIGURED` và IPN trả `97`; chạy demo hoặc smoke bằng mock phải đặt `VNPAY_HASH_SECRET` (giá trị ngẫu nhiên, qua biến môi trường); `VNPAY_TMN_CODE` để trống thì mock dùng `MOCK0001`. Chỉ đổi dòng chú thích (`git diff` của hai tệp chỉ có dòng bắt đầu bằng `#`).
+- **F2 (T143, FR-112):** giới hạn chờ xác nhận của bộ phát outbox payment-service từng đặt cứng 15 giây trong `OutboxRelay`; nay là `app.outbox.publisher.ack-wait` (mặc định `15s`, phải dương, sai thì service không khởi động). Không có biến môi trường: các thuộc tính cùng nhóm `app.outbox.publisher.*` cũng không có. `ACK_WAIT` không còn được dùng ở nơi nào khác trong `payment-service`. Đột biến M16 ở `giai-thich-kiem-thu.md`.
 
 ## 8. Chỗ cần đổi trong docs/ chưa sửa trong 011
 

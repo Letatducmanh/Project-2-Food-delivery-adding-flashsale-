@@ -1,6 +1,5 @@
 package vn.giaodoan.payment.outbox;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -37,12 +36,6 @@ import vn.giaodoan.payment.outbox.SendFailureClassifier.Kind;
 public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
-
-    /**
-     * Giới hạn chờ một xác nhận. {@code delivery.timeout.ms} (10 giây) đã bảo đảm mọi lần gửi kết thúc trước đó; giới hạn này
-     * chỉ để một lượt không treo vô hạn nếu cấu hình bị đổi.
-     */
-    private static final Duration ACK_WAIT = Duration.ofSeconds(15);
 
     /** Kết quả một lượt. {@code skipped}: số dòng không gửi vì đã gặp lỗi tạm thời lúc gửi. */
     public record RelayResult(int selected, int sent, int temporaryFailures, int messageFailures, int skipped) {
@@ -134,10 +127,14 @@ public class OutboxRelay {
         return SendFailureClassifier.classify(send.exceptionNow()) == Kind.TEMPORARY;
     }
 
-    /** {@code null} khi Kafka xác nhận; ngược lại là lỗi (hết giờ chờ là {@link TimeoutException}). */
-    private static Throwable awaitAck(CompletableFuture<SendResult<String, String>> send) {
+    /**
+     * {@code null} khi Kafka xác nhận; ngược lại là lỗi (hết giờ chờ là {@link TimeoutException}). Giới hạn chờ là
+     * {@code app.outbox.publisher.ack-wait} (mặc định 15 giây); {@code delivery.timeout.ms} (10 giây) đã bảo đảm mọi lần gửi
+     * kết thúc trước đó, giới hạn này chỉ để một lượt không treo vô hạn nếu cấu hình bị đổi.
+     */
+    private Throwable awaitAck(CompletableFuture<SendResult<String, String>> send) {
         try {
-            send.get(ACK_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            send.get(properties.ackWait().toMillis(), TimeUnit.MILLISECONDS);
             return null;
         } catch (ExecutionException e) {
             return e.getCause() == null ? e : e.getCause();

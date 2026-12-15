@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxRetries      số lần lỗi của chính thông điệp trước khi dòng thành {@code FAILED} (mặc định 10); ≥ 1
  * @param heldLogInterval nhịp ghi cảnh báo tóm tắt các đơn bị giữ sau một dòng {@code FAILED} (mặc định 60 giây); phải
  *                        dương
+ * @param ackWait         giới hạn chờ một xác nhận từ Kafka trong một lượt phát (mặc định 15 giây, FR-112, tasks.md T143);
+ *                        phải dương. {@code delivery.timeout.ms} của producer (10 giây) vẫn là chặn trên thật của lần gửi
  */
 @ConfigurationProperties("app.outbox.publisher")
 public record OutboxProperties(
@@ -22,7 +24,8 @@ public record OutboxProperties(
         @DefaultValue("1s") Duration interval,
         @DefaultValue("50") int batchSize,
         @DefaultValue("10") int maxRetries,
-        @DefaultValue("60s") Duration heldLogInterval) {
+        @DefaultValue("60s") Duration heldLogInterval,
+        @DefaultValue("15s") Duration ackWait) {
 
     public OutboxProperties {
         if (interval == null || interval.isNegative() || interval.isZero()) {
@@ -36,6 +39,9 @@ public record OutboxProperties(
         }
         if (heldLogInterval == null || heldLogInterval.isNegative() || heldLogInterval.isZero()) {
             throw new IllegalArgumentException("app.outbox.publisher.held-log-interval phải dương");
+        }
+        if (ackWait == null || ackWait.isNegative() || ackWait.isZero()) {
+            throw new IllegalArgumentException("app.outbox.publisher.ack-wait phải dương");
         }
     }
 }

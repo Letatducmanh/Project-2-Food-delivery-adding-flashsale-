@@ -32,6 +32,7 @@ Mỗi lượt đổi **đúng một chỗ** trong mã chính, chạy test (đỏ
 | M13a | Bỏ `SKIP LOCKED` ở câu chọn `PAYMENT` | `OrderExpiryNonBlockingTest`: `aSweepSkipsRowsLockedByAnotherTransactionInsteadOfWaitingAndCancelsThemOnTheNextRun` (quá 10 giây). `OrderExpiryParallelTest` **xanh** | `1c4bcb29` / `71ce2485` / `1c4bcb29` |
 | M13b | Bỏ `SKIP LOCKED` ở câu chọn `CONFIRMATION` | Cùng ca trên. `OrderExpiryParallelTest` **xanh** | `1c4bcb29` / `93856318` / `1c4bcb29` |
 | M15a | Đơn lỗi không vào danh sách loại trừ của lượt (mục thêm, ngoài `tasks.md`) | `OrderExpiryBatchTest`: `aFailingOrderRollsBackAloneAndEveryOtherOrderIsStillCancelled`, `aFailedOrderIsNotRememberedAcrossRunsSoTheNextRunCancelsItOnceTheCauseIsGone`, `aFailedOrderIsLoggedWithItsIdOrCodeAndTheReasonAtWarnOrAbove` (quá 30 giây: đơn lỗi bị chọn lại mãi) | `1c4bcb29` / `bd27c668` / `1c4bcb29` |
+| M16 | Đặt cứng lại giới hạn chờ xác nhận `Duration.ofSeconds(15)` trong `OutboxRelay.awaitAck` thay cho `properties.ackWait()` (mục thêm, ngoài `tasks.md`; T143, FR-112; tệp đích `payment-service/.../outbox/OutboxRelay.java`, không thuộc chín tệp ở trên) | `PaymentOutboxAckWaitTest`: `aShortAckWaitEndsTheRoundEarlyAndLeavesTheRowPendingWithoutRetries` (đặt `ack-wait=2s`, Kafka tạm dừng: lượt phát phải xong trong khoảng 1,5 đến dưới 6 giây; bị đặt cứng 15 giây thì lượt kéo dài hơn mốc 6 giây). `OutboxPropertiesTest` **xanh** (chỉ kiểm mặc định và giá trị sai, không kiểm hành vi) | `1b0de83b` / `bd30ccb8` / `1b0de83b` |
 
 M12 (ba biến thể) và M13 (hai biến thể) xong ở Phase 4, tệp đích `OrderExpiryService.java`; chi tiết ở T121, T122 trong [tasks.md](tasks.md).
 
@@ -51,7 +52,7 @@ M12 (ba biến thể) và M13 (hai biến thể) xong ở Phase 4, tệp đích 
 | SC-008 (khách hủy đua `PaymentCompleted`) | Bằng chứng chính: `OrderPaymentServiceTest`; M11, M14. `OrderPaymentConcurrencyTest`: kiểm tra tình huống đua cùng lúc, không phải bằng chứng cho lớp chặn (xem mục 3) |
 | SC-009 (test cũ vẫn xanh) | `clean test` toàn dự án và `git diff` so `main` (ket-qua.md mục 2) |
 | SC-010 (không lộ khóa) | `NoSecretLeakTest` (5 ca) |
-| SC-011 (đột biến điểm lõi) | Mục 1 (M1–M14, kể cả ngưỡng quá hạn M12 và `SKIP LOCKED` M13; thêm M15a) |
+| SC-011 (đột biến điểm lõi) | Mục 1 (M1–M14, kể cả ngưỡng quá hạn M12 và `SKIP LOCKED` M13; thêm M15a, M16) |
 | SC-012 (smoke hai chế độ) | `.\scripts\smoke-011.ps1 -CheckDb -Expiry` (có V9) đạt **85/85** ở chế độ host (Mock, 140 s) và **85/85** ở chế độ container (`-Gateway http://localhost:8080 -Eureka http://localhost:8761`, 128 s), 2026-12-15. Chi tiết ở `ket-qua.md` mục 4. Phần gọi VNPay thật chưa thử (T126) |
 
 ## 3. Điều test không chứng minh
