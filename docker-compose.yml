@@ -289,6 +289,7 @@ services:
       VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:5173/thanh-toan/ket-qua}
       VNPAY_SERVER_IP: ${VNPAY_SERVER_IP:-127.0.0.1}
       PAYMENT_MOCK_REFUND_MODE: ${PAYMENT_MOCK_REFUND_MODE:-accept}
+      PAYMENT_MOCK_QUERY_MODE: ${PAYMENT_MOCK_QUERY_MODE:-unknown}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health"]
       interval: 10s

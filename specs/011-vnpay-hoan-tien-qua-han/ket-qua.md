@@ -141,6 +141,8 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 | U7 tên miền | cấu hình `VNPAY_URL`, `VNPAY_API_URL`; mặc định `sandbox.vnpayment.vn` |
 | U8 `vnp_OrderType` | cấu hình, mặc định `other` |
 
+**Cập nhật sau 011 (củng cố, việc 2, 2026-12-15):** `queryTransaction` (U2 áp dụng cho `querydr`) nay được job đối soát của payment-service gọi (xem `docs/cung-co-sau-011-payment.md`). Vì `querydr` thật vẫn chưa được kiểm (T126), job chỉ áp dụng kết quả khi `vnp_ResponseCode` là `00` và `vnp_TransactionStatus` là `00` (thành công, số tiền khớp) hoặc `02` (thất bại); mọi kết quả khác, kể cả lỗi mạng hay chữ ký sai, giữ giao dịch ở `PENDING`. Mock có thêm `PAYMENT_MOCK_QUERY_MODE` (`success`, `failed`, `notfound`, `unknown`; mặc định `unknown`).
+
 ## 6. Ghi chú khác
 
 - `PAYMENT_METHOD_NOT_SUPPORTED` **được giữ trong `ErrorCode`**, từ 011 không còn chỗ nào phát.

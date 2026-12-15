@@ -15,7 +15,7 @@ import vn.giaodoan.payment.config.PaymentProperties;
  * Cổng thanh toán giả lập (research.md D147), dùng khi {@code app.payment.provider=mock} (mặc định). Liên kết dựng bằng
  * cùng {@link VnpaySigner} và cùng bộ tham số như VNPay, chỉ khác địa chỉ gốc {@code app.payment.mock.pay-url} (tên miền
  * {@code .invalid} không phân giải: 011 không có trang giả lập). Hoàn tiền theo {@code app.payment.mock.refund-mode}
- * ({@code accept} hoặc {@code fail}) và các móc điều khiển cho test; truy vấn trạng thái lấy từ bộ nhớ.
+ * ({@code accept} hoặc {@code fail}) và các móc điều khiển cho test; truy vấn trạng thái theo {@code app.payment.mock.query-mode} (success, failed, notfound, unknown mặc định), trừ giao dịch đã đánh dấu {@link #markPaid}.
  */
 @Component
 @ConditionalOnProperty(prefix = "app.payment", name = "provider", havingValue = "mock", matchIfMissing = true)
@@ -28,6 +28,7 @@ public class MockPaymentGateway implements PaymentGateway {
 
     private final PaymentProperties properties;
     private final boolean refundAccepted;
+    private final String queryMode;
 
     private final Map<String, MockTransaction> transactions = new ConcurrentHashMap<>();
     private final List<String> requestIds = new CopyOnWriteArrayList<>();
@@ -45,6 +46,11 @@ public class MockPaymentGateway implements PaymentGateway {
         } else {
             throw new IllegalArgumentException("app.payment.mock.refund-mode phải là accept hoặc fail");
         }
+        String query = properties.mock().queryMode();
+        if (!List.of("success", "failed", "notfound", "unknown").contains(query)) {
+            throw new IllegalArgumentException("app.payment.mock.query-mode phải là success, failed, notfound hoặc unknown");
+        }
+        this.queryMode = query;
     }
 
     // ------------------------------------------------------------------ PaymentGateway
@@ -71,17 +77,24 @@ public class MockPaymentGateway implements PaymentGateway {
 
     @Override
     public TransactionStatusResult queryTransaction(TransactionLookup lookup) {
+        // Móc test markPaid thắng chế độ: giao dịch đã đánh dấu là đã trả luôn báo PAID
         MockTransaction transaction = transactions.get(lookup.txnRef());
-        if (transaction == null) {
-            return new TransactionStatusResult(TransactionStatusResult.Status.NOT_FOUND, "91", null, null, null, null,
+        if (transaction != null && transaction.paidAt != null) {
+            return new TransactionStatusResult(TransactionStatusResult.Status.PAID, "00", "00",
+                    "MOCKT" + lookup.txnRef(), "NCB", transaction.amount, transaction.paidAt);
+        }
+        // Còn lại theo app.payment.mock.query-mode (PAYMENT_MOCK_QUERY_MODE); mặc định unknown: không xác định
+        return switch (queryMode) {
+            case "success" -> new TransactionStatusResult(TransactionStatusResult.Status.PAID, "00", "00",
+                    "MOCKT" + lookup.txnRef(), "NCB", lookup.amount(),
+                    lookup.transactionDate() == null ? Instant.now() : lookup.transactionDate().plusSeconds(60));
+            case "failed" -> new TransactionStatusResult(TransactionStatusResult.Status.FAILED, "00", "02", null, null,
+                    lookup.amount(), null);
+            case "notfound" -> new TransactionStatusResult(TransactionStatusResult.Status.NOT_FOUND, "91", null, null,
+                    null, null, null);
+            default -> new TransactionStatusResult(TransactionStatusResult.Status.UNKNOWN, "99", null, null, null, null,
                     null);
-        }
-        if (transaction.paidAt == null) {
-            return new TransactionStatusResult(TransactionStatusResult.Status.PENDING, "00", "01", null, null,
-                    transaction.amount, null);
-        }
-        return new TransactionStatusResult(TransactionStatusResult.Status.PAID, "00", "00", "MOCKT" + lookup.txnRef(),
-                "NCB", transaction.amount, transaction.paidAt);
+        };
     }
 
     // ------------------------------------------------------------------ móc điều khiển cho test

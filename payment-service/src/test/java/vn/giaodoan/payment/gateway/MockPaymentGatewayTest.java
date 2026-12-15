@@ -39,7 +39,7 @@ class MockPaymentGatewayTest {
                 new PaymentProperties.Vnpay("", secret, "https://pay.example.test/vpcpay.html",
                         "https://api.example.test/transaction", "http://localhost:5173/thanh-toan/ket-qua", "127.0.0.1",
                         "other"),
-                new PaymentProperties.Mock(MOCK_URL, refundMode),
+                new PaymentProperties.Mock(MOCK_URL, refundMode, "unknown"),
                 new PaymentProperties.Link(Duration.ofSeconds(2)));
     }
 
@@ -186,7 +186,7 @@ class MockPaymentGatewayTest {
         assertThat(gateway.receivedRequestIds()).isEmpty();
         assertThat(gateway.refund(refundCommand("b")).success()).isTrue();
         assertThat(gateway.queryTransaction(lookup("TXN1")).status())
-                .isEqualTo(TransactionStatusResult.Status.NOT_FOUND);
+                .isEqualTo(TransactionStatusResult.Status.UNKNOWN);
     }
 
     // ------------------------------------------------------------------ queryTransaction
@@ -196,17 +196,17 @@ class MockPaymentGatewayTest {
     }
 
     @Test
-    void aTransactionThatWasNeverCreatedIsNotFound() {
+    void aTransactionThatWasNeverCreatedIsUnknownInTheDefaultMode() {
         TransactionStatusResult result = gateway.queryTransaction(lookup("NEVER"));
 
-        assertThat(result.status()).isEqualTo(TransactionStatusResult.Status.NOT_FOUND);
+        assertThat(result.status()).isEqualTo(TransactionStatusResult.Status.UNKNOWN);
     }
 
     @Test
-    void aCreatedLinkIsPendingUntilTheTestMarksItPaid() {
+    void aCreatedLinkIsUnknownUntilTheTestMarksItPaid() {
         gateway.createPaymentUrl(request("TXN-A", 5000));
         assertThat(gateway.queryTransaction(lookup("TXN-A")).status())
-                .isEqualTo(TransactionStatusResult.Status.PENDING);
+                .isEqualTo(TransactionStatusResult.Status.UNKNOWN);
 
         gateway.markPaid("TXN-A");
 
@@ -216,7 +216,7 @@ class MockPaymentGatewayTest {
         assertThat(paid.transactionStatus()).isEqualTo("00");
         assertThat(paid.amount()).isEqualTo(5000L);
         assertThat(gateway.queryTransaction(lookup("TXN-B")).status())
-                .isEqualTo(TransactionStatusResult.Status.NOT_FOUND);
+                .isEqualTo(TransactionStatusResult.Status.UNKNOWN);
     }
 
     @Test

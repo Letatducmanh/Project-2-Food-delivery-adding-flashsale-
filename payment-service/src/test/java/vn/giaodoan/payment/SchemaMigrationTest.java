@@ -30,15 +30,16 @@ class SchemaMigrationTest extends PaymentIntegrationTest {
     }
 
     @Test
-    void flywayAppliedExactlyV1ToV3Successfully() {
+    void flywayAppliedExactlyV1ToV4Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
-        // 011 thêm V2 và V3 (data-model.md mục 2): đúng V1, V2, V3, đều thành công, theo thứ tự
-        assertThat(rows).hasSize(3);
+        // 011 thêm V2 và V3 (data-model.md mục 2), củng cố sau 011 thêm V4: đúng V1 đến V4, đều thành công, theo thứ tự
+        assertThat(rows).hasSize(4);
         assertThat(rows.get(0)).containsEntry("version", "1").containsEntry("success", true);
         assertThat(rows.get(1)).containsEntry("version", "2").containsEntry("success", true);
         assertThat(rows.get(2)).containsEntry("version", "3").containsEntry("success", true);
+        assertThat(rows.get(3)).containsEntry("version", "4").containsEntry("success", true);
     }
 
     @Test
@@ -89,5 +90,18 @@ class SchemaMigrationTest extends PaymentIntegrationTest {
         // ddl-auto=validate chạy lúc khởi động ngữ cảnh: tới đây là entity đã khớp bảng; kiểm thêm entity có trong metamodel
         assertThat(entityManagerFactory.getMetamodel().entity(Payment.class).getName()).isEqualTo("Payment");
         assertThat(entityManagerFactory.getProperties()).containsEntry("hibernate.hbm2ddl.auto", "validate");
+    }
+
+    @Test
+    void paymentTransactionsHasTheReconcileColumnsFromV4() {
+        // Củng cố sau 011, việc 2: số lần đối soát (mặc định 0, không NULL) và lần đối soát gần nhất (có thể NULL)
+        List<Map<String, Object>> columns = jdbc.queryForList("SELECT column_name, is_nullable, column_default "
+                + "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payment_transactions' "
+                + "AND column_name IN ('reconcile_attempts', 'last_reconciled_at') ORDER BY column_name");
+
+        assertThat(columns).hasSize(2);
+        assertThat(columns.get(0)).containsEntry("column_name", "last_reconciled_at").containsEntry("is_nullable", "YES");
+        assertThat(columns.get(1)).containsEntry("column_name", "reconcile_attempts").containsEntry("is_nullable", "NO");
+        assertThat(String.valueOf(columns.get(1).get("column_default"))).startsWith("0");
     }
 }

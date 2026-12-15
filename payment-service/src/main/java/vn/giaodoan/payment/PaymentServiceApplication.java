@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import vn.giaodoan.payment.config.PaymentProperties;
+import vn.giaodoan.payment.config.ReconcileProperties;
 import vn.giaodoan.payment.config.RefundProperties;
 
 /**
@@ -15,7 +16,7 @@ import vn.giaodoan.payment.config.RefundProperties;
  * {@code payment-events} ở 010.
  */
 @SpringBootApplication
-@EnableConfigurationProperties({PaymentProperties.class, RefundProperties.class})
+@EnableConfigurationProperties({PaymentProperties.class, RefundProperties.class, ReconcileProperties.class})
 @EnableFeignClients
 @EnableScheduling
 public class PaymentServiceApplication {
