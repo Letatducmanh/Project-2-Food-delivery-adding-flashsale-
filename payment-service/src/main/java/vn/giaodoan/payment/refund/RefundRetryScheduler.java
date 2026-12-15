@@ -11,7 +11,8 @@ import vn.giaodoan.payment.config.RefundProperties;
 
 /**
  * Bộ quét lệnh hoàn tới hạn (research.md D153; FR-215). Chỉ chọn mã lệnh (không khóa); việc chống gọi trùng nằm trong
- * {@link RefundService#executeDue}. Mỗi lệnh một giao dịch. Không có đường chạy lại lệnh {@code FAILED} (FR-216).
+ * {@link RefundService#executeDue}. Mỗi lệnh một giao dịch. Bộ quét không bao giờ lấy lệnh {@code FAILED}; chỉ đường quản trị
+ * ({@link RefundAdminService#retry}, củng cố sau 011) mới mở lại một lệnh {@code FAILED}.
  */
 @Component
 public class RefundRetryScheduler {

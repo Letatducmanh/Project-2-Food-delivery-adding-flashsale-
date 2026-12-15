@@ -135,3 +135,67 @@ Quy tắc (theo thứ tự):
 ## 6. Đường mà payment-service KHÔNG có ở 011
 
 `/vnpay/return` (Return URL chỉ để hiển thị, trình duyệt về thẳng trang `/thanh-toan/ket-qua` của frontend, FR-136), API chạy lại hoàn tiền `FAILED`, API đối soát, mọi đường quản trị hay `/internal` (làm sau 011 theo `docs/cat-giam-pham-vi.md` mục 7.3).
+
+## 7. Cập nhật sau 011 (củng cố việc 3): hai đường quản trị chạy lại hoàn tiền
+
+> **Đã thay một phần mục 6 và câu mở đầu ("không có đường quản trị"):** từ củng cố sau 011 (việc 3), payment-service có thêm hai đường **chỉ ADMIN** dưới `/admin/refunds`. Nội dung cũ của mục 6 giữ nguyên để đối chiếu. Đường IPN công khai (mục 5) và hai đường của khách (mục 2, 3) không đổi.
+
+Vai trò: `RoleInterceptor` đòi `ADMIN` cho `/admin` và `/admin/**` (phía service); Gateway: `/api/payment-service/admin` và `/api/payment-service/admin/**` chỉ `ADMIN` (xem [contract-deltas.md](contract-deltas.md) mục 6). Thứ tự lỗi như mục 1: `401` trước `403`.
+
+### 7.1 `GET /admin/refunds` — danh sách lệnh hoàn
+
+Ngoài: `GET /api/payment-service/admin/refunds?status=FAILED&page=0&size=20`.
+
+| Tham số | Mặc định | Ghi chú |
+|---|---|---|
+| `status` | `FAILED` | `PENDING`, `SUCCESS` hoặc `FAILED` (đúng chữ hoa); giá trị khác (kể cả chữ thường, rỗng) → `400 VALIDATION_ERROR` |
+| `page` | `0` | từ 0; âm → `400 VALIDATION_ERROR` |
+| `size` | `20` | từ 1 đến 100; ngoài khoảng → `400 VALIDATION_ERROR` |
+
+Thứ tự: cũ nhất trước (`requested_at` tăng, rồi `refundId`). Phản hồi có cùng dạng trang với restaurant-service (`PageResponse`): `{ "content": [...], "page", "size", "totalElements", "totalPages" }`. Khác restaurant-service: `400` ở đây dùng phong bì lỗi của payment-service (không có mảng `errors` theo trường).
+
+Mỗi phần tử của `content`:
+
+```json
+{
+  "refundId": 14,
+  "paymentId": 31,
+  "orderId": 88,
+  "orderCode": "DH2612090001",
+  "customerId": 5,
+  "amount": 105000,
+  "reason": "RESTAURANT_REJECTED",
+  "status": "FAILED",
+  "retryCount": 5,
+  "lastError": "vnp_ResponseCode 99",
+  "vnpResponseCode": "99",
+  "requestedAt": "2026-12-09T08:05:00Z",
+  "completedAt": null
+}
+```
+
+Đúng 13 trường này. **Không** trả `vnp_request_id`, khóa, chữ ký hay liên kết thanh toán.
+
+### 7.2 `POST /admin/refunds/{refundId}/retry` — chạy lại lệnh `FAILED`
+
+Ngoài: `POST /api/payment-service/admin/refunds/{refundId}/retry`. Không có thân yêu cầu. "Chạy lại" nghĩa là đúng **một** lần gọi cổng thanh toán.
+
+| HTTP | `code` | Khi nào | `details` |
+|---|---|---|---|
+| 200 | — | đã gọi cổng một lần; thân là lệnh sau lần gọi (cùng dạng phần tử ở 7.1). Cổng chấp nhận → `status = SUCCESS`, thanh toán `REFUNDED`, phát `PaymentRefunded`. Cổng từ chối hoặc lỗi → vẫn `200`, `status = FAILED`, `lastError` mới, thanh toán vẫn `PAID`, không có sự kiện | — |
+| 400 | `VALIDATION_ERROR` | `refundId` không phải số nguyên dương | — |
+| 401 | `UNAUTHENTICATED` | thiếu hoặc sai `X-User-Id` (khi gọi thẳng) | — |
+| 403 | `FORBIDDEN` | không phải `ADMIN` | — |
+| 404 | `REFUND_NOT_FOUND` | không có lệnh hoàn mã đó | — |
+| 409 | `REFUND_NOT_FAILED` | lệnh không ở `FAILED` (`PENDING` hoặc `SUCCESS`, kể cả bên khác vừa mở hoặc vừa hoàn xong); không gọi cổng | `currentStatus` |
+
+Cách chạy (D153 giữ nguyên, không thêm migration):
+
+1. Một câu `UPDATE refunds SET status = 'PENDING', retry_count = max-attempts − 1 WHERE id = ? AND status = 'FAILED'` (tự commit). Không đặt `retry_count = 0` (lịch tuyệt đối `requested_at + retry_count × T` đã quá hạn, bộ quét sẽ gọi cổng liên tiếp) và không ghi đè `requested_at`.
+2. Gọi `RefundService.execute(refundId)` (giao dịch riêng). Lần gọi này là lần thứ `max-attempts`: thành công → `SUCCESS` với `retry_count = max-attempts`; từ chối → lệnh tự quay về `FAILED`.
+3. Bộ quét có thể lấy lệnh vừa mở trước bước 2: `FOR UPDATE SKIP LOCKED` bảo đảm chỉ một bên gọi cổng; bên còn lại không làm gì. Hai lần chạy lại đồng thời: chỉ một bên thắng câu `UPDATE` (bên kia nhận `409`).
+4. Giữ **nguyên** `vnp_RequestId` của lệnh (như các lần tự thử lại). Việc VNPay thật có coi lần gọi lại với cùng `vnp_RequestId` là lặp hay thử lại hợp lệ là điểm U5 của T126, **chưa xác nhận**.
+
+Nhật ký: mức `INFO`, ghi `X-User-Id` của Admin, mã lệnh, mã đơn và trạng thái sau cùng; không ghi bí mật.
+
+Mã lỗi mới (cùng kiểu `ErrorCode` của payment-service): `REFUND_NOT_FOUND` (404), `REFUND_NOT_FAILED` (409).

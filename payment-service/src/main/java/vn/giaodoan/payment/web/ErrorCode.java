@@ -16,6 +16,10 @@ public enum ErrorCode {
     NOT_FOUND,
     /** 405 do khung xử lý trả ra. */
     METHOD_NOT_ALLOWED,
+    /** 404: lệnh hoàn không tồn tại (đường quản trị chạy lại hoàn tiền). */
+    REFUND_NOT_FOUND,
+    /** 409: chỉ lệnh hoàn {@code FAILED} mới chạy lại được; {@code details.currentStatus}. */
+    REFUND_NOT_FAILED,
     /** 409: lấy liên kết cho đơn COD. */
     PAYMENT_NOT_ONLINE,
     /** 409: {@code payments} không còn {@code PENDING}; {@code details.currentStatus}. */

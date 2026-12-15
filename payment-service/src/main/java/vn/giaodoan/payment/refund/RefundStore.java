@@ -80,4 +80,46 @@ public class RefundStore {
                 WHERE id = ? AND status = 'PENDING'""", failed ? "FAILED" : "PENDING", retryCount, lastError,
                 responseCode, id);
     }
+
+    /**
+     * Mở lại lệnh {@code FAILED} cho đúng MỘT lần gọi cổng nữa (đường quản trị chạy lại): chuyển về {@code PENDING} và đặt
+     * {@code retry_count = maxAttempts − 1}, nên lần gọi kế tiếp là lần thứ {@code maxAttempts} và lệnh tự quay về
+     * {@code FAILED} nếu cổng lại từ chối. KHÔNG đặt {@code retry_count = 0} (lịch tuyệt đối đã quá hạn, bộ quét sẽ gọi cổng
+     * liên tiếp) và KHÔNG đụng {@code requested_at}. Điều kiện {@code status = 'FAILED'} là chốt chống hai bên cùng mở. Trả
+     * số dòng đổi (0 hoặc 1).
+     */
+    public int reopenFailed(long id, int maxAttempts) {
+        return jdbc.update("""
+                UPDATE refunds SET status = 'PENDING', retry_count = ?
+                WHERE id = ? AND status = 'FAILED'""", maxAttempts - 1, id);
+    }
+
+    private static final String VIEW_SELECT = """
+            SELECT r.id, r.payment_id, p.order_id, p.order_code, p.customer_id, r.amount, r.reason, r.status,
+                   r.retry_count, r.last_error, r.vnp_response_code, r.requested_at, r.completed_at
+            FROM refunds r JOIN payments p ON p.id = r.payment_id""";
+
+    private static RefundView toView(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+        Timestamp completedAt = rs.getTimestamp("completed_at");
+        return new RefundView(rs.getLong("id"), rs.getLong("payment_id"), rs.getLong("order_id"),
+                rs.getString("order_code"), rs.getLong("customer_id"), rs.getLong("amount"), rs.getString("reason"),
+                rs.getString("status"), rs.getInt("retry_count"), rs.getString("last_error"),
+                rs.getString("vnp_response_code"), rs.getTimestamp("requested_at").toInstant(),
+                completedAt == null ? null : completedAt.toInstant());
+    }
+
+    /** Một lệnh hoàn theo mã (mọi trạng thái), hoặc rỗng. */
+    public Optional<RefundView> findView(long id) {
+        return jdbc.query(VIEW_SELECT + " WHERE r.id = ?", RefundStore::toView, id).stream().findFirst();
+    }
+
+    /** Một trang lệnh hoàn theo trạng thái, cũ nhất trước ({@code requested_at}, rồi {@code id} cho thứ tự ổn định). */
+    public List<RefundView> findViews(String status, int offset, int limit) {
+        return jdbc.query(VIEW_SELECT + " WHERE r.status = ? ORDER BY r.requested_at, r.id OFFSET ? LIMIT ?",
+                RefundStore::toView, status, offset, limit);
+    }
+
+    public long countByStatus(String status) {
+        return jdbc.queryForObject("SELECT count(*) FROM refunds WHERE status = ?", Long.class, status);
+    }
 }

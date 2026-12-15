@@ -86,6 +86,59 @@ class PaymentRoutesTest extends GatewayIntegrationTest {
         assertStandardError(call(anonymous(), method, BASE + path), 401, "UNAUTHENTICATED");
     }
 
+    // ----- đường quản trị của payment-service (củng cố sau 011, việc 3): chỉ ADMIN -----
+
+    static Stream<Arguments> adminCalls() {
+        return Stream.of(
+                Arguments.of(HttpMethod.GET, "/admin/refunds"),
+                Arguments.of(HttpMethod.GET, "/admin/refunds?status=FAILED&page=0&size=20"),
+                Arguments.of(HttpMethod.POST, "/admin/refunds/7/retry"),
+                Arguments.of(HttpMethod.GET, "/admin/anything/else"));
+    }
+
+    @ParameterizedTest(name = "ADMIN {0} {1} → chuyển tiếp")
+    @MethodSource("adminCalls")
+    void anAdminReachesTheAdminPaths(HttpMethod method, String path) {
+        String pathOnly = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
+        call(as("9", "ADMIN"), method, BASE + path)
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.method").isEqualTo(method.name())
+                .jsonPath("$.path").isEqualTo(pathOnly)
+                .jsonPath("$.headers['x-user-id'][0]").isEqualTo("9")
+                .jsonPath("$.headers['x-user-roles'][0]").isEqualTo("ADMIN");
+    }
+
+    static Stream<Arguments> nonAdminRolesAndAdminPaths() {
+        return adminCalls().flatMap(call -> Stream.of("CUSTOMER", "MERCHANT")
+                .map(role -> Arguments.of(role, call.get()[0], call.get()[1])));
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} → 403 FORBIDDEN")
+    @MethodSource("nonAdminRolesAndAdminPaths")
+    void aCustomerOrAMerchantOnTheAdminPathsIs403(String role, HttpMethod method, String path) {
+        assertStandardError(call(as("7", role), method, BASE + path), 403, "FORBIDDEN");
+    }
+
+    @ParameterizedTest(name = "không token {0} {1} → 401 UNAUTHENTICATED")
+    @MethodSource("adminCalls")
+    void withoutATokenEveryAdminPathIs401(HttpMethod method, String path) {
+        assertStandardError(call(anonymous(), method, BASE + path), 401, "UNAUTHENTICATED");
+    }
+
+    /** Đường gốc {@code /admin} (không có đoạn sau) cũng bị luật chặn, không phụ thuộc việc mẫu {@code /**} có khớp nó. */
+    @ParameterizedTest(name = "{0} GET /admin → 403")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"CUSTOMER", "MERCHANT"})
+    void theBareAdminPathIsAlsoAdminOnly(String role) {
+        assertStandardError(call(as("7", role), HttpMethod.GET, BASE + "/admin"), 403, "FORBIDDEN");
+    }
+
+    @Test
+    void theAdminRulesDoNotTouchThePublicIpnPathOrTheCustomerPaths() {
+        anonymous().get().uri(BASE + "/vnpay/ipn?vnp_ResponseCode=00").exchange().expectStatus().isOk();
+        call(as("42", "CUSTOMER"), HttpMethod.GET, BASE + "/payments/orders/1").expectStatus().isOk();
+    }
+
     // ----- IPN công khai -----
 
     @Test
