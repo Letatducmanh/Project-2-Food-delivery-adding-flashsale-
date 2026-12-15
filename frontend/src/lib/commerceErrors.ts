@@ -30,6 +30,7 @@ const KNOWN_CODES = new Set([
   "CART_EMPTY",
   "PRICE_CHANGED",
   "ORDER_REQUEST_IN_PROGRESS",
+  "IDEMPOTENCY_KEY_REUSED",
   "INVALID_STATUS_TRANSITION",
   "RESTAURANT_SERVICE_UNAVAILABLE",
   "CART_STORE_UNAVAILABLE",
@@ -116,6 +117,8 @@ function placeOrderMessage(error: ApiError): string | undefined {
       return "Quán đang tạm nghỉ, chưa đặt được"
     case "CART_EMPTY":
       return "Giỏ hàng trống hoặc đã hết hạn"
+    case "IDEMPOTENCY_KEY_REUSED":
+      return "Đơn này khác với lần gửi trước. Kiểm tra lại thông tin rồi bấm Đặt hàng."
     case "ORDER_REQUEST_IN_PROGRESS":
       return "Đơn đang được xử lý, bấm Thử lại sau vài giây"
     case "RESTAURANT_SERVICE_UNAVAILABLE":

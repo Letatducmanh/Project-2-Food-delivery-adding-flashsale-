@@ -170,6 +170,25 @@ describe("usePlaceOrder (D105, D119, FR-028, FR-029)", () => {
     expect(calls[1]?.idempotencyKey).toBe(calls[0]?.idempotencyKey)
   })
 
+  it("IDEMPOTENCY_KEY_REUSED: không thử lại được; đặt lại gửi khóa KHÁC", async () => {
+    const reused: Reply = { status: 409, data: { code: "IDEMPOTENCY_KEY_REUSED", message: "Khóa đã dùng cho đơn khác" } }
+    const { result } = setup([
+      { method: "POST", url: "/orders", respond: (_r, nth) => (nth === 1 ? reused : created) },
+    ])
+    let first: unknown
+    await act(async () => {
+      first = await result.current.place(body)
+    })
+    expect(first).toMatchObject({ kind: "error", retryable: false })
+    await act(async () => {
+      await result.current.place(body)
+    })
+    const calls = orderCalls()
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.idempotencyKey).toMatch(KEY_PATTERN)
+    expect(calls[1]?.idempotencyKey).not.toBe(calls[0]?.idempotencyKey)
+  })
+
   it("PRICE_CHANGED: ghi details.cart vào giỏ; đặt lại gửi khóa KHÁC và expectedTotal mới", async () => {
     const { result } = setup([
       { method: "POST", url: "/orders", respond: (_r, nth) => (nth === 1 ? priceChanged : created) },
