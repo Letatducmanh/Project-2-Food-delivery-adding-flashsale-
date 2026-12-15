@@ -49,3 +49,14 @@ Giá trị `paymentStatus` của `OrderCompleted` (COD) nằm ở hợp đồng 
 | `app.gateway.role-rules` | thêm `pattern: /api/payment-service/payments` và `pattern: /api/payment-service/payments/**`, `roles: [CUSTOMER]` (chú thích "Tính năng 011") |
 | `denied-paths` | không đổi (`/api/*/actuator`, `/api/*/internal` đã chặn) |
 | Test cấu hình | tệp test role-rules mới cho payment-service (như test của 008): khách `200`, chủ quán `403`, không token `401`, IPN công khai; mọi đường payment-service khác không token `401`; **đổi** `PublicVnpayRouteTest`, `MockDownstreamController`, `application-test.yml` (chỉ sau khi sinh viên đồng ý bỏ `/vnpay/return`, `plan.md` mục "Lệch so với spec") |
+
+## 6. Cập nhật sau 011 (củng cố việc 3): luật vai trò admin ở Gateway
+
+Thêm vào `app.gateway.role-rules` (cạnh luật `payments` của mục 5), có chú thích "Củng cố sau 011, việc 3":
+
+| `pattern` | `roles` |
+|---|---|
+| `/api/payment-service/admin` | `[ADMIN]` |
+| `/api/payment-service/admin/**` | `[ADMIN]` |
+
+Liệt kê cả đường gốc lẫn `/**`. `denied-paths`, `public-paths` và route `payment-service-vnpay` (IPN công khai) không đổi. Test cấu hình: `PaymentRoutesTest` thêm ca ADMIN qua được, CUSTOMER và MERCHANT `403`, không token `401`, đường gốc `/admin` cũng bị chặn, IPN và đường khách không bị ảnh hưởng. payment-service tự kiểm lại vai trò ở `RoleInterceptor`. Chi tiết hai đường ở [payment-api.md](payment-api.md) mục 7.
