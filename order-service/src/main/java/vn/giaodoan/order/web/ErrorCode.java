@@ -38,6 +38,8 @@ public enum ErrorCode {
     PRICE_CHANGED,
     /** 409: cùng {@code Idempotency-Key}, yêu cầu trước chưa xong sau thời gian chờ. */
     ORDER_REQUEST_IN_PROGRESS,
+    /** 409: cùng {@code Idempotency-Key} nhưng thân yêu cầu khác với lần đã tạo đơn (củng cố sau 011, việc 1). */
+    IDEMPOTENCY_KEY_REUSED,
     /** 409: đổi trạng thái không hợp lệ (kể cả bên thua khi tranh nhau); {@code details.currentStatus}. */
     INVALID_STATUS_TRANSITION,
     /** 503: lời gọi {@code order-lookup} lỗi, hết giờ, mạch mở, bulkhead đầy. */

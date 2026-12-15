@@ -26,7 +26,8 @@ import vn.giaodoan.order.web.ErrorCode;
  * Đặt hàng COD hoặc VNPAY (UC14), đúng mười bước của research.md D88; từ 011 bước 5 (từ chối VNPAY) bỏ đi và đơn VNPAY
  * vào {@code PENDING_PAYMENT} với hạn thanh toán X (D156). Lời gọi {@code order-lookup} chạy NGOÀI giao dịch; chỉ bước 9
  * ({@link OrderWriter}) ghi database. Chống đặt trùng theo D87: tìm đơn theo khóa trước; trùng khóa lúc chèn thì đọc lại
- * và trả đơn đó.
+ * và trả đơn đó. Từ củng cố sau 011 (việc 1) trả đơn cũ chỉ khi vân tay thân khớp ({@link OrderFingerprint}), khác thì
+ * {@code 409 IDEMPOTENCY_KEY_REUSED}.
  */
 @Service
 public class PlaceOrderService {
@@ -73,10 +74,11 @@ public class PlaceOrderService {
         // 3. đơn sẵn có theo khóa
         Optional<Order> existing = orders.findByCustomerIdAndIdempotencyKey(customerId, key);
         if (existing.isPresent()) {
-            return new Result(mapper.toDetail(existing.get()), false);
+            return replay(existing.get(), rawBody);
         }
         // 4. thân yêu cầu
         PlaceOrderRequest request = validator.validate(rawBody);
+        String fingerprint = OrderFingerprint.of(request);
         // 5. (011, FR-101) VNPAY không còn bị từ chối: đi tiếp như COD; chỉ khác trạng thái và hạn ở bước 9
         // 6. giỏ
         CartContents cart = cartStore.read(customerId);
@@ -84,7 +86,7 @@ public class PlaceOrderService {
             // Một yêu cầu cùng khóa có thể vừa tạo đơn và xóa giỏ sau bước 3 của yêu cầu này
             existing = orders.findByCustomerIdAndIdempotencyKey(customerId, key);
             if (existing.isPresent()) {
-                return new Result(mapper.toDetail(existing.get()), false);
+                return sameBodyOrConflict(existing.get(), fingerprint);
             }
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CART_EMPTY, "Giỏ hàng trống");
         }
@@ -126,14 +128,16 @@ public class PlaceOrderService {
             Instant now = clock.instant();
             Order order = request.paymentMethod() == PaymentMethod.VNPAY
                     ? Order.newVnpay(codes.next(), customerId, restaurant.id(), restaurant.name(), restaurant.ownerId(),
-                            request.delivery(), pricing, now, now.plus(properties.paymentTimeout()), key)
+                            request.delivery(), pricing, now, now.plus(properties.paymentTimeout()), key,
+                            fingerprint)
                     : Order.newCod(codes.next(), customerId, restaurant.id(), restaurant.name(), restaurant.ownerId(),
-                            request.delivery(), pricing, now, now.plus(properties.confirmTimeout()), key);
+                            request.delivery(), pricing, now, now.plus(properties.confirmTimeout()), key,
+                            fingerprint);
             try {
                 saved = writer.insert(order, drafts);
             } catch (OrderWriter.DuplicateIdempotencyKeyException ex) {
                 Order winner = orders.findByCustomerIdAndIdempotencyKey(customerId, key).orElseThrow(() -> ex);
-                return new Result(mapper.toDetail(winner), false);
+                return sameBodyOrConflict(winner, fingerprint);
             } catch (OrderWriter.DuplicateOrderCodeException ex) {
                 if (attempt >= CODE_RETRIES) {
                     log.error("Trùng mã đơn {} lần liên tiếp: bộ đếm Redis có thể đã bị đặt lại", attempt + 1);
@@ -150,6 +154,28 @@ public class PlaceOrderService {
             log.warn("Đơn {} đã tạo nhưng chưa xóa được giỏ ({})", saved.getId(), ex.getClass().getSimpleName());
         }
         return new Result(mapper.toDetail(saved), true);
+    }
+
+    /**
+     * Bước 3: gửi lại cùng khóa. Đơn cũ chưa có vân tay (tạo trước V3) coi như khớp, trả {@code 200} mà không kiểm thân.
+     * Đơn có vân tay: thân phải hợp lệ ({@code 400 VALIDATION_ERROR} nếu không) và có cùng vân tay, nếu khác thì
+     * {@code 409 IDEMPOTENCY_KEY_REUSED}.
+     */
+    private Result replay(Order existing, String rawBody) {
+        if (existing.getRequestFingerprint() == null) {
+            return new Result(mapper.toDetail(existing), false);
+        }
+        return sameBodyOrConflict(existing, OrderFingerprint.of(validator.validate(rawBody)));
+    }
+
+    /** {@code 200} đơn cũ nếu cùng vân tay (hoặc đơn cũ chưa có vân tay), ngược lại {@code 409 IDEMPOTENCY_KEY_REUSED}. */
+    private Result sameBodyOrConflict(Order existing, String fingerprint) {
+        String stored = existing.getRequestFingerprint();
+        if (stored != null && !stored.equals(fingerprint)) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                    "Khóa chống đặt trùng này đã dùng cho một đơn có nội dung khác");
+        }
+        return new Result(mapper.toDetail(existing), false);
     }
 
     /** 8b: loại các dòng không còn bán khỏi giỏ (một script) rồi báo {@code 409 DISH_UNAVAILABLE}. */

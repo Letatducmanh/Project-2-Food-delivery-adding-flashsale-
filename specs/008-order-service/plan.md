@@ -242,7 +242,7 @@ Không có vi phạm constitution. Hai điểm có làm thêm, ghi để duyệt
 
 ## Lệch so với spec.md (cần sinh viên duyệt)
 
-1. **Gửi lại cùng khóa trả `200`, lần đầu `201`.** Spec chỉ ghi "nhận lại đúng đơn"; plan chốt thêm mã HTTP. Lần gửi lại không kiểm thân yêu cầu và không đọc giỏ, nên **cùng khóa mà thân khác vẫn nhận đơn cũ** (D87).
+1. **Gửi lại cùng khóa trả `200`, lần đầu `201`.** Spec chỉ ghi "nhận lại đúng đơn"; plan chốt thêm mã HTTP. Lần gửi lại không kiểm thân yêu cầu và không đọc giỏ, nên **cùng khóa mà thân khác vẫn nhận đơn cũ** (D87). **Đã thay (củng cố sau 011, việc 1):** cùng khóa mà thân khác nay trả `409 IDEMPOTENCY_KEY_REUSED`, xem contracts/order-api.md mục 1.
 2. **Yêu cầu trùng đang xử lý thường không nhận `409`:** nó chờ rồi nhận `200` cùng đơn. Chỉ trả `409 ORDER_REQUEST_IN_PROGRESS` khi chờ quá 3 s.
 3. **Ảnh món trong đơn không phải bản chụp thật** (D85): đơn hiện ảnh hiện tại của món, và ảnh mất khi món bị gỡ. Tên, giá, ghi chú vẫn là bản chụp thật. Ghi vào hạn chế.
 4. **Thêm migration V2** (cột `idempotency_key`, `uq_orders_customer_idempotency`, `idx_orders_merchant_status`). Spec cho phép khi có lý do (P5).

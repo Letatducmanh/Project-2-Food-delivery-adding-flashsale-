@@ -286,7 +286,7 @@
     - ép trùng `uq_orders_code` một lần (đặt bộ đếm lùi) → thử lại thành công với mã mới.
   - **Kết quả** (2026-12-07): đỏ trước (chưa có `PlaceOrderService`). 19 ca (thành công 3, thứ tự kiểm 11, lỗi ngoài 5). Thêm ca: giỏ hết hạn → `CART_EMPTY`; quán chưa duyệt hoặc vắng mặt → `RESTAURANT_NOT_ACCEPTING_ORDERS`; món đã mất hẳn có `name = null` trong `removedLines`; phí giao đổi cũng là `PRICE_CHANGED`; Redis lỗi lúc loại dòng → `503`. Ép lỗi outbox bằng `@MockitoSpyBean OutboxEventRepository`, ép lỗi xóa giỏ bằng `@MockitoSpyBean CartStore`.
 - [X] T039 [P] [US1] Viết `<test>/order/IdempotencyTest.java` kế thừa `OrderIntegrationTest` (đỏ trước, D87, SC-003):
-  - lần đầu `201`; gửi lại cùng khóa → `200`, cùng `id`, kể cả khi giỏ đã trống và khi thân khác;
+  - lần đầu `201`; gửi lại cùng khóa → `200`, cùng `id`, kể cả khi giỏ đã trống và khi thân khác; **Đã thay (củng cố sau 011, việc 1):** thân khác nay là `409 IDEMPOTENCY_KEY_REUSED`.
   - 10 lần tuần tự → 1 đơn;
   - **10 luồng đồng thời cùng khóa** (`CountDownLatch`) → đúng 1 đơn, mọi phản hồi cùng `id` (`201` hoặc `200`), đúng 1 `OrderCreated`;
   - hai khách cùng chuỗi khóa → 2 đơn;

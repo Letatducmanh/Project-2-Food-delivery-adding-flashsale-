@@ -45,6 +45,7 @@ Hàm thuần `lib/commerceErrors.ts` (`commerceErrorMessage(error, context)`), r
 | `409 CART_EMPTY` | `Alert`: "Giỏ hàng trống hoặc đã hết hạn" + nút "Về giỏ hàng" và "Đơn của tôi" | mới |
 | `400 VALIDATION_ERROR` có `errors[]` | dưới đúng ô (`recipientName`, `recipientPhone`, `deliveryStreet`, `deliveryWard`, `deliveryProvince`, `deliveryNote`); trường khác → `Alert` đầu biểu mẫu | mới |
 | `409 ORDER_REQUEST_IN_PROGRESS` | `Alert`: "Đơn đang được xử lý, bấm Thử lại sau vài giây" + nút "Thử lại" | **giữ** |
+| `409 IDEMPOTENCY_KEY_REUSED` | `Alert`: "Đơn này khác với lần gửi trước. Kiểm tra lại thông tin rồi bấm Đặt hàng." (không có nút "Thử lại"; bấm Đặt hàng sinh khóa mới, D105) | mới (củng cố sau 011) |
 | `503 RESTAURANT_SERVICE_UNAVAILABLE` | `Alert`: "Chưa kiểm tra được quán và món, thử lại sau ít phút" + "Thử lại" | **giữ** |
 | `503 CART_STORE_UNAVAILABLE` | `Alert`: "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút" + "Thử lại" | **giữ** |
 | `503 ORDER_CODE_EXHAUSTED` | `Alert`: "Hệ thống tạm ngưng nhận đơn trong hôm nay, thử lại sau" + "Thử lại" | **giữ** |

@@ -22,16 +22,18 @@ class SchemaMigrationTest extends OrderIntegrationTest {
     void migrationFilesAreOnTheClasspath() {
         assertThat(new ClassPathResource("db/migration/V1__init_schema.sql").exists()).isTrue();
         assertThat(new ClassPathResource("db/migration/V2__order_idempotency_and_merchant_index.sql").exists()).isTrue();
+        assertThat(new ClassPathResource("db/migration/V3__order_request_fingerprint.sql").exists()).isTrue();
     }
 
     @Test
-    void flywayAppliedV1AndV2Successfully() {
+    void flywayAppliedV1ToV3Successfully() {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank");
 
-        assertThat(rows).hasSize(2);
+        assertThat(rows).hasSize(3);
         assertThat(rows.get(0).get("version")).isEqualTo("1");
         assertThat(rows.get(1).get("version")).isEqualTo("2");
+        assertThat(rows.get(2).get("version")).isEqualTo("3");
         assertThat(rows).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
     }
 
@@ -40,6 +42,17 @@ class SchemaMigrationTest extends OrderIntegrationTest {
         Map<String, Object> column = jdbc.queryForMap("SELECT data_type, character_maximum_length::int AS length, "
                 + "is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'orders' "
                 + "AND column_name = 'idempotency_key'");
+
+        assertThat(column).containsEntry("data_type", "character varying")
+                .containsEntry("length", 64)
+                .containsEntry("is_nullable", "YES");
+    }
+
+    @Test
+    void v3AddsANullableRequestFingerprintOfSixtyFourCharacters() {
+        Map<String, Object> column = jdbc.queryForMap("SELECT data_type, character_maximum_length::int AS length, "
+                + "is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'orders' "
+                + "AND column_name = 'request_fingerprint'");
 
         assertThat(column).containsEntry("data_type", "character varying")
                 .containsEntry("length", 64)

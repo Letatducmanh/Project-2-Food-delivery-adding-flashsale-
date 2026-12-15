@@ -134,6 +134,9 @@ public class Order {
     @Column(name = "idempotency_key", length = 64)
     private String idempotencyKey;
 
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
     protected Order() {
     }
 
@@ -148,9 +151,10 @@ public class Order {
      */
     public static Order newCod(String orderCode, long customerId, long restaurantId, String restaurantName,
             long merchantId, Delivery delivery, OrderPricing pricing, Instant now, Instant confirmDeadline,
-            String idempotencyKey) {
+            String idempotencyKey, String requestFingerprint) {
         return create(PaymentMethod.COD, OrderStatus.PENDING_CONFIRMATION, null, confirmDeadline, orderCode,
-                customerId, restaurantId, restaurantName, merchantId, delivery, pricing, now, idempotencyKey);
+                customerId, restaurantId, restaurantName, merchantId, delivery, pricing, now, idempotencyKey,
+                requestFingerprint);
     }
 
     /**
@@ -160,14 +164,16 @@ public class Order {
      */
     public static Order newVnpay(String orderCode, long customerId, long restaurantId, String restaurantName,
             long merchantId, Delivery delivery, OrderPricing pricing, Instant now, Instant paymentDeadline,
-            String idempotencyKey) {
+            String idempotencyKey, String requestFingerprint) {
         return create(PaymentMethod.VNPAY, OrderStatus.PENDING_PAYMENT, paymentDeadline, null, orderCode, customerId,
-                restaurantId, restaurantName, merchantId, delivery, pricing, now, idempotencyKey);
+                restaurantId, restaurantName, merchantId, delivery, pricing, now, idempotencyKey,
+                requestFingerprint);
     }
 
     private static Order create(PaymentMethod method, OrderStatus status, Instant paymentDeadline,
             Instant confirmDeadline, String orderCode, long customerId, long restaurantId, String restaurantName,
-            long merchantId, Delivery delivery, OrderPricing pricing, Instant now, String idempotencyKey) {
+            long merchantId, Delivery delivery, OrderPricing pricing, Instant now, String idempotencyKey,
+            String requestFingerprint) {
         Order order = new Order();
         order.orderCode = orderCode;
         order.customerId = customerId;
@@ -194,6 +200,7 @@ public class Order {
         order.updatedAt = now;
         order.version = 0;
         order.idempotencyKey = idempotencyKey;
+        order.requestFingerprint = requestFingerprint;
         return order;
     }
 
@@ -327,6 +334,10 @@ public class Order {
 
     public int getVersion() {
         return version;
+    }
+
+    public String getRequestFingerprint() {
+        return requestFingerprint;
     }
 
     public String getIdempotencyKey() {

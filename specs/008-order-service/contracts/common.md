@@ -50,6 +50,7 @@ Thiếu hoặc sai `X-User-Id` → `401 UNAUTHENTICATED`; sai vai trò → `403 
 | 409 | `CART_EMPTY` | Đặt hàng khi giỏ trống hoặc hết hạn | — |
 | 409 | `PRICE_CHANGED` | Đặt hàng: tổng tính lại khác `expectedTotal` | `cart` (giá, phí giao, tổng mới) |
 | 409 | `ORDER_REQUEST_IN_PROGRESS` | Cùng `Idempotency-Key`, yêu cầu trước chưa xong sau 3 giây chờ | — |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | Đặt hàng: cùng `Idempotency-Key` đã tạo đơn nhưng thân yêu cầu khác (khác vân tay SHA-256 của tám trường đã chuẩn hóa) | — |
 | 409 | `INVALID_STATUS_TRANSITION` | Đổi trạng thái không hợp lệ (kể cả bên thua khi tranh nhau; khách hủy đơn đã xác nhận) | `currentStatus` |
 | 503 | `RESTAURANT_SERVICE_UNAVAILABLE` | Lời gọi `order-lookup` lỗi, hết giờ, mạch mở, bulkhead đầy | — |
 | 503 | `CART_STORE_UNAVAILABLE` | Redis lỗi khi thao tác giỏ hoặc đặt hàng | — |
