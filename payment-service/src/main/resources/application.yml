@@ -109,7 +109,7 @@ app:
     refund:
       # N: số lần gọi cổng tối đa cho một lệnh hoàn, tính cả lần đầu
       max-attempts: 5
-      # T: khoảng chờ tối thiểu giữa hai lần thử
+      # T: nhịp của lịch tuyệt đối, lần thử thứ k đến hạn tại requested_at + (k-1)*T (không phải khoảng chờ tối thiểu giữa hai lần)
       retry-interval: 30s
       sweep-interval: 5s
       batch-size: 20

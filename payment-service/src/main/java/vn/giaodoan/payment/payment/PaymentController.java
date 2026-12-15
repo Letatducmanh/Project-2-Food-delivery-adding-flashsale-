@@ -1,5 +1,6 @@
 package vn.giaodoan.payment.payment;
 
+import java.io.IOException;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,7 +39,7 @@ public class PaymentController {
     /** {@code 201} khi cấp liên kết, {@code 200} khi {@code PREPARING}. */
     @PostMapping("/{orderId}/payment-link")
     public ResponseEntity<PaymentLinkResponse> createLink(CurrentUser user, @PathVariable long orderId,
-            HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
+            HttpServletRequest request) throws HttpMediaTypeNotSupportedException, IOException {
         requirePositive(orderId);
         requireJsonWhenThereIsABody(request);
         PaymentLinkResponse response = links.createLink(user.userId(), orderId, ClientIp.resolve(request));
@@ -60,10 +61,14 @@ public class PaymentController {
     /**
      * Đường này không nhận thân yêu cầu; nếu khách vẫn gửi thân thì phải là JSON, ngược lại {@code 415} (mã lỗi
      * {@code VALIDATION_ERROR}, giữ mã HTTP 415; payment-api.md mục 1). Không có thân thì không kiểm {@code Content-Type}.
+     *
+     * <p>"Có thân" nghĩa là đọc được ít nhất một byte từ luồng vào. Không dựa vào {@code Content-Length} hay
+     * {@code Transfer-Encoding}: Gateway chuyển một POST không thân thành {@code Transfer-Encoding: chunked} rỗng (phát hiện
+     * bởi smoke-011 V2), và đó là "không có thân". Đường này không đọc thân ở nơi nào khác nên byte vừa đọc không cần trả lại.
      */
-    private static void requireJsonWhenThereIsABody(HttpServletRequest request) throws HttpMediaTypeNotSupportedException {
-        boolean hasBody = request.getContentLengthLong() > 0
-                || "chunked".equalsIgnoreCase(request.getHeader("Transfer-Encoding"));
+    private static void requireJsonWhenThereIsABody(HttpServletRequest request)
+            throws HttpMediaTypeNotSupportedException, IOException {
+        boolean hasBody = request.getInputStream().read() != -1;
         if (!hasBody) {
             return;
         }

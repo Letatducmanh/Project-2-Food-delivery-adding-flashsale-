@@ -219,6 +219,47 @@ class PaymentControllerTest extends VnpayIntegrationTest {
         mvc.perform(asCustomer(link(orderId)).contentType(MediaType.APPLICATION_JSON)).andExpect(status().isCreated());
     }
 
+    // Phát hiện bởi smoke-011 V2 (lần chạy thật đầu tiên): Gateway chuyển POST không thân thành "Transfer-Encoding: chunked"
+    // rỗng; "có thân" phải là có byte thật, không dựa vào tiêu đề khung truyền.
+
+    @Test
+    void anEmptyChunkedBodyWithoutAContentTypeIsAcceptedLikeNoBody() throws Exception {
+        fixtures.payment(orderId, "PENDING", DEADLINE);
+
+        mvc.perform(asCustomer(link(orderId)).header("Transfer-Encoding", "chunked")).andExpect(status().isCreated());
+        // không có thân thì không kiểm Content-Type, kể cả khi tiêu đề ghi kiểu khác JSON
+        mvc.perform(asCustomer(link(orderId)).header("Transfer-Encoding", "chunked").contentType(MediaType.TEXT_PLAIN))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void aRealBodyThatIsNotJsonIs415WhetherOrNotItIsChunked() throws Exception {
+        fixtures.payment(orderId, "PENDING", DEADLINE);
+
+        // có Content-Length > 0, không Content-Type
+        mvc.perform(asCustomer(link(orderId)).content("khong phai json")).andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        // chunked có byte thật, không Content-Type
+        mvc.perform(asCustomer(link(orderId)).header("Transfer-Encoding", "chunked").content("khong phai json"))
+                .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        // chunked có byte thật, Content-Type sai
+        mvc.perform(asCustomer(link(orderId)).header("Transfer-Encoding", "chunked").contentType(MediaType.TEXT_PLAIN)
+                .content("khong phai json")).andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        assertThat(fixtures.count("payment_transactions")).isZero();
+    }
+
+    @Test
+    void aJsonBodyIsAcceptedAsBefore() throws Exception {
+        fixtures.payment(orderId, "PENDING", DEADLINE);
+
+        mvc.perform(asCustomer(link(orderId)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated());
+        mvc.perform(asCustomer(link(orderId)).header("Transfer-Encoding", "chunked")
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isCreated());
+    }
+
     @Test
     void anUnknownPathIs404NotFound() throws Exception {
         mvc.perform(asCustomer(get("/payments/khong-co/gi-ca"))).andExpect(status().isNotFound())
