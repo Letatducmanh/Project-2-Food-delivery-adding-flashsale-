@@ -47,7 +47,7 @@ Khi IPN của VNPay thất lạc, giao dịch `payment_transactions` ở `PENDIN
 - `pom.xml` của payment-service: thêm thuộc tính hệ thống surefire `app.payment.reconcile.enabled=false`, giống bộ phát outbox, để bộ lập lịch không chạy nền trong các ngữ cảnh Spring được lưu đệm.
 
 **Test chưa từng thấy đỏ.** Tôi viết test trước, rồi chỉ dựng khung (kiểu, cấu hình, `V4`, `runOnce()` không làm gì) và chạy: 23 trong 26 ca của `PaymentReconcileServiceTest` đỏ vì khẳng định, cùng 4 ca của `MockQueryModeTest`, 3 ca của `MockPaymentGatewayTest` và 1 ca của `ReconcilePropertiesTest` (ca này sau đó sửa vì đỏ do chính tôi: surefire đặt `enabled=false` nên không kiểm được mặc định `enabled`; mặc định bật được kiểm ở `PaymentReconcileSchedulerTest` qua `matchIfMissing`). **Chưa từng thấy đỏ** (xanh ngay với khung rỗng, hoặc không thể đỏ vì khung đã có sẵn thứ nó kiểm):
-- `aTransactionAlreadyAskedTenTimesIsNotAskedAgain`, `aTransactionTheIpnAlreadyCompletedIsNeverAsked`, `onlyPendingTransactionsOfVnpayPaymentsAreSelected`: khẳng định "không bị hỏi", nên khung rỗng cũng thỏa. Chưa có đột biến nào chứng minh chúng bắt được lỗi (bỏ điều kiện `reconcile_attempts <`, `status = 'PENDING'`, `method = 'VNPAY'` ở `ReconcileStore.claim`).
+- `aTransactionAlreadyAskedTenTimesIsNotAskedAgain`, `aTransactionTheIpnAlreadyCompletedIsNeverAsked`, `onlyPendingTransactionsOfVnpayPaymentsAreSelected`: khẳng định "không bị hỏi", nên khung rỗng cũng thỏa. **Đã chứng minh bắt được lỗi** bằng ba đột biến bổ sung ở `ReconcileStore.claim` (bên dưới).
 - `PaymentReconcileSchedulerTest` (3 ca): lớp bộ lập lịch đã đầy đủ trong khung.
 - `SchemaMigrationTest` (ca V4 và ca đếm 4 phiên bản), `SchedulingPoolTest` (3 luồng): `V4` và cấu hình được viết trước khi chạy lần đầu.
 - `QueryTransactionHasNoCallerTest`: xanh cả trước lẫn sau vì danh sách cho phép chỉ rộng ra.
@@ -60,6 +60,16 @@ Khi IPN của VNPay thất lạc, giao dịch `payment_transactions` ở `PENDIN
 | `b7ad440c9c7d4976d01117b18ec91c62924c800c` | `a9cb45715c6a0e5c64bc7a4e5c87bb3fe160def6` | `b7ad440c9c7d4976d01117b18ec91c62924c800c` |
 
 "Sau" bằng "trước": đã trả đúng từng byte. Lượt `-pl payment-service -am test` cuối cùng (518 test) chạy sau khi hoàn nguyên.
+
+**Ba đột biến bổ sung ở câu SQL của `ReconcileStore.claim`** (2026-12-15). Tệp đích `payment-service/src/main/java/vn/giaodoan/payment/reconcile/ReconcileStore.java`. Mỗi lần sửa đúng một chỗ trong câu `UPDATE ... RETURNING`, chỉ chạy `PaymentReconcileServiceTest` (26 ca), rồi hoàn nguyên bằng sửa ngược, không sửa mã khi Maven đang chạy. Cả ba đều làm test đỏ nên không cần viết thêm test. Chúng đóng ba ca từng ghi là "chưa từng thấy đỏ" ở trên.
+
+| # | Sửa | Test đỏ | Trước | Đột biến | Sau |
+|---|---|---|---|---|---|
+| 1 | Bỏ giới hạn số lần hỏi: `AND x.reconcile_attempts < ?` thành `AND CAST(? AS int) IS NOT NULL` (luôn đúng, giữ tham số để số dấu `?` không đổi) | `aTransactionIsAskedAtMostTenTimesThenLeftPendingWithAWarning`, `aTransactionAlreadyAskedTenTimesIsNotAskedAgain` (2 đỏ trên 26) | `097cff2a` | `6692ecaf` | `097cff2a` |
+| 2 | Bỏ `x.status = 'PENDING' AND` | `aTransactionTheIpnAlreadyCompletedIsNeverAsked`, `onlyPendingTransactionsOfVnpayPaymentsAreSelected`, `runningTheJobTwiceInARowDoesNotApplyTheResultTwice` (3 đỏ) | `097cff2a` | `816d131d` | `097cff2a` |
+| 3 | Bỏ ` AND px.method = 'VNPAY'` | `onlyPendingTransactionsOfVnpayPaymentsAreSelected` (1 đỏ) | `097cff2a` | `9bbb72d2` | `097cff2a` |
+
+Mã băm đầy đủ: trước và sau (cả ba lần) `097cff2a9f39e2cfbc869b467c871ea36ab77bcc`; đột biến 1 `6692ecaf6c1a466c10a89a40c5b4546012fb4cad`; đột biến 2 `816d131d5c744cc2a90a7bc457205d7a06d48e40`; đột biến 3 `9bbb72d235813756d0fe7b12b0dfe5c08c9ca402` (`tr -d '\r' < tệp | git hash-object --stdin`). "Sau" bằng "trước" ở cả ba lần: đã trả đúng từng byte.
 
 **Chưa kiểm.** Không chạy `docker compose`, smoke hay Kafka ngừng. Job chưa chạy với VNPay sandbox thật (phụ thuộc T126); trên VNPay thật, chỉ khi `querydr` trả đúng dạng `00/00` hoặc `00/02` mới có thay đổi trạng thái, còn lại giữ `PENDING`.
 
