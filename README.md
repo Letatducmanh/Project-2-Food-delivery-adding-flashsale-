@@ -1,4 +1,4 @@
-# Đồ án 2 – Hệ thống giao đồ ăn trực tuyến tích hợp Flash Sale
+# Đồ án 2 – Hệ thống đặt đồ ăn trực tuyến tích hợp Flash Sale
 
 Microservices (Spring Boot 4.1.2, Spring Cloud 2025.1.4, Java 21). Tính năng đã làm: `001-nen-tang-he-thong` (Maven nhiều module, `discovery-server`, `api-gateway`, hạ tầng Docker Compose), `002-tai-khoan` (`identity-service`: đăng ký khách hàng và đối tác, đăng nhập, làm mới, đăng xuất), `003-giao-dien-xac-thuc` (frontend: đăng ký, đăng nhập, đăng xuất, giữ phiên, chặn trang), `004-nha-hang` (`restaurant-service`: hồ sơ và kiểm duyệt nhà hàng), `005-thuc-don` (`restaurant-service`: thực đơn và kiểm duyệt món) và `006-khach-xem-quan` (`restaurant-service`: khách xem danh sách quán, lọc loại hình và khoảng giá, tìm quán và món, chi tiết quán và thực đơn qua đệm Redis). Phiên bản chi tiết: [docs/phien-ban-cong-nghe.md](docs/phien-ban-cong-nghe.md).
 
