@@ -84,3 +84,48 @@ Ghi theo quy luật mục 11.2: mật độ thẻ, thứ bậc cỡ chữ, vị 
 | 05, 06 | Trang nằm trong khung xám | Cùng khung trang như mọi trang | Thống nhất khung trang |
 | 05 | Không có nút xóa dòng | Có nút xóa từng dòng | Yêu cầu xóa dòng |
 | 07 | Ảnh nhỏ ở mỗi đơn; không có chip "Chờ thanh toán" | Không có ảnh nhỏ; giữ đúng sáu chip như ảnh | Danh sách đơn không có mã quán; COD không có trạng thái chờ thanh toán |
+
+---
+
+# 012 – thanh toán (ảnh tham chiếu ở `docs/tham-chieu/012-thanh-toan/`, chờ sinh viên duyệt)
+
+Chín ảnh 1152×864 do sinh viên tạo bằng công cụ sinh ảnh, dùng cho `specs/012-giao-dien-thanh-toan/`. **Chỉ tham chiếu bố cục và cảm giác, không phải đặc tả.** Chữ, mã đơn (`DD-28491-03` trong ảnh; thật là `DH` + ngày + bốn chữ số), tên quán, số tiền, đường dẫn trình duyệt và giờ trong ảnh đều là minh họa. Khi lệch với hợp đồng, mã thật, `docs/frontend-quy-luat-giao-dien.md` và `frontend/src/lib/status.ts` thì theo mã và tài liệu. Chỉ web máy tính khoảng 1280px; không có ảnh 390px.
+
+## Điểm chung của chín ảnh
+
+- Thanh đầu giống 009 ở logo, "Đơn của tôi", giỏ hàng, tài khoản; có thể có ô tìm kiếm hay chuông ở vài ảnh, **không làm** (giữ thanh đầu của 009: tìm kiếm chỉ ở trang không phải trang chủ, không chuông).
+- Màu chủ đạo cam của DishDy, nền sáng, thẻ bo góc nhẹ có viền mảnh; huy hiệu trạng thái nhỏ, bo tròn; mỗi màn hình có một hành động chính nổi bật. Màu và cỡ chữ thật theo `frontend/src/styles/theme.css`, không lấy từ ảnh.
+- Ngôn ngữ nhẹ nhàng, ngắn, tiếng Việt, đơn vị tiền `132.000₫`.
+
+## Ghi chú từng ảnh
+
+| Ảnh | Màn hình | Thuộc | Dùng làm gì | Chỗ lệch với hệ thống |
+|---|---|---|---|---|
+| 01 | Trang đặt hàng chọn VNPay | US1 | Hai ô lựa chọn COD và VNPay; ô VNPay chọn có viền cam và mô tả ngắn; nút chính "Thanh toán qua VNPay · tổng" | Mô tả "trong 10 phút" viết cứng (số phút là cấu hình, không viết cứng); dòng "Phí giao hàng (1.2 km)" và "Khuyến mãi" không có trong hệ thống; thông tin giao hàng ở ảnh là bản tóm tắt chỉ đọc, thật là biểu mẫu nhập như 009; ảnh để VNPay chọn sẵn, thật là COD chọn sẵn |
+| 02 | Trang cổng thanh toán giả lập (Mock) | US1 | Thẻ giữa trang, biểu ngữ "Chế độ thử nghiệm, không trừ tiền thật", bảng mã đơn và số tiền, hai nút "Thanh toán thất bại" (phụ) và "Thanh toán thành công" (chính), chú thích chỉ dùng ở môi trường thử nghiệm | Đường dẫn trong ảnh chỉ minh họa; dòng "Quán" và "Thời gian còn lại" không có trong liên kết thanh toán (không lấy giờ máy khách); trang này chỉ có khi Q1 chọn làm và `PAYMENT_PROVIDER=mock` |
+| 03 | Trang kết quả đang xác nhận | US1 | Vòng quay, "Đang xác nhận thanh toán", mã đơn, số tiền, nút phụ "Xem đơn của tôi" | Màu vòng quay xanh dương: theo màu của `theme.css`; câu "Vui lòng không đóng trang này" không cần (đóng trang không làm mất đơn); đường dẫn cố định là `/thanh-toan/ket-qua` |
+| 04 | Trang kết quả thành công | US1 | Dấu tích xanh, "Thanh toán thành công", bảng mã đơn, quán, số tiền, thời gian thanh toán, trạng thái "Chờ quán xác nhận"; nút chính "Xem đơn hàng", liên kết "Về trang chủ" | Tên quán và trạng thái đơn không có trong trả lời của payment-service: Q8 quyết có đọc thêm đơn không; thời gian theo `dd/MM/yyyy HH:mm` |
+| 05 | Trang kết quả thất bại | US1 | Dấu X đỏ, "Thanh toán không thành công", bảng mã đơn, số tiền, trạng thái "Đã hủy", lý do "Thanh toán thất bại"; nút chính "Về trang chủ", nút phụ "Xem đơn hàng" | **Câu "đặt lại từ giỏ hàng" sai** (giỏ bị xóa ngay khi đặt đơn): bỏ; không có nút thanh toán lại (ĐM-02) |
+| 06 | Đơn của tôi, có đơn chờ thanh toán | US2 | Hàng đơn chờ thanh toán nổi bật bằng viền cam; "Còn 08:45 để thanh toán"; nút "Hủy đơn" và "Thanh toán" | Các chip lọc trong ảnh (Chờ thanh toán, Đang xử lý, Hoàn tất, Đã hủy) chỉ là gợi ý; bộ chip thật theo Q5 vì API lọc một trạng thái mỗi lần; dòng tóm tắt tên món không có (danh sách chỉ có "{n} món"); đường dẫn trang trong ảnh không làm |
+| 07 | Chi tiết đơn chờ thanh toán | US2 | Huy hiệu "Chờ thanh toán", đồng hồ đếm ngược lớn kèm câu đơn sẽ tự hủy khi hết giờ, nút "Hủy đơn" và nút chính "Thanh toán 132.000₫", dòng "VNPay · Chưa thanh toán" | Tiến trình dọc ở ảnh: thật là tiến trình ngang trong thẻ "Trạng thái đơn" của 009, thêm bước "Chờ thanh toán" và "Đã thanh toán"; chữ "Đột đơn" là lỗi chính tả (đúng "Đặt đơn", nhãn thật theo `status.ts`); "Thông tin quán" có địa chỉ quán và dòng "Khuyến mãi" không có dữ liệu |
+| 08 | Chi tiết đơn đã hủy, đang hoàn tiền | US3 | Thẻ lý do hủy ("Quán đã từ chối đơn"); thẻ "Hoàn tiền" với huy hiệu "Đang hoàn tiền", số tiền; mốc "Đã thanh toán" trong tiến trình | Câu "việc này thường mất vài phút" không được hứa; lý do hủy theo nhãn thật của `status.ts` |
+| 09 | Chi tiết đơn, chưa hoàn được | US3 | Thẻ "Hoàn tiền" huy hiệu đỏ "Chưa hoàn được", lời nhắn cần người xử lý | **Liên kết "Liên hệ hỗ trợ" và nhắc "bộ phận hỗ trợ" phải bỏ** (hệ thống chưa có kênh hỗ trợ; chỉ chữ, nhắc giữ mã đơn, Q7); mốc "Đã thanh toán 16/12/2026" lớn hơn ngày đặt 15/12: ngày trong ảnh sai logic, giờ thật lấy từ server |
+
+## Trạng thái không có ảnh (thiết kế theo bốn trạng thái mỗi trang và cùng phong cách)
+
+- Trang đặt hàng: đang chuẩn bị liên kết thanh toán; lỗi lấy liên kết (đơn đã tạo, có "Thử lại" và liên kết tới đơn); các lỗi theo mã `PAYMENT_*`.
+- Trang kết quả: hết hạn thanh toán; chờ quá giới hạn (nút "Kiểm tra lại"); không xác định được đơn; lỗi tải; không tìm thấy.
+- Đơn của tôi và chi tiết: đơn quá hạn thanh toán (ẩn nút "Thanh toán", đơn sắp tự hủy); hộp thoại hủy đơn chờ thanh toán; đơn bị hủy do thanh toán thất bại hoặc quá hạn (chưa bị trừ tiền); đơn thanh toán đến muộn.
+- Khối hoàn tiền: trạng thái "Đã hoàn tiền" (ảnh chỉ có "Đang hoàn tiền" và "Chưa hoàn được"); lỗi tải phần hoàn tiền.
+
+## Khác với ảnh tham chiếu (tóm tắt, bảng đầy đủ ở spec 012)
+
+| Ảnh | Trong ảnh | Trong hệ thống | Lý do |
+|---|---|---|---|
+| 01 | "trong 10 phút", dòng phí theo khoảng cách, khuyến mãi | Không nêu số phút; chỉ Tạm tính, Phí giao, Tổng cộng từ server | Số phút là cấu hình; không có khoảng cách và mã giảm giá |
+| 02 | "Quán ăn", "Thời gian còn lại" trên trang Mock | Chỉ mã đơn, số tiền | Liên kết không chứa tên quán; không dùng giờ máy khách |
+| 04, 05 | Dòng "Quán" và "Trạng thái" | Tùy Q8 | payment-service không trả hai trường này |
+| 05 | "đặt lại từ giỏ hàng" | Bỏ | Giỏ đã xóa; ĐM-02 |
+| 06 | Tóm tắt tên món; chip nhóm | "{n} món"; chip theo Q5 | Danh sách đơn không có tên món; API không có nhóm trạng thái |
+| 07 | Tiến trình dọc, địa chỉ quán, "Đột đơn" | Tiến trình ngang của 009, không địa chỉ quán, "Đặt đơn" | Giữ cấu trúc 009; dữ liệu không có; lỗi chính tả |
+| 08, 09 | "thường mất vài phút", "Liên hệ hỗ trợ" | Không hứa thời gian, không liên kết hỗ trợ | Không có cơ sở; không có kênh hỗ trợ |
