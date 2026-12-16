@@ -134,4 +134,16 @@ describe("toPlaceOrderBody", () => {
   it("expectedTotal lấy nguyên số truyền vào (giao diện không tự tính)", () => {
     expect(toPlaceOrderBody(valid, 123456).expectedTotal).toBe(123456)
   })
+
+  // 012 (FR-511, T036): tham số thứ ba chọn phương thức; mặc định vẫn COD.
+  it('tham số thứ ba "VNPAY" ghi paymentMethod: "VNPAY", các trường khác không đổi', () => {
+    const vnpay = toPlaceOrderBody(valid, 80000, "VNPAY")
+    expect(vnpay.paymentMethod).toBe("VNPAY")
+    expect(vnpay).toEqual({ ...toPlaceOrderBody(valid, 80000), paymentMethod: "VNPAY" })
+  })
+
+  it('không truyền hoặc truyền "COD" thì vẫn là COD', () => {
+    expect(toPlaceOrderBody(valid, 80000).paymentMethod).toBe("COD")
+    expect(toPlaceOrderBody(valid, 80000, "COD").paymentMethod).toBe("COD")
+  })
 })

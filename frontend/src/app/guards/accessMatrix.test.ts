@@ -60,7 +60,8 @@ describe("ma trận truy cập 4×3 (chưa đăng nhập, CUSTOMER, MERCHANT, AD
 
   // 009: ba khu của khách hàng
   const CUSTOMER_MATRIX: Array<[Viewer, string, AccessDecision["action"]]> = []
-  for (const path of ["/gio-hang", "/thanh-toan", "/don-hang", "/don-hang/41"]) {
+  // 012: hai đường mới của giao diện thanh toán (kết quả và cổng giả lập) nằm trong khu `/thanh-toan`
+  for (const path of ["/gio-hang", "/thanh-toan", "/don-hang", "/don-hang/41", "/thanh-toan/ket-qua", "/thanh-toan/cong-gia-lap"]) {
     CUSTOMER_MATRIX.push(
       ["anonymous", path, "login"],
       ["CUSTOMER", path, "allow"],

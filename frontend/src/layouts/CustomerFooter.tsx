@@ -13,7 +13,7 @@ export function CustomerFooter() {
     <footer className="border-t border-border bg-surface">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-4 text-sm leading-5 text-foreground-muted">
         <p>
-          © {FOOTER_YEAR} {BRAND_NAME} · Đồ án 2 · Thanh toán khi nhận hàng (COD)
+          © {FOOTER_YEAR} {BRAND_NAME} · Đồ án 2 · Thanh toán COD hoặc VNPay
         </p>
         {signedOut ? (
           <Link

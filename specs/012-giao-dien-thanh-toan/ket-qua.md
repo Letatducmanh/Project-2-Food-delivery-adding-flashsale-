@@ -78,3 +78,32 @@ Thứ tự test trước mã, ghi lại màu từng bước:
 8. **T019**: `MockPaymentController` tự đọc và kiểm thân JSON (như `PaymentController` làm với `payment-link`) thay cho `@RequestBody`, để thân hỏng, thiếu hoặc `outcome` sai đi qua phong bì lỗi chung (`400 VALIDATION_ERROR`) mà không phải sửa `GlobalExceptionHandler` (ngoài danh sách tệp của task).
 9. **T014 (a)–(f)**: viết đủ sáu ca rồi chạy đỏ một lần (không biên dịch, vì mã `MockPaymentService`/`MockPaymentController` chưa tồn tại tới T018–T019) thay vì chạy từng ca; kết quả đỏ của sáu ca như nhau.
 10. **T014 (d)**: payment `CANCELLED` + `SUCCESS` kết thúc ở `REFUNDED` (không dừng ở `PAID`) vì test cho lệnh hoàn chạy đồng bộ (`SyncTaskExecutor`, mẫu `LatePaymentTest`) và Mock chấp nhận hoàn; khẳng định giữ: có `paid_at`, đúng một lệnh hoàn `LATE_PAYMENT`, không có `PaymentCompleted`.
+
+## 4. Phase 3 – US1 trả tiền VNPay đến trang kết quả (T036 – T044, 2026-12-16)
+
+Mốc trước Phase 3: frontend **697 test (43 tệp)**, lint 0, build đạt. Sau Phase 3: **775 test (49 tệp)**, lint 0 cảnh báo, `tsc` sạch, `npm run build` đạt (cảnh báo kích thước gói 797 kB có từ trước). Tăng 78 test và 6 tệp test mới.
+
+| Task | Nội dung | Đỏ trước mã | Test sau mã |
+|---|---|---|---|
+| T036 | `PlaceOrderBody.paymentMethod: "COD" \| "VNPAY"`; `toPlaceOrderBody(values, expectedTotal, paymentMethod = "COD")` | `checkoutSchema.test.ts`: `expected 'COD' to be 'VNPAY'`; hai ca ở `orderAttempt.test.ts` và `usePlaceOrder.test.tsx` đỏ ở mức kiểu (`tsc` TS2322) | `src/features/orders` xanh |
+| T037 | `CheckoutForm` có hai lựa chọn COD và VNPay; giải thích VNPay chỉ hiện khi đang chọn | `CheckoutForm.test.tsx` 6/6 đỏ | 6/6 xanh |
+| T038 | `PaymentStartPanel` (tự bắt đầu một lần, StrictMode chỉ một `POST`) | tệp chưa tồn tại, không nạp được | 12 test xanh |
+| T039 | `CheckoutPage`: giữ phương thức, nút và câu dưới nút theo phương thức, hiện `PaymentStartPanel` trước nhánh "giỏ trống" | `CheckoutPage.test.tsx` 5/6 đỏ (ca COD xanh vì giữ nguyên hành vi) | 6/6 xanh |
+| T040 | `PaymentResultPage`, làm ba cụm: A (không mã đơn, tải, lỗi, bỏ qua `vnp_*`), B (cửa sổ 60 giây, tab ẩn, Kiểm tra lại), C (kết quả cuối, hành động, chữ cấm) | cụm B đỏ 3 ca, cụm C đỏ 2 ca | 25 test xanh |
+| T041 | `MockGatewayPage`, hai cụm: hiển thị và tải, rồi gửi và lỗi | cụm gửi đỏ 10/14 | 14 test xanh |
+| T042 | Hai tuyến `thanh-toan/ket-qua`, `thanh-toan/cong-gia-lap` trong nhóm khách hàng; thêm hai đường vào `accessMatrix.test.ts` | xem mục 5, điểm 4 | 79 test của `app/guards` xanh |
+| T043 | Chân trang "Thanh toán COD hoặc VNPay"; trang chủ "Thanh toán khi nhận hàng hoặc qua VNPay." | `CustomerFooter.test.tsx` (mới) đỏ | xanh |
+| T044 | `npm test`, `npm run lint`, `npm run build` | không áp dụng | 775 test, lint 0, build đạt |
+
+Lần chạy `npm test` đầu tiên của T044 có 2 ca hết thời gian chờ ở một tệp test hook có từ trước (`isError` của một hook đơn, lỗi 500) khi máy đang bận; hai lần chạy sau đều 49/49 tệp, 775/775 test. Đã ghi lại, chưa tìm thấy ca nào của Phase 3 là nguyên nhân.
+
+## 5. Chỗ làm khác `tasks.md` ở Phase 3 (kèm lý do)
+
+1. **T036**: trong ba ca test cũ, chỉ ca `checkoutSchema` đỏ lúc chạy; hai ca ở `orderAttempt.test.ts` và `usePlaceOrder.test.tsx` xanh lúc chạy vì mã chạy đã nhận mọi thân, chỉ đỏ ở mức kiểu (`tsc`).
+2. **T037**: câu giải thích VNPay chỉ hiện khi đang chọn VNPay (không hiện thường trực), để lựa chọn COD không kèm câu về cổng thanh toán. Test khóa biểu mẫu dùng `user-event` và `matches(":disabled")` vì `fireEvent.click` của jsdom vẫn đổi ô radio nằm trong `fieldset disabled`.
+3. **T039**: phương thức của lần gửi gần nhất giữ trong `useRef`, để nút "Thử lại" (gửi lại thân cũ) không bị lệch khi khách đổi lựa chọn sau lỗi.
+4. **T042**: hai đường mới đã được `accessMatrix.test.ts` bao sẵn vì quy tắc khu `/thanh-toan` khớp theo tiền tố; nên ca mới **xanh ngay**, không có bước đỏ. Không sửa `features/auth/roles.ts`.
+5. **T043**: không có test nào so chuỗi cũ; thêm `layouts/CustomerFooter.test.tsx` (mới) để có bước đỏ. Trang chủ không có test chuỗi này, không thêm.
+6. **T040**: tiêu đề trạng thái `notFound` dùng đúng câu "Không tìm thấy thanh toán của đơn này." (không thêm tiêu đề riêng). Kiểm tab ẩn dùng `visibilitychange` có `bubbles: true` như trình duyệt; lúc đầu test gửi sự kiện không nổi nên đỏ do lỗi ở test, đã sửa ở test.
+7. **T041**: cả hai kết quả giả lập (thành công và thất bại) đều chuyển sang `/thanh-toan/ket-qua` (`replace`), vì trang kết quả mới là nơi hiện "Thanh toán không thành công". Đồng hồ `PaymentCountdown` ẩn như task dặn (gắn ở T048).
+8. **Lint**: hai cảnh báo của mã mới (`no-unsafe-optional-chaining` ở `usePlaceOrder.test.tsx`, gán biến ngoài lúc kết xuất ở `MockGatewayPage.test.tsx`) đã sửa.
