@@ -122,6 +122,22 @@ describe("MockGatewayPage: hiển thị", () => {
     expect(mock.count("GET", PAYMENT_URL)).toBe(1)
   })
 
+  it("có paymentRemainingSeconds: hiện đồng hồ 'Còn mm:ss để thanh toán' (T048)", async () => {
+    setup()
+    await advance(50)
+    expect(screen.getByText("Còn 08:00 để thanh toán")).toBeTruthy()
+    await advance(5000)
+    expect(screen.getByText("Còn 07:55 để thanh toán")).toBeTruthy()
+  })
+
+  it("paymentRemainingSeconds null: không có đồng hồ (T048)", async () => {
+    setup({ payment: payment({ paymentRemainingSeconds: null }) })
+    await advance(50)
+    expect(screen.getByText("105.000₫")).toBeTruthy()
+    expect(document.body.textContent).not.toContain("để thanh toán")
+    expect(document.body.textContent).not.toContain("Đã quá hạn thanh toán")
+  })
+
   it("không có mã đơn: 'Không xác định được đơn cần thanh toán.' + 'Xem đơn của tôi', không gọi API", async () => {
     setup({ pending: null })
     await advance(50)

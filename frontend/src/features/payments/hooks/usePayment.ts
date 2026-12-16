@@ -15,11 +15,23 @@ export interface UsePaymentOptions {
   windowExpired?: boolean
   /** Thử lại khi lỗi (mặc định không). Lỗi 4xx không bao giờ thử lại. */
   retry?: boolean
+  /**
+   * Mặc định `false`. Khi `true` và có `pollMs`: chưa có dữ liệu (kể cả lần gọi đầu bị lỗi) thì vẫn hỏi lại theo
+   * `pollMs`, để danh sách và chi tiết đơn tự khỏi sau lỗi tạm (012, D175). Lỗi 4xx (trừ 408, 429) là lỗi không tự khỏi
+   * nên không hỏi lại.
+   */
+  pollUntilLoaded?: boolean
 }
 
 /** Còn chờ kết quả: chưa có bản ghi (`PREPARING`) hoặc đang `PENDING`. */
 function isOngoing(data: PaymentResponse | undefined): boolean {
   return data?.paymentStatus === "PREPARING" || data?.paymentStatus === "PENDING"
+}
+
+/** Lỗi 4xx (trừ 408, 429) không tự khỏi khi hỏi lại. */
+function isPermanentError(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
 /**
@@ -28,8 +40,13 @@ function isOngoing(data: PaymentResponse | undefined): boolean {
  * chờ. `orderId` null (sai trên địa chỉ hoặc chưa có mã đơn) → không gọi server.
  */
 export function usePayment(orderId: number | null, options: UsePaymentOptions = {}) {
-  const { pollMs, windowExpired = false, retry = false } = options
+  const { pollMs, windowExpired = false, retry = false, pollUntilLoaded = false } = options
   const { userId, isCustomer } = useCustomer()
+  const shouldPoll = (data: PaymentResponse | undefined, error: unknown) => {
+    if (pollMs === undefined || windowExpired) return false
+    if (isOngoing(data)) return true
+    return pollUntilLoaded && data === undefined && !isPermanentError(error)
+  }
   return useQuery({
     queryKey: paymentQueryKey(userId, orderId),
     queryFn: () => getPayment(orderId as number),
@@ -39,9 +56,8 @@ export function usePayment(orderId: number | null, options: UsePaymentOptions = 
       if (status !== undefined && status >= 400 && status < 500) return false
       return retry && failureCount < 2
     },
-    refetchInterval: (query) =>
-      pollMs !== undefined && !windowExpired && isOngoing(query.state.data) ? pollMs : false,
+    refetchInterval: (query) => (shouldPoll(query.state.data, query.state.error) ? pollMs : false),
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: (query) => pollMs !== undefined && !windowExpired && isOngoing(query.state.data),
+    refetchOnWindowFocus: (query) => shouldPoll(query.state.data, query.state.error),
   })
 }

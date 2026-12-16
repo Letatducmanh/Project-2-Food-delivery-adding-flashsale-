@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react"
 import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
 import { useCustomer } from "@/features/auth/hooks/useCustomer"
+import { PAYMENT_LINK_TIMED_OUT_MESSAGE } from "@/features/payments/constants"
 import { useStartPayment } from "@/features/payments/hooks/useStartPayment"
 import { orderQueryKey } from "@/features/orders/hooks/orderKeys"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
@@ -11,8 +12,6 @@ import { commerceErrorMessage } from "@/lib/commerceErrors"
 export interface PaymentStartPanelProps {
   orderId: number
 }
-
-const TIMED_OUT_MESSAGE = "Đơn đã được tạo nhưng chưa lấy được liên kết thanh toán. Bấm Thử lại sau vài giây."
 
 /**
  * Bảng hiện sau khi đặt đơn VNPAY (specs/012-giao-dien-thanh-toan, FR-503, FR-504, D172).
@@ -41,7 +40,7 @@ export function PaymentStartPanel({ orderId }: PaymentStartPanelProps) {
   )
 
   if (phase === "failed" || phase === "timedOut") {
-    const message = phase === "timedOut" ? TIMED_OUT_MESSAGE : error ? commerceErrorMessage(error, "payment") : ""
+    const message = phase === "timedOut" ? PAYMENT_LINK_TIMED_OUT_MESSAGE : error ? commerceErrorMessage(error, "payment") : ""
     const canRetry = phase === "timedOut" || retryable
     return (
       <section className="mx-auto flex w-full max-w-md flex-col items-start gap-3 p-4" aria-live="polite">

@@ -165,6 +165,80 @@ describe("usePayment (D168, D169)", () => {
     expect(gets()).toBe(1)
   })
 
+  describe("pollUntilLoaded (012, D175)", () => {
+    function setupSequence(replies: Array<{ status: number; data?: unknown }>, options: Parameters<typeof usePayment>[1]) {
+      mock = createMockAdapter([
+        { method: "GET", url: URL, respond: (_req, nth) => replies[Math.min(nth, replies.length) - 1] },
+      ])
+      http.defaults.adapter = mock.adapter
+      uninstall = installAuthInterceptors({ getAccessToken })
+      client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
+      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      return renderHook(() => usePayment(16, options), { wrapper })
+    }
+    const fail500 = { status: 500, data: { code: "INTERNAL_ERROR", message: "x" } }
+
+    it("lần đầu lỗi 500 rồi PENDING: hỏi lại theo pollMs và có dữ liệu mà không cần tải lại trang", async () => {
+      const { result } = setupSequence([fail500, { status: 200, data: view("PENDING") }], { pollMs: 5000, pollUntilLoaded: true })
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(gets()).toBe(1)
+      await advance(5100)
+      await waitFor(() => expect(result.current.data?.paymentStatus).toBe("PENDING"))
+      expect(gets()).toBe(2)
+    })
+
+    it("lỗi liên tục: cứ mỗi pollMs hỏi một lần, không dồn", async () => {
+      setupSequence([fail500], { pollMs: 5000, pollUntilLoaded: true })
+      await advance(100)
+      expect(gets()).toBe(1)
+      await advance(5000)
+      expect(gets()).toBe(2)
+      await advance(5000)
+      expect(gets()).toBe(3)
+    })
+
+    it("có dữ liệu trạng thái cuối: dừng hỏi", async () => {
+      const { result } = setupSequence([fail500, { status: 200, data: view("PAID") }], { pollMs: 5000, pollUntilLoaded: true })
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      await advance(5100)
+      await waitFor(() => expect(result.current.data?.paymentStatus).toBe("PAID"))
+      await advance(20_000)
+      expect(gets()).toBe(2)
+    })
+
+    it("không có pollMs: pollUntilLoaded không làm gì", async () => {
+      setupSequence([fail500], { pollUntilLoaded: true })
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+
+    it("mặc định (false): lỗi đầu tiên thì không hỏi lại dù có pollMs", async () => {
+      setupSequence([fail500, { status: 200, data: view("PENDING") }], { pollMs: 5000 })
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+
+    it("lỗi 404 PAYMENT_NOT_FOUND: không hỏi lại (không bao giờ tự khỏi)", async () => {
+      setupSequence([{ status: 404, data: { code: "PAYMENT_NOT_FOUND", message: "x" } }], { pollMs: 5000, pollUntilLoaded: true })
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+
+    it("windowExpired: ngừng hỏi", async () => {
+      setupSequence([fail500], { pollMs: 5000, pollUntilLoaded: true, windowExpired: true })
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+
+    it("tab ẩn: không hỏi lại khi chưa có dữ liệu", async () => {
+      setupSequence([fail500], { pollMs: 5000, pollUntilLoaded: true })
+      await advance(100)
+      act(() => focusManager.setFocused(false))
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+  })
+
   it("mã đơn không hợp lệ (null): không gọi server", async () => {
     setup(view("PENDING"), { pollMs: 2000 }, null)
     await advance(6000)

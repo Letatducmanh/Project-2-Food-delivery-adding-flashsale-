@@ -1,4 +1,5 @@
-import { ChevronRight, ReceiptText } from "lucide-react"
+import { ChevronRight, CircleX, ReceiptText } from "lucide-react"
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"
@@ -7,6 +8,8 @@ import { StatusBadge } from "@/components/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { OrderSummary } from "@/features/orders/api/types"
+import { CancelOrderDialog } from "@/features/orders/components/CancelOrderDialog"
+import { useCancelOrder } from "@/features/orders/hooks/useCancelOrder"
 import { useOrders } from "@/features/orders/hooks/useOrders"
 import {
   ORDER_FILTER_STATUSES,
@@ -15,15 +18,21 @@ import {
   withStatus,
   type OrderFilterStatus,
 } from "@/features/orders/ordersParams"
+import { PayButton } from "@/features/payments/components/PayButton"
+import { PaymentCountdown } from "@/features/payments/components/PaymentCountdown"
+import { LIST_POLL_MS } from "@/features/payments/constants"
+import { isPreparing } from "@/features/payments/api/types"
+import { usePayment } from "@/features/payments/hooks/usePayment"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
-import { ApiError } from "@/lib/errors"
+import { ApiError, normalizeAxiosError } from "@/lib/errors"
 import { formatDateTime, formatMoney } from "@/lib/format"
 import { getStatusInfo } from "@/lib/status"
 import { cn } from "@/lib/utils"
 
 /**
  * `/don-hang` (ảnh 07; FR-004, FR-008, FR-009, FR-030; US3 kịch bản 1–3). Bộ lọc và trang trên URL (D107).
- * Danh sách không làm mới định kỳ (FR-034). Mỗi mục không có ảnh nhỏ.
+ * Danh sách làm mới 5 giây CHỈ khi trang có đơn chờ thanh toán (012, D173; điều chỉnh FR-034 của 009). Mỗi mục không có ảnh nhỏ.
+ * Hàng đơn VNPAY chờ thanh toán (FR-531–FR-533) nổi bật, có đồng hồ, "Hủy đơn" và "Thanh toán"; chỉ hàng đó gọi payment-service.
  */
 export function OrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -108,7 +117,11 @@ export function OrdersPage() {
           <ul className="flex flex-col gap-3" aria-busy={orders.isPlaceholderData || undefined}>
             {data.content.map((order) => (
               <li key={order.id}>
-                <OrderRow order={order} />
+                {order.status === "PENDING_PAYMENT" && order.paymentMethod === "VNPAY" ? (
+                  <PendingPaymentRow order={order} onStale={() => void orders.refetch()} />
+                ) : (
+                  <OrderRow order={order} />
+                )}
               </li>
             ))}
           </ul>
@@ -155,6 +168,91 @@ function OrderRow({ order }: { order: OrderSummary }) {
           <ChevronRight aria-hidden="true" />
         </Link>
       </Button>
+    </article>
+  )
+}
+
+/**
+ * Hàng đơn VNPAY đang chờ thanh toán (FR-531–FR-533, FR-536, D173). Chỉ hàng này gọi payment-service
+ * (`usePayment` 5 giây, không thử lại). Số giây còn lại chỉ lấy từ `paymentRemainingSeconds` của server.
+ */
+function PendingPaymentRow({ order, onStale }: { order: OrderSummary; onStale: () => void }) {
+  const payment = usePayment(order.id, { pollMs: LIST_POLL_MS, retry: false, pollUntilLoaded: true })
+  const cancel = useCancelOrder(order.id)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogError, setDialogError] = useState<string | undefined>(undefined)
+  /** Số giây của server mà đồng hồ đã đếm về 0 trong lúc xem (không dùng giờ máy khách để quyết hạn). */
+  const [expiredFor, setExpiredFor] = useState<number | null>(null)
+
+  const view = payment.data && !isPreparing(payment.data) ? payment.data : undefined
+  // PREPARING (chưa có bản ghi thanh toán) cũng là "đang tải": chưa biết hạn nên không để trống (D175).
+  const loading = (payment.data === undefined && !payment.isError) || (payment.data !== undefined && isPreparing(payment.data))
+  const remaining = view?.paymentRemainingSeconds ?? null
+  const expired = remaining !== null && (remaining === 0 || expiredFor === remaining)
+  const canPay = view !== undefined && view.paymentStatus === "PENDING" && !expired
+
+  function openDialog() {
+    cancel.reset()
+    setDialogError(undefined)
+    setDialogOpen(true)
+  }
+
+  function confirmCancel(reason?: string) {
+    setDialogError(undefined)
+    cancel.mutate(reason, {
+      onSuccess: () => setDialogOpen(false),
+      onError: (raw) => setDialogError(commerceErrorMessage(normalizeAxiosError(raw), "cancelOrder")),
+    })
+  }
+
+  return (
+    <article className="flex items-center justify-between gap-6 rounded-card border border-action bg-action-tint px-5 py-3.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h2 className="truncate text-base leading-6 font-semibold">{order.restaurantName}</h2>
+        <p className="text-sm leading-5 text-foreground-muted tabular-nums">
+          {order.orderCode} · {formatDateTime(order.createdAt)} · {order.itemCount} món
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-3">
+          <StatusBadge domain="order" value={order.status} />
+          <span className="text-base leading-6 font-bold tabular-nums">{formatMoney(order.totalAmount)}</span>
+        </div>
+        <div className="mt-1.5">
+          {loading ? (
+            <p className="text-sm leading-5 text-foreground-muted">Đang tải hạn thanh toán…</p>
+          ) : view ? (
+            remaining !== null ? (
+              <PaymentCountdown remainingSeconds={remaining} variant="inline" onExpire={() => setExpiredFor(remaining)} />
+            ) : null
+          ) : payment.data === undefined ? (
+            <p className="text-sm leading-5 text-foreground-muted">Chưa tải được hạn thanh toán</p>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button asChild variant="outline">
+          <Link to={`/don-hang/${order.id}`}>
+            Xem chi tiết
+            <span className="sr-only"> đơn {order.orderCode}</span>
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        </Button>
+        <Button variant="outline" className="border-destructive text-destructive hover:bg-tone-danger" onClick={openDialog}>
+          <CircleX aria-hidden="true" />
+          Hủy đơn
+        </Button>
+        {canPay ? <PayButton orderId={order.id} amount={view.amount} variant="inline" onStale={onStale} /> : null}
+      </div>
+      <CancelOrderDialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!cancel.isPending) setDialogOpen(open)
+        }}
+        orderCode={order.orderCode}
+        pending={cancel.isPending}
+        error={dialogError}
+        awaitingPayment
+        onConfirm={confirmCancel}
+      />
     </article>
   )
 }

@@ -65,7 +65,8 @@ describe("orderSteps (D120, FR-031)", () => {
     expect(steps[4]?.at).toBe(T.completedAt)
   })
 
-  it("PENDING_PAYMENT: không bước nào current; bước có mốc là done", () => {
+  // 012: fixture `order()` KHÔNG đặt `paymentMethod`, nên mọi ca ở khối này là đường COD năm bước như 009.
+  it("PENDING_PAYMENT (không phải VNPAY): không bước nào current; bước có mốc là done", () => {
     const { steps } = orderSteps(order("PENDING_PAYMENT"))
     expect(steps.some((s) => s.state === "current")).toBe(false)
     expect(steps[0]?.state).toBe("done")
@@ -108,5 +109,110 @@ describe("orderSteps (D120, FR-031)", () => {
       })
     )
     expect(steps[1]?.at).toBe(T.confirmedAt)
+  })
+})
+
+// 012 (FR-535, D174): đơn VNPAY có bảy bước; điều kiện là `paymentMethod === "VNPAY"`.
+const VNPAY_LABELS = [
+  "Chờ thanh toán",
+  "Đã thanh toán",
+  "Chờ quán xác nhận",
+  "Quán đã xác nhận",
+  "Đang chuẩn bị",
+  "Đang giao",
+  "Hoàn tất",
+]
+const PAID_AT = "2026-12-08T03:01:00Z"
+const toConfirm = (at: string) => ({ fromStatus: null, toStatus: "PENDING_CONFIRMATION" as const, actorType: "SYSTEM", note: null, at })
+
+function vnpay(status: OrderStatus, overrides: Partial<OrderDetail> = {}): OrderDetail {
+  return order(status, { paymentMethod: "VNPAY", ...overrides })
+}
+
+describe("orderSteps đơn VNPAY: bảy bước (012, FR-535)", () => {
+  it("bảy bước đúng nhãn; PENDING_PAYMENT: bước 1 current có mốc createdAt, còn lại todo", () => {
+    const { steps, cancel } = orderSteps(vnpay("PENDING_PAYMENT"))
+    expect(steps.map((s) => s.label)).toEqual(VNPAY_LABELS)
+    expect(steps.map((s) => s.state)).toEqual(["current", "todo", "todo", "todo", "todo", "todo", "todo"])
+    expect(steps[0]?.at).toBe(T.createdAt)
+    expect(cancel).toBeNull()
+  })
+
+  it("chỉ đúng khi paymentMethod = VNPAY: đơn COD có payment truyền vào vẫn năm bước", () => {
+    const { steps } = orderSteps(order("PENDING_CONFIRMATION"), { paidAt: PAID_AT })
+    expect(steps.map((s) => s.label)).toEqual(LABELS)
+    const explicitCod = orderSteps(order("PENDING_CONFIRMATION", { paymentMethod: "COD" }), { paidAt: PAID_AT })
+    expect(explicitCod.steps).toHaveLength(5)
+  })
+
+  it("PENDING_CONFIRMATION: 'Đã thanh toán' lấy paidAt của payment; 'Chờ quán xác nhận' lấy mốc timeline", () => {
+    const { steps } = orderSteps(
+      vnpay("PENDING_CONFIRMATION", { timeline: [toConfirm("2026-12-08T03:01:05Z")] }),
+      { paidAt: PAID_AT }
+    )
+    expect(steps.map((s) => s.state)).toEqual(["done", "done", "current", "todo", "todo", "todo", "todo"])
+    expect(steps[0]?.at).toBe(T.createdAt)
+    expect(steps[1]?.at).toBe(PAID_AT)
+    expect(steps[2]?.at).toBe("2026-12-08T03:01:05Z")
+  })
+
+  it("thiếu payment: 'Đã thanh toán' dùng mốc chuyển sang PENDING_CONFIRMATION của timeline", () => {
+    const { steps } = orderSteps(vnpay("PENDING_CONFIRMATION", { timeline: [toConfirm(PAID_AT)] }))
+    expect(steps[1]?.at).toBe(PAID_AT)
+    expect(steps[1]?.state).toBe("done")
+  })
+
+  it("CONFIRMED đến COMPLETED: các bước trước done, bước hiện tại current", () => {
+    const base = { timeline: [toConfirm(PAID_AT)] }
+    expect(orderSteps(vnpay("CONFIRMED", base), { paidAt: PAID_AT }).steps.map((s) => s.state)).toEqual([
+      "done", "done", "done", "current", "todo", "todo", "todo",
+    ])
+    expect(orderSteps(vnpay("DELIVERING", base), { paidAt: PAID_AT }).steps.map((s) => s.state)).toEqual([
+      "done", "done", "done", "done", "done", "current", "todo",
+    ])
+    const completed = orderSteps(vnpay("COMPLETED", base), { paidAt: PAID_AT }).steps
+    expect(completed.map((s) => s.state)).toEqual(["done", "done", "done", "done", "done", "done", "current"])
+    expect(completed[6]?.at).toBe(T.completedAt)
+  })
+
+  it("đã qua bước thanh toán mà không có mốc nào: bước 'Đã thanh toán' vẫn done (mốc null)", () => {
+    const { steps } = orderSteps(vnpay("PREPARING"))
+    expect(steps[1]).toEqual({ label: "Đã thanh toán", at: null, state: "done" })
+  })
+
+  it("hủy khi chờ thanh toán (thất bại hoặc quá hạn): chỉ giữ 'Chờ thanh toán' rồi khối hủy", () => {
+    const { steps, cancel } = orderSteps(
+      vnpay("CANCELLED", { cancelReason: "PAYMENT_TIMEOUT", cancelledAt: "2026-12-08T03:11:00Z" })
+    )
+    expect(steps).toEqual([{ label: "Chờ thanh toán", at: T.createdAt, state: "done" }])
+    expect(cancel?.reasonLabel).not.toBeNull()
+    expect(cancel?.at).toBe("2026-12-08T03:11:00Z")
+  })
+
+  it("hủy sau khi đã trả (quán từ chối): giữ ba bước đã qua rồi khối hủy", () => {
+    const { steps, cancel } = orderSteps(
+      vnpay("CANCELLED", {
+        cancelReason: "RESTAURANT_REJECTED",
+        cancelledAt: "2026-12-08T03:03:00Z",
+        timeline: [toConfirm(PAID_AT)],
+      }),
+      { paidAt: PAID_AT }
+    )
+    expect(steps.map((s) => s.label)).toEqual(["Chờ thanh toán", "Đã thanh toán", "Chờ quán xác nhận"])
+    expect(steps.every((s) => s.state === "done")).toBe(true)
+    expect(cancel?.at).toBe("2026-12-08T03:03:00Z")
+  })
+
+  it("thanh toán đến SAU khi đơn đã hủy (trả muộn): không tính là bước đã qua", () => {
+    const { steps } = orderSteps(
+      vnpay("CANCELLED", { cancelReason: "PAYMENT_TIMEOUT", cancelledAt: "2026-12-08T03:11:00Z" }),
+      { paidAt: "2026-12-08T03:12:00Z" }
+    )
+    expect(steps.map((s) => s.label)).toEqual(["Chờ thanh toán"])
+  })
+
+  it("khách hủy lúc chờ thanh toán: lý do 'Bạn đã hủy đơn'", () => {
+    const { cancel } = orderSteps(vnpay("CANCELLED", { cancelReason: "CUSTOMER_CANCELLED", cancelledAt: "2026-12-08T03:02:00Z" }))
+    expect(cancel?.reasonLabel).toBe("Bạn đã hủy đơn")
   })
 })

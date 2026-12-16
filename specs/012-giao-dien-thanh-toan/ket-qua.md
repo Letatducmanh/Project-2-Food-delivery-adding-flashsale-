@@ -107,3 +107,70 @@ Lần chạy `npm test` đầu tiên của T044 có 2 ca hết thời gian chờ
 6. **T040**: tiêu đề trạng thái `notFound` dùng đúng câu "Không tìm thấy thanh toán của đơn này." (không thêm tiêu đề riêng). Kiểm tab ẩn dùng `visibilitychange` có `bubbles: true` như trình duyệt; lúc đầu test gửi sự kiện không nổi nên đỏ do lỗi ở test, đã sửa ở test.
 7. **T041**: cả hai kết quả giả lập (thành công và thất bại) đều chuyển sang `/thanh-toan/ket-qua` (`replace`), vì trang kết quả mới là nơi hiện "Thanh toán không thành công". Đồng hồ `PaymentCountdown` ẩn như task dặn (gắn ở T048).
 8. **Lint**: hai cảnh báo của mã mới (`no-unsafe-optional-chaining` ở `usePlaceOrder.test.tsx`, gán biến ngoài lúc kết xuất ở `MockGatewayPage.test.tsx`) đã sửa.
+
+## 6. T045 – Kiểm tay P1 (sinh viên)
+
+Sinh viên đã kiểm tay P1 và các bước bắt buộc đều đạt: đặt VNPay, cổng giả lập, kết quả thành công và thất bại, bỏ qua `vnp_*` trên địa chỉ, tải lại trang (F5), chờ quá 60 giây, đơn COD, chân trang. Luồng đi hết dưới 1 phút theo đo tay của sinh viên (SC-001: dưới 2 phút, đạt).
+
+Bước tùy chọn **chế độ `PAYMENT_PROVIDER=vnpay` chưa được kiểm tay**. Chế độ này chỉ có test tự động `MockEndpointAbsentWhenVnpayTest` (đường Mock trả `404 NOT_FOUND` khi không phải mock) và các ca của `MockGatewayPage.test.tsx` về khối "Cổng thanh toán thử nghiệm không bật".
+
+Phase 3 đã được sinh viên commit (`fd8a3f4`). Ô T045 trong `tasks.md` do sinh viên tick; Claude không tick.
+
+## 7. Phase 4 – US2 đơn chờ thanh toán (T046 – T056, 2026-12-16)
+
+Mốc trước Phase 4: frontend **775 test (49 tệp)**. Sau Phase 4: **861 test (56 tệp)**, lint 0 cảnh báo, `tsc` sạch, `npm run build` đạt (cảnh báo kích thước gói có từ trước). Tăng 86 test và 7 tệp test mới (`useOrders.test.tsx`, `PaymentCountdown.test.tsx`, `PayButton.test.tsx`, `CancelOrderDialog.test.tsx`, `OrderProgress.test.tsx`, `OrdersPage.test.tsx`, `OrderDetailPage.test.tsx`).
+
+| Task | Nội dung | Đỏ trước mã | Sau mã |
+|---|---|---|---|
+| T046 | Chip "Chờ thanh toán": slug `cho-thanh-toan` đứng đầu bảng; `OrderFilterStatus = OrderStatus` | sửa `ordersParams.test.ts` trước: 2 ca đỏ (slug chưa có, khứ hồi) | 6 test xanh |
+| T047 | `useOrders` làm mới 5 giây chỉ khi trang có đơn `PENDING_PAYMENT` | 1/4 đỏ (3 ca còn lại bảo vệ hành vi 009, xanh sẵn) | 4 xanh |
+| T048 | `PaymentCountdown` (`block`, `inline`); gắn vào `MockGatewayPage` | tệp chưa có; ca đồng hồ của trang Mock đỏ | 7 + 16 xanh |
+| T049 | `PayButton` | tệp chưa có | 9 xanh |
+| T050 | `CancelOrderDialog` có `awaitingPayment` | 1/4 đỏ | 4 xanh |
+| T051 | `orderSteps(order, payment?)` bảy bước khi `paymentMethod === "VNPAY"` | 8 ca VNPAY đỏ; 11 ca cũ giữ xanh | 19 xanh |
+| T052 | `OrderProgress`: `gridTemplateColumns` theo loại đơn; nhận `payment` | 5/6 đỏ | 6 xanh |
+| T053 | `OrdersPage`: hàng chờ thanh toán; làm theo ba cụm A (giữ 009), B (hàng chờ), C (lỗi, hết hạn, ngân sách) | cụm B đỏ 6 ca, cụm C đỏ 5 ca (cụm A xanh sẵn vì chip tự có) | 22 xanh |
+| T054 | `OrderDetailPage`: ba cụm A (COD, tải, lỗi), B (đơn chờ thanh toán), C (hết hạn, tự chuyển trạng thái, đơn hủy, lỗi payments) | cụm B đỏ 4 ca, cụm C đỏ 3 ca | 18 xanh |
+| T055 | Thêm ba ca VNPAY vào `paymentLine.test.ts` | xanh ngay (đã đúng); `paymentLine.ts` không đổi | 7 xanh |
+| T056 | `npm test`, `npm run lint`, `npm run build` | không áp dụng | 861 test, lint 0, build đạt |
+
+**Số đo ngân sách yêu cầu (T056, D169)**: ở test `OrdersPage` với 10 hàng đơn chờ thanh toán, đồng hồ giả, một chu kỳ 5 giây sau lần tải đầu có **đúng 10 lời gọi payments và 1 lời gọi danh sách**, tức **2,2 yêu cầu mỗi giây**, thấp hơn nhiều giới hạn khoảng 10 yêu cầu mỗi giây của Gateway. Test khẳng định `payments === 10` và `lists === 1` (ngưỡng của task là payments ≤ 10). Lần tải đầu tiên có 10 lời gọi payments một lượt, nằm trong dồn tối đa 20 của Gateway. Hàng COD và đơn khác không gọi payment-service lần nào.
+
+## 8. Chỗ làm khác `tasks.md` ở Phase 4 (kèm lý do)
+
+1. **T046**: ca cũ "giá trị sai → mặc định" cũng phải sửa (nó coi `trang-thai=cho-thanh-toan` là sai); đổi sang `trang-thai=PENDING_PAYMENT` làm giá trị sai.
+2. **T048**: thêm prop `onExpire` cho `PaymentCountdown` (không có trong task) để hàng danh sách và chi tiết biết khi đồng hồ về 0 mà ẩn nút "Thanh toán", mà không dùng giờ máy khách. Có test riêng.
+3. **T049**: `PayButton` nhận thêm prop `amount` (tổng từ server) để ghi nhãn "Thanh toán {tổng}"; câu "chưa lấy được liên kết" chuyển sang `constants.ts` (`PAYMENT_LINK_TIMED_OUT_MESSAGE`) để `PaymentStartPanel` và `PayButton` dùng chung, không đổi chữ. `onStale` ở chi tiết đơn làm mới cả đơn lẫn payments.
+4. **T051**: không có ca cũ nào đỏ: toàn bộ ca cũ dùng fixture không có `paymentMethod` (đường COD năm bước) nên giữ xanh; chỉ thêm chú thích vào ca `PENDING_PAYMENT` cũ. Bước "Đã thanh toán" bị bỏ khi `paidAt` muộn hơn `cancelledAt` (trả muộn sau khi đơn đã hủy), điều task không nêu.
+5. **T053**: (a) câu hết hạn dùng đúng câu của `PaymentCountdown` "Đã quá hạn thanh toán. Đơn sắp tự hủy." (cùng với T048 và mục 4 của `error-messages-delta.md`) thay cho "…, đơn sắp tự hủy" trong mô tả task; (b) khung xương của danh sách giữ `OrdersSkeleton` của 009 (task gọi là `PageSkeleton` nhưng mã 009 không dùng `PageSkeleton` ở trang này); (c) khi payments đang tải hoặc lỗi, nút "Thanh toán" ẩn (chưa biết hạn), "Hủy đơn" vẫn có; payments có trạng thái khác `PENDING` (ví dụ `PAID`, danh sách chưa kịp đổi) cũng không có nút "Thanh toán".
+6. **T054**: cùng quy tắc ẩn "Thanh toán" khi payments lỗi hoặc đang tải. Câu "chưa bị trừ tiền" dùng đúng câu của trang kết quả "Đơn đã bị hủy và bạn chưa bị trừ tiền.", chỉ hiện khi đơn hủy vì `PAYMENT_FAILED` hoặc `PAYMENT_TIMEOUT` và payments trả `FAILED` hoặc `CANCELLED` không có `paidAt` và không có lệnh hoàn.
+7. **T055**: ba ca đã đúng sẵn nên xanh ngay, không có bước đỏ; thêm thành ba ca riêng theo task, `paymentLine.ts` không đổi.
+8. **T041/T048**: đã cập nhật test của `MockGatewayPage` (thêm hai ca: có đồng hồ khi có `paymentRemainingSeconds`, không có đồng hồ khi `null`), đúng như đã ghi ở T041.
+9. **Ghi chú T045**: ô T045 trong `tasks.md` vẫn là `[ ]` trong tệp trên máy này dù sinh viên báo đã tick; Claude không tick ô này.
+
+## 9. Sửa nhỏ sau Phase 4: payments tự khỏi sau lỗi đầu (trước khi duyệt T057, 2026-12-16)
+
+Lỗi gặp: `usePayment` chỉ hỏi lại định kỳ khi đã có dữ liệu ở trạng thái còn chờ (`isOngoing(undefined)` là false). Nếu lần gọi đầu lỗi và chưa có dữ liệu, hàng đơn chờ thanh toán ở `OrdersPage` và chi tiết đơn ở `OrderDetailPage` đứng mãi ở "Chưa tải được hạn thanh toán", khách không có nút "Thanh toán" cho đến khi tải lại trang. Chỉ sửa frontend, không đổi tài liệu spec, không đổi hợp đồng.
+
+Làm theo thứ tự test trước mã; ba mục đều đã thấy đỏ trước khi cài đặt.
+
+| Mục | Việc | Tệp (trong `frontend/src/`) | Đỏ trước | Xanh sau |
+|-----|------|------|----------|----------|
+| 1 | Thêm tùy chọn `pollUntilLoaded` (mặc định `false`) vào `usePayment`: khi `true` và có `pollMs`, chưa có dữ liệu (kể cả khi lỗi) thì vẫn hỏi lại theo `pollMs`. Hành vi mặc định không đổi, trang kết quả và trang Mock không bật tùy chọn này | `features/payments/hooks/usePayment.ts`, `usePayment.test.tsx` (thêm 8 ca) | 4 đỏ, 4 ca bảo vệ hành vi cũ xanh sẵn | 24 xanh |
+| 2 | Bật `pollUntilLoaded` ở `PendingPaymentRow` (`OrdersPage`) và ở `OrderDetailPage` (chỉ khi đơn VNPAY và đang chờ thanh toán). Thêm ca: lần gọi đầu 500, lần hai PENDING thì có đồng hồ và nút "Thanh toán" mà không tải lại trang; số lời gọi vẫn trong ngân sách | `features/orders/pages/OrdersPage.tsx`, `OrdersPage.test.tsx` (thêm 4 ca), `OrderDetailPage.tsx`, `OrderDetailPage.test.tsx` (thêm 5 ca) | 3 đỏ ở danh sách, 3 đỏ ở chi tiết | 26 và 23 xanh |
+| 3 | Trạng thái PREPARING (chưa có bản ghi thanh toán) ở hàng danh sách và chi tiết đơn hiện cùng dòng "Đang tải hạn thanh toán…" như lúc đang tải, không để trống | cùng hai trang | nằm trong các ca đỏ của mục 2 | xanh |
+
+**Số test:** 861 → **878** (56 tệp, tất cả xanh; thêm 17 ca: hook 8, danh sách 4, chi tiết 5). `npm run lint`: 0 cảnh báo. `npx tsc -p tsconfig.app.json --noEmit`: sạch. `npm run build`: đạt (cảnh báo kích thước gói có từ trước).
+
+**Ngân sách T056 sau sửa:** ca mới ở `OrdersPage.test.tsx` cho 10 hàng chờ, cả 10 lỗi lần đầu rồi khỏi: mỗi chu kỳ 5 giây có không quá 10 lời gọi payments và không quá 1 lời gọi danh sách (tối đa 2,2 yêu cầu/giây, không đổi so với mục 7). Ca cũ "10 payments + 1 danh sách" vẫn xanh. Ở chi tiết đơn, payments lỗi liên tục chỉ bị hỏi lại tối đa một lần mỗi 5 giây.
+
+### Chỗ làm khác lời yêu cầu (kèm lý do)
+
+1. **Lỗi 4xx không hỏi lại** (trừ 408 và 429): với `pollUntilLoaded`, lỗi như 404 `PAYMENT_NOT_FOUND` hay 403 không tự khỏi, hỏi lại mỗi 5 giây chỉ tốn yêu cầu (nhân với số hàng chờ). Lỗi 5xx, lỗi mạng, quá thời gian, 408 và 429 vẫn được hỏi lại. Có ca test riêng cho 404 ở hook, danh sách và chi tiết. Nếu muốn hỏi lại cả 4xx, bỏ hàm `isPermanentError` ở `usePayment.ts`.
+2. **`windowExpired` vẫn thắng**: `pollUntilLoaded` không hỏi lại khi `windowExpired` bật; tab ẩn thì không hỏi (`refetchIntervalInBackground: false`), tab hiện lại thì hỏi ngay nếu còn cần.
+3. **Chi tiết đơn có thêm dòng "Đang tải hạn thanh toán…" cả lúc lần đầu đang tải**, không chỉ lúc PREPARING (trước đó lúc đang tải thì để trống). Làm vậy để hai trạng thái chờ giống nhau và giống hàng ở danh sách, đúng ý "cùng dòng như lúc đang tải".
+4. **`refetchOnWindowFocus` dùng chung điều kiện hỏi lại** với `refetchInterval` (hàm `shouldPoll`), nên khi bật `pollUntilLoaded` mà chưa có dữ liệu thì tab hiện lại cũng hỏi ngay.
+5. Ca cũ "lỗi 5xx có pollMs: không hỏi định kỳ khi chưa có dữ liệu" của hook vẫn đúng và xanh (mặc định `false` không đổi hành vi).
+6. Ở lần chạy đầu của tệp hook, ca cũ "retry: true: lỗi 500 được thử lại" hết giờ hai lần khi máy bận (chờ thử lại thật 1 giây + 2 giây, trần 5 giây của Vitest); chạy riêng và chạy cả bộ đều xanh. Không do thay đổi này.
+
+Chưa commit, chưa `git add`. T057 vẫn `[ ]`.

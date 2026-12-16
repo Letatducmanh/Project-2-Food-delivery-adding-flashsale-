@@ -16,3 +16,6 @@ export const PREPARING_MAX_S = 5
 
 /** Danh sách đơn và chi tiết đơn chờ thanh toán: làm mới mỗi 5 giây. */
 export const LIST_POLL_MS = 5000
+
+/** Hết 15 giây vẫn chưa có liên kết thanh toán (`PREPARING`): câu chung của bảng khởi động và nút "Thanh toán". */
+export const PAYMENT_LINK_TIMED_OUT_MESSAGE = "Đơn đã được tạo nhưng chưa lấy được liên kết thanh toán. Bấm Thử lại sau vài giây."

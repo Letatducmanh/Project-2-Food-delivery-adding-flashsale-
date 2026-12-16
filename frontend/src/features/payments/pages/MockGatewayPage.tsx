@@ -6,6 +6,7 @@ import { PageSkeleton } from "@/components/PageSkeleton"
 import { Button } from "@/components/ui/button"
 import { mockCompletePayment } from "@/features/payments/api/paymentsApi"
 import { isPreparing, type MockOutcome } from "@/features/payments/api/types"
+import { PaymentCountdown } from "@/features/payments/components/PaymentCountdown"
 import { usePayment } from "@/features/payments/hooks/usePayment"
 import { readPendingOrder } from "@/features/payments/pendingOrder"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
@@ -86,6 +87,9 @@ export function MockGatewayPage() {
             </>
           ) : null}
         </dl>
+        {view && view.paymentRemainingSeconds !== null ? (
+          <PaymentCountdown remainingSeconds={view.paymentRemainingSeconds} variant="inline" className="self-start" />
+        ) : null}
         <SubmitArea error={submitError} submitting={submitting} onSubmit={(outcome) => void submit(outcome)} />
       </div>
     )
