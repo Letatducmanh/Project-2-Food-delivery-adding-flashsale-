@@ -1038,7 +1038,7 @@ Ghi đầy đủ ở `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md` mục 7. Tó
 - Không theo dõi tình trạng tất toán sau khi VNPay nhận lệnh hoàn.
 - Lịch hoàn theo mốc tuyệt đối: sau khi payment-service ngừng lâu hơn `(N−1)×T` khi còn lệnh `PENDING`, các lần thử còn lại nối nhau theo chu kỳ quét (5 giây) rồi `FAILED` nhanh, không có khoảng chờ `T` giữa chúng.
 - Route IPN không giới hạn tốc độ nên `vnpay_ipn_logs` có thể đầy; dọn bằng `clean-test-data.ps1` ở dev, Nginx và giới hạn ở tuần 11.
-- Trang giả lập Mock thuộc 012; `paymentDeadline` chưa có trong `OrderDetail` (012 lấy từ `GET /payments/orders/{orderId}`).
+- Trang giả lập Mock thuộc 012; `paymentDeadline` chưa có trong `OrderDetail` (012 lấy từ `GET /payments/orders/{orderId}`). **Cập nhật 2026-12-17:** Trang giả lập Mock và giao diện thanh toán đã làm ở 012, xem mục 22; `paymentDeadline` vẫn không có trong `OrderDetail` (012 lấy từ `GET /payments/orders/{orderId}`).
 - Bộ hủy đơn quá hạn: một lượt có thể thử lại mỗi đơn lỗi một lần, nên chi phí tăng theo số đơn lỗi; hai luồng của pool lập lịch chỉ đủ cho hai bộ `@Scheduled` hiện có, thêm bộ thứ ba chạy lâu thì phải tăng.
 - Bộ hủy đơn quá hạn chỉ hủy đơn; hoàn kho Flash Sale (UC40.1) chưa làm ở 011.
 - Dữ liệu thử còn lại: `scripts/clean-test-data.ps1` không dọn `order_db` (đơn 59–79 của các khách thử đã xóa khỏi `identity_db`) và `vouchers.used_count`; còn 7 bản ghi `payments` của 5 khách không còn trong `identity_db` (321, 330, 332, 333, 334) và 2 nhật ký IPN mồ côi (ca mã lạ ở smoke V4, không xóa được theo `txn_ref` theo thiết kế).
@@ -1046,7 +1046,7 @@ Ghi đầy đủ ở `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md` mục 7. Tó
 
 ### 21.4 Việc để lại
 
-- **Giao diện thanh toán** (012) và `notification-service`: chưa làm.
+- **Giao diện thanh toán** (012) và `notification-service`: chưa làm. **Cập nhật 2026-12-17:** giao diện thanh toán (012) đã làm, xem mục 22; `notification-service` vẫn chưa làm.
 - **Ba việc củng cố sau 011** (`docs/cat-giam-pham-vi.md` mục 7.3; làm sau khi 011 gộp vào `main`, trước 012): (1) `Idempotency-Key` cùng khóa khác thân thì trả `409` (order-service); (2) job đối soát giao dịch treo, dùng lại `PaymentGateway.queryTransaction` và `PaymentResultService.apply` (payment-service); (3) API Admin chạy lại hoàn tiền `FAILED`, dùng lại `RefundService.execute` (payment-service). Ba điểm nối cần cho các việc này đã có ở 011 (mục 7.3.1).
 - **Số migration kế tiếp:** order-service vẫn ở `V2` (011 không thêm), payment-service ở `V3`.
 
@@ -1056,3 +1056,78 @@ Hai việc dưới đây là **đề xuất của quá trình review 011**, **ch
 
 1. **Cột "lần thử kế tiếp" cho lịch hoàn tiền (cần `V4` của payment-service):** tính mốc kế từ lần thử trước (`last_attempt_at + T`) thay vì mốc tuyệt đối `requested_at + (k−1)×T`, hoặc chấp nhận hành vi hiện tại. Cùng nhóm với việc chạy lại hoàn tiền `FAILED`.
 2. **Dọn `order_db` và `vouchers.used_count`** của các khách thử đã xóa khỏi `identity_db` (mở rộng `scripts/clean-test-data.ps1` hoặc làm bằng SQL có sao lưu).
+
+## 22. Tính năng 012-giao-dien-thanh-toan: đã xong phần cài đặt, kiểm thử, smoke và ảnh duyệt (2026-12-17)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/012-giao-dien-thanh-toan/` (`spec.md`, `plan.md`, `research.md` D161–D185, `data-model.md`, `contracts/payment-api-delta.md`, `contracts/error-messages-delta.md`, `contracts/ui-routes-delta.md`, `quickstart.md`, `tasks.md`). Số liệu thật, bảng SC-001 đến SC-012, hạn chế và các điểm lệch so với ảnh tham chiếu: `specs/012-giao-dien-thanh-toan/ket-qua.md` (mục 16 là bản tổng hợp, mục 17 là kết quả `speckit-converge`, mục 18 là kiểm cuối). 012 là tính năng **giao diện** cho khách hàng; backend chỉ đổi đúng hai chỗ ghi ở mục 22.1. Không có migration mới (012 không thêm tệp `V*.sql` nào; theo `research.md` D183, nếu về sau cần thì payment-service kế tiếp là `V5`), không thêm gói npm, Gateway, order-service và database không đổi, hợp đồng của 008 đến 011 không đổi. Chưa thử trên cổng VNPay thật: giao diện chạy với Mock; chế độ `PAYMENT_PROVIDER=vnpay` chỉ có test tự động và `smoke-012 -ExpectNoMock`, sinh viên chưa kiểm tay.
+
+### 22.1 Đã làm
+
+| Hạng mục | Sản phẩm |
+| --- | --- |
+| Thay đổi backend 1: đường Mock (payment-service) | `POST /payments/orders/{orderId}/mock-result` (thân `outcome` là `SUCCESS` hoặc `FAILED`), **chỉ tồn tại khi `PAYMENT_PROVIDER=mock`** (`ConditionalOnMockPayment`, `MockPaymentController`, `MockPaymentService`); tự dựng tham số IPN, ký rồi gọi `PaymentResultService.apply` trong tiến trình (không gọi HTTP vòng ngoài), nên cùng luồng với IPN có chữ ký; chủ đơn mới gọi được (người khác nhận `404 PAYMENT_NOT_FOUND`); giao dịch đã xử lý thì `409 PAYMENT_NOT_PENDING`; khi `vnpay` đường này trả `404 NOT_FOUND`. Luật vai trò `CUSTOMER` của Gateway cho `/payments/**` phủ sẵn đường này (D163) |
+| Thay đổi backend 2: `paymentRemainingSeconds` | Trường mới của `GET /payments/orders/{orderId}`, đặt ngay sau `paymentDeadline`; số giây còn lại đến hạn do server tính (cắt phần thập phân, tối thiểu 0), `null` khi không còn chờ thanh toán hoặc đơn COD; theo mẫu `confirmRemainingSeconds` của 008 (D166). Không đổi trường cũ, mã lỗi hay `OrderDetail` |
+| Giao diện P1: trả tiền VNPay đến trang kết quả | Chọn COD hoặc VNPay ở trang đặt hàng (COD chọn sẵn); `PaymentStartPanel` lấy liên kết đúng một lần rồi chuyển cả trang sang cổng, liên kết chỉ nằm trong biến cục bộ (D170, D172); trang kết quả `/thanh-toan/ket-qua` quyết kết quả từ `GET /payments/orders/{orderId}`, bỏ qua mọi tham số `vnp_*` trên địa chỉ, hỏi lại mỗi 2 giây trong 60 giây, dừng khi tab ẩn, có "Kiểm tra lại"; trang Mock `/thanh-toan/cong-gia-lap` (mã đơn từ `sessionStorage`, số tiền và đồng hồ từ server); mã đơn chờ kết quả chỉ ở `sessionStorage` khóa `giaodoan.payment.pendingOrder.v1` (D171) |
+| Giao diện P2: đơn chờ thanh toán | Chip "Chờ thanh toán" và hàng nổi bật ở "Đơn của tôi"; `PaymentCountdown` (hạn từ `paymentRemainingSeconds`), `PayButton` ("Thanh toán" lấy liên kết mới), `CancelOrderDialog` cho đơn chờ thanh toán, tiến trình đơn VNPAY bảy bước có giờ "Đã thanh toán" lấy từ `paidAt` của payment-service, tự chuyển "Đã hủy" khi quá hạn mà khách không cần thao tác; `useOrders` và `usePayment` làm mới có điều kiện (D169, D173, D174, D175) |
+| Giao diện P3: trạng thái thanh toán và hoàn tiền | Khối `RefundCard` với ba trạng thái "Đang hoàn tiền", "Đã hoàn tiền", "Chưa hoàn được" (nhãn chỉ ở `lib/status.ts`), câu giải thích thanh toán đến muộn, "Chưa hoàn được" chỉ là chữ không liên kết; làm mới payments 5 giây đến khi lệnh hoàn ở trạng thái cuối; đơn COD không bao giờ gọi payment-service (D176) |
+| Câu lỗi và hợp đồng | Năm mã `PAYMENT_*` (`PAYMENT_NOT_ONLINE`, `PAYMENT_NOT_PENDING`, `PAYMENT_EXPIRED`, `PAYMENT_NOT_CONFIGURED`, `PAYMENT_NOT_FOUND`) có câu tiếng Việt riêng ở `lib/commerceErrors.ts` (D177); ba hợp đồng bổ sung ở `contracts/`; hai tuyến mới có ở `router.tsx` và ở bảng trang của `docs/frontend-quy-luat-giao-dien.md` |
+| Sửa nhỏ sau khi chụp ảnh (mục 14 của `ket-qua.md`) | Khi đơn VNPAY tự sang trạng thái cuối lúc khách đang xem, trang chi tiết hỏi lại payments đúng một lần, nên câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." và kết quả hoàn tiền hiện ngay; thêm 5 test (cụm F) |
+| Script | `scripts/smoke-012.ps1` (V0–V7; `-ExpectNoMock` chạy V0 và V7 khi `PAYMENT_PROVIDER=vnpay`); `scripts/seed-payment-states.ps1` (7 đơn VNPAY mẫu ở các trạng thái thanh toán qua Gateway, in lệnh dọn chứ không tự chạy); `smoke-011.ps1` giữ nguyên, vẫn đạt |
+| Kiểm thử tự động | Frontend **542 → 921 test** (34 → 57 tệp; +155 ở Phase 2, +78 ở Phase 3, +86 ở Phase 4, +17 sửa nhỏ, +38 ở Phase 5, +5 sau sửa ở mục 14), lint 0 cảnh báo, `tsc` sạch, build đạt; payment-service **560 → 623 test** (+63), 0 lỗi, 3 bỏ qua như trước. Số của lần chạy kiểm cuối (T081) ở `ket-qua.md` mục 18 |
+| Đột biến (SC-011) | Đúng một đột biến **M1** (`ConditionalOnMockPayment`, `havingValue = "mock"` đổi thành `"vnpay"`): 40 test chạy, **28 đỏ** (26 ở `MockPaymentControllerTest`, 2 ở `MockEndpointAbsentWhenVnpayTest`), không ca nào sống sót; hoàn nguyên đúng mã băm, chạy lại 40 test xanh |
+| `EXPLAIN` (T024) | `findLatestPending` dùng `Index Scan using idx_payment_transactions_payment`, thực thi 0,047 ms, 11 buffer, trên 30.000 dòng `payment_transactions`; không quét tuần tự; không cần `V5` |
+| Smoke | `smoke-011.ps1` **44/44** (32 giây) và `-Expiry` **70/70** (471 giây; V9a hạn thanh toán đến `CANCELLED` 16,8 giây, cận 35 giây); `smoke-012.ps1` **26/26** (21 giây) ở `mock`, `-ExpectNoMock` **12/12** (10 giây) ở `vnpay`; `seed-payment-states.ps1` hai lần, mỗi lần 32 bước, 0 trượt |
+| Ảnh chụp và duyệt | 33 ảnh 1280×800 ở `specs/012-giao-dien-thanh-toan/anh/`, đã mở xem từng ảnh, sinh viên duyệt (T074); đối chiếu số tiền với JSON của server (T075) 13 hàng, 0 chỗ lệch |
+| Tiêu chí thành công | SC-001 đến SC-012: kết quả và bằng chứng từng tiêu chí ở `ket-qua.md` mục 16.4 (đếm cuối cập nhật ở mục 18) |
+
+### 22.2 Quyết định mới
+
+Đầy đủ ở `specs/012-giao-dien-thanh-toan/research.md` D161–D185. Các điểm cần nhớ:
+
+| Mã | Quyết định |
+| --- | --- |
+| D161, D162 | Đường Mock là `POST /payments/orders/{orderId}/mock-result` dưới `/payments/**`; chỉ tồn tại khi `PAYMENT_PROVIDER=mock`, kiểm bằng điều kiện bean có điều kiện theo thuộc tính |
+| D163 | Gateway, order-service, database và hợp đồng cũ không đổi; luật vai trò `CUSTOMER` hiện có của Gateway phủ sẵn đường Mock |
+| D164 | Đường Mock tự dựng tham số IPN, ký và gọi đúng dịch vụ xử lý IPN trong tiến trình |
+| D165 | Biến `PAYMENT_MOCK_PAY_URL` đổi địa chỉ gốc của liên kết Mock (xem D185 bên dưới) |
+| D166 | `paymentRemainingSeconds` theo mẫu `confirmRemainingSeconds` của 008 |
+| D167 | Trang Mock ở `/thanh-toan/cong-gia-lap`; lấy mã đơn từ `sessionStorage` và số tiền từ `GET /payments/orders/{orderId}`, không phân tích `vnp_*` |
+| D168 | Trang kết quả ghép hai lời gọi: payments quyết kết quả, `GET /orders/{orderId}` chỉ để hiển thị (lỗi thì bỏ các dòng đó) |
+| D169 | Nhịp hỏi và ngân sách yêu cầu: kết quả 2 giây trong 60 giây, thử lại `PREPARING` tối đa 15 giây, đơn 5 giây; thấp hơn nhiều giới hạn khoảng 10 yêu cầu mỗi giây của Gateway (đo ở `OrdersPage`: 10 hàng chờ thanh toán, một chu kỳ 5 giây có đúng 10 lời gọi payments và 1 lời gọi danh sách, 2,2 yêu cầu mỗi giây) |
+| D170, D172 | Chuyển cả trang sang liên kết thanh toán mà liên kết không vào `sessionStorage`, `localStorage`, bộ nhớ đệm truy vấn, trạng thái định tuyến hay nhật ký; `useStartPayment` không dùng `useMutation`; khóa nút trong lúc chờ |
+| D171 | Mã đơn chờ kết quả ở `sessionStorage` (khóa `giaodoan.payment.pendingOrder.v1`) |
+| D173 đến D176 | "Đơn của tôi" và chi tiết đơn VNPAY (chip, hàng chờ, đếm ngược, bảy bước, hủy đơn chờ thanh toán), khối hoàn tiền và nhãn |
+| D177 | Câu lỗi tiếng Việt của năm mã `PAYMENT_*` và ba ngữ cảnh `payment`, `paymentStatus`, `mockPayment` |
+| D178, D179 | Danh sách sửa nhỏ ở mã 009 và chiến lược kiểm thử |
+| D180, D181 | Một đột biến duy nhất M1; dữ liệu cho ảnh chụp, script và smoke |
+| D182, D183 | Chia Phase và ngưỡng tách; danh sách không đổi và không thêm (không migration, không gói npm, giao diện không viết cứng số phút) |
+| D184 | Hạn chế đã biết (mục 22.3) |
+| D185 | Mặc định `PAYMENT_MOCK_PAY_URL` **khác nhau giữa `application.yml` và `docker-compose.yml`**: `application.yml` giữ `https://mock.vnpay.invalid/paymentv2/vpcpay.html` (hai test của 011 khẳng định giá trị này); `docker-compose.yml` đặt mặc định `http://localhost:5173/thanh-toan/cong-gia-lap`. Chạy bằng container thì liên kết Mock trỏ thẳng tới trang Mock của giao diện, không cần đặt biến. **Chạy payment-service từ IDE phải tự đặt biến `PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap` (nếu muốn thử với giao diện), cùng VM option `-Duser.timezone=UTC` (mục 5.6)**; không đặt thì giữ địa chỉ `.invalid` đúng hành vi của 011. Biến chỉ có tác dụng khi `PAYMENT_PROVIDER=mock`; `.env.example` ghi chú cả hai mặc định |
+
+Thêm: câu "chưa bị trừ tiền" có hai dạng cùng tồn tại ở chi tiết đơn ("Đơn đã bị hủy và bạn chưa bị trừ tiền." cho `PAYMENT_FAILED` và `PAYMENT_TIMEOUT`; "Bạn chưa bị trừ tiền cho đơn này." cho lý do hủy khác), không bao giờ hiện cả hai.
+
+### 22.3 Hạn chế đã biết
+
+Ghi đầy đủ ở `specs/012-giao-dien-thanh-toan/ket-qua.md` mục 16.5 (D184). Tóm tắt:
+
+- **Trả hai lần ở hai liên kết:** mỗi lần "Thanh toán" là một giao dịch mới (FR-121 của 011); VNPay có thể trừ tiền hai lần, hệ thống chỉ ghi nhận một và ghi cảnh báo, không tự hoàn.
+- Mã đơn chỉ ở `sessionStorage` của một tab: mở trang kết quả ở tab hay trình duyệt khác thì thấy "Không xác định được đơn".
+- Đồng hồ đếm ngược chỉ chính xác đến lần hỏi gần nhất (tối đa 5 giây khi tab vừa hiện lại); server vẫn quyết định hủy.
+- Sau khi đơn hủy mà payments `CANCELLED` hoặc `FAILED`, giao diện ngừng hỏi: tiền về muộn sau đó chỉ hiện khối hoàn tiền khi khách tải lại trang.
+- Mock chọn giao dịch `PENDING` mới nhất nếu khách có hai liên kết (chỉ ở Mock).
+- Bản phát hành chạy `vnpay` vẫn chứa trang Mock (không hoạt động: backend trả `404`, trang nói cổng thử nghiệm không bật).
+- Tám chip lọc đơn có thể xuống hàng ở cửa sổ hẹp hơn 1280px (ngoài phạm vi).
+- Hạn thanh toán, ân hạn và hạn quán xác nhận là cấu hình backend; giao diện không biết giá trị.
+- Khóa ký ban đầu 64 ký tự của sinh viên chưa khôi phục: lúc chạy smoke, payment-service được dựng lại bằng khóa 32 ký tự của cửa sổ làm việc (`ket-qua.md` mục 12).
+- Chế độ `PAYMENT_PROVIDER=vnpay` chưa được sinh viên kiểm tay; `refund` và `querydr` của VNPay thật vẫn chưa xác nhận (T126 của 011).
+- Một số kịch bản chưa có bằng chứng trình duyệt với dữ liệu thật (quán không xác nhận kịp, khách hủy sau khi đã trả; chỉ có test tự động và `smoke-011` V9b) và chưa đo đầu cuối "10 giây" của SC-004 (`ket-qua.md` mục 16.4).
+- Lệch có chủ đích so với ảnh tham chiếu và hai lệch đã biết ("Chưa hoàn được": huy hiệu hòa vào nền thẻ; khối lỗi tải của trang kết quả căn lề trái hơn): `ket-qua.md` mục 16.6.
+- Test hết giờ 5 giây của Vitest khi máy bận: ba lần ghi lại, đều xanh khi chạy lại.
+- Dữ liệu thử còn lại ở `order_db` và `payment_db` (khách `mau.khach01` và các khách `smoke*`); lệnh dọn đã in trong `ket-qua.md` mục 12, 13, 15; chưa chạy.
+
+### 22.4 Việc để lại
+
+- Các việc ghi ở mục 21.4 (ba việc củng cố sau 011 và hai ứng viên bổ sung): 012 không đụng đến. Mục 21.4 viết lúc 011 xong nên có thể đã lỗi thời so với mã hiện tại (payment-service hiện có thêm `V4__payment_transactions_reconcile.sql` và gói `reconcile`, order-service có `V3__order_request_fingerprint.sql`); phần đó không thuộc 012 và chưa được cập nhật ở đây.
+- `notification-service`: chưa làm.
+- **Số migration kế tiếp:** 012 không thêm migration; `research.md` D183 ghi payment-service kế tiếp là `V5`.
+- Sinh viên kiểm tay chế độ `PAYMENT_PROVIDER=vnpay` và thử VNPay sandbox thật (T126 của 011) khi có điều kiện.

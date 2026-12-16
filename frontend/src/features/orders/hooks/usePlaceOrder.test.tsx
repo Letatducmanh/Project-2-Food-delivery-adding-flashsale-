@@ -109,6 +109,22 @@ describe("usePlaceOrder (D105, D119, FR-028, FR-029)", () => {
     expect(client.getQueryState(["orders", USER_ID, { page: 0 }])?.isInvalidated).toBe(true)
   })
 
+  // 012 (FR-511, T036): thân VNPAY đi nguyên văn; thành công vẫn dọn giỏ như COD.
+  it("thân VNPAY gửi paymentMethod: \"VNPAY\"; thành công vẫn thành EMPTY_CART", async () => {
+    const { result } = setup([{ method: "POST", url: "/orders", respond: created }])
+    client.setQueryData(cartQueryKey(USER_ID), cart)
+    const vnpayBody: PlaceOrderBody = { ...body, paymentMethod: "VNPAY" }
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.place(vnpayBody)
+    })
+    expect(outcome).toEqual({ kind: "placed", id: 9001 })
+    const call = orderCalls()[0]!
+    expect((call.body as PlaceOrderBody).paymentMethod).toBe("VNPAY")
+    expect(client.getQueryData(cartQueryKey(USER_ID))).toEqual(EMPTY_CART)
+    expect(client.getQueryData(["order", USER_ID, 9001])).toEqual(order)
+  })
+
   it("200 (khóa đã dùng, đơn cũ) cũng là thành công", async () => {
     const { result } = setup([{ method: "POST", url: "/orders", respond: { status: 200, data: order } }])
     let outcome: unknown

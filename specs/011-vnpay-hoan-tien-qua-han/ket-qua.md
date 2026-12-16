@@ -155,7 +155,7 @@ Vì T126 chưa xác nhận, `refund` và `queryTransaction` của cổng VNPay t
 - Container PostgreSQL của test order-service đặt `max_connections=300` (`OrderIntegrationTest`): mỗi ngữ cảnh Spring khác nhau về thuộc tính giữ một pool Hikari riêng suốt JVM test và mặc định 100 kết nối đã hết (lần chạy cả bộ lỗi 15 test `too many clients already`). Ngoài ra các lớp test hết hạn dùng chung một ngữ cảnh (`OrderExpiryIntegrationTest`).
 - Một lượt quét chậm của bộ hủy đơn không còn làm bộ phát outbox chậm theo: `spring.task.scheduling.pool.size: 2` ở `application.yml` của order-service (như payment-service), có `SchedulingPoolTest`. Hai luồng chỉ đủ cho hai bộ lập lịch hiện có; thêm bộ `@Scheduled` thứ ba chạy lâu thì phải tăng.
 - Route IPN không giới hạn tốc độ; `vnpay_ipn_logs` có thể đầy.
-- Trang giả lập Mock thuộc 012.
+- Trang giả lập Mock: đã xong ở 012, xem specs/012-giao-dien-thanh-toan/ket-qua.md.
 - `paymentDeadline` chưa có trong `OrderDetail`; 012 lấy từ `GET /payments/orders/{orderId}`.
 - Không theo dõi tình trạng tất toán sau khi VNPay nhận lệnh hoàn.
 - Lệnh hoàn `FAILED` không tự tạo lại; không có công cụ chạy lại.

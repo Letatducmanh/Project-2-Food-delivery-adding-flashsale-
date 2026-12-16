@@ -23,7 +23,8 @@ const cartDetailsSchema = z.object({ cart: cartViewSchema })
 const removedDetailsSchema = z.object({ removedLines: removedLinesSchema })
 
 /**
- * Đặt hàng COD (O1; D105, D119, FR-010, FR-028, FR-029). Không ném lỗi: trả `PlaceOrderResult`.
+ * Đặt hàng COD hoặc VNPay (O1; D105, D119, FR-010, FR-028, FR-029; 012 FR-511: hành vi không đổi, chỉ thêm VNPAY ở thân).
+ * Không ném lỗi: trả `PlaceOrderResult`.
  * - Khóa `Idempotency-Key` giữ trong `useRef` theo `orderAttempt` (dùng lại chỉ khi lỗi thử lại được và thân không đổi).
  * - Đang chờ: lời gọi thứ hai nhận lại đúng lời hứa đang chạy, không gửi thêm yêu cầu.
  * - `201`/`200`: giỏ thành `EMPTY_CART`, ghi đơn vào `["order", userId, id]`, làm mất hiệu lực `["orders", userId]`.

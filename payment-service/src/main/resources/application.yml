@@ -101,8 +101,10 @@ app:
       # vnp_OrderType (D145 U8)
       order-type: other
     mock:
-      # Tên miền .invalid không phân giải (011 không có trang giả lập)
-      pay-url: https://mock.vnpay.invalid/paymentv2/vpcpay.html
+      # Địa chỉ gốc của liên kết thanh toán Mock. Mặc định là tên miền .invalid không phân giải (giữ như 011: hai test của 011
+      # khẳng định giá trị này). Chạy từ IDE muốn thử với giao diện thì đặt PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap;
+      # docker-compose.yml đã đặt sẵn giá trị đó cho container (tính năng 012, D165, D185). Chỉ có tác dụng khi provider=mock.
+      pay-url: ${PAYMENT_MOCK_PAY_URL:https://mock.vnpay.invalid/paymentv2/vpcpay.html}
       # accept hoặc fail
       refund-mode: ${PAYMENT_MOCK_REFUND_MODE:accept}
       # Kết quả truy vấn trạng thái giao dịch (đối soát): success, failed, notfound hoặc unknown (mặc định: không xác định, job

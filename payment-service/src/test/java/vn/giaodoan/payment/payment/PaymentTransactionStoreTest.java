@@ -64,6 +64,57 @@ class PaymentTransactionStoreTest extends PaymentIntegrationTest {
                 .containsEntry("completed_at", Timestamp.from(LATER));
     }
 
+    // ---- findLatestPending (tính năng 012, T011/T012, research.md D179) ----
+
+    @Test
+    void findLatestPendingReturnsTheNewestPendingTransactionWithItsFields() {
+        VnpayFixtures fixtures = new VnpayFixtures(jdbc);
+        long paymentId = fixtures.payment(OrderEvents.newOrderId(), "PENDING", CREATED_AT.plusSeconds(600));
+        fixtures.transaction(paymentId, "PENDING", CREATED_AT);
+        String newest = fixtures.transaction(paymentId, "PENDING", CREATED_AT.plusSeconds(120));
+
+        PaymentTransactionStore.Pending pending = store.findLatestPending(paymentId).orElseThrow();
+
+        assertThat(pending.txnRef()).isEqualTo(newest);
+        assertThat(pending.id()).isEqualTo(store.findByTxnRef(newest).orElseThrow().id());
+        assertThat(pending.amount()).isEqualTo(VnpayFixtures.AMOUNT);
+        assertThat(pending.expiresAt()).isEqualTo(CREATED_AT.plusSeconds(120).plusSeconds(600));
+    }
+
+    @Test
+    void findLatestPendingSkipsSuccessAndFailedTransactionsCreatedLater() {
+        VnpayFixtures fixtures = new VnpayFixtures(jdbc);
+        long paymentId = fixtures.payment(OrderEvents.newOrderId(), "PENDING", CREATED_AT.plusSeconds(600));
+        String pendingRef = fixtures.transaction(paymentId, "PENDING", CREATED_AT);
+        fixtures.transaction(paymentId, "FAILED", CREATED_AT.plusSeconds(60));
+        fixtures.transaction(paymentId, "SUCCESS", CREATED_AT.plusSeconds(90));
+
+        assertThat(store.findLatestPending(paymentId)).map(PaymentTransactionStore.Pending::txnRef)
+                .contains(pendingRef);
+    }
+
+    @Test
+    void findLatestPendingIsEmptyWhenNothingIsPending() {
+        VnpayFixtures fixtures = new VnpayFixtures(jdbc);
+        long paymentId = fixtures.payment(OrderEvents.newOrderId(), "PENDING", CREATED_AT.plusSeconds(600));
+        assertThat(store.findLatestPending(paymentId)).isEmpty();
+
+        fixtures.transaction(paymentId, "FAILED", CREATED_AT);
+        fixtures.transaction(paymentId, "SUCCESS", CREATED_AT.plusSeconds(30));
+        assertThat(store.findLatestPending(paymentId)).isEmpty();
+    }
+
+    @Test
+    void findLatestPendingNeverMixesInAnotherPayment() {
+        VnpayFixtures fixtures = new VnpayFixtures(jdbc);
+        long mine = fixtures.payment(OrderEvents.newOrderId(), "PENDING", CREATED_AT.plusSeconds(600));
+        long other = fixtures.payment(OrderEvents.newOrderId(), "PENDING", CREATED_AT.plusSeconds(600));
+        String mineRef = fixtures.transaction(mine, "PENDING", CREATED_AT);
+        fixtures.transaction(other, "PENDING", CREATED_AT.plusSeconds(300));
+
+        assertThat(store.findLatestPending(mine)).map(PaymentTransactionStore.Pending::txnRef).contains(mineRef);
+    }
+
     private long transaction(String status, String bankCode, String transactionNo, String responseCode,
             String transactionStatus, Instant payDate, Instant completedAt) {
         long paymentId = new VnpayFixtures(jdbc).payment(OrderEvents.newOrderId(), "PENDING",

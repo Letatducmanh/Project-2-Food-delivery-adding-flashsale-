@@ -1,28 +1,32 @@
 import { Check, CircleX, X } from "lucide-react"
 import type { ReactNode } from "react"
 import type { OrderDetail } from "@/features/orders/api/types"
-import { orderSteps, type OrderStep } from "@/features/orders/orderSteps"
+import { orderSteps, type OrderStep, type PaymentTiming } from "@/features/orders/orderSteps"
 import { formatDateTime, formatTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export interface OrderProgressProps {
   order: OrderDetail
-  /** Nội dung đặt ngay dưới bước hiện tại (đếm ngược khi chờ xác nhận). */
+  /** Thời điểm trả tiền của payment-service (đơn VNPAY); thiếu thì dùng mốc dự phòng trong `timeline`. */
+  payment?: PaymentTiming
+  /** Nội dung đặt ngay dưới bước hiện tại (đếm ngược khi chờ xác nhận hoặc chờ thanh toán). */
   currentExtra?: ReactNode
 }
 
 /**
- * Tiến trình đơn (ảnh 08; D120, FR-006, FR-031): năm bước ngang từ `orderSteps`, giờ `HH:mm` giờ Việt Nam dưới bước
- * đã qua. Đơn hủy: các bước đã qua và khối hủy (nhãn lý do, ghi chú, thời điểm).
+ * Tiến trình đơn (ảnh 08; D120, FR-006, FR-031, FR-535): năm bước (đơn COD) hoặc bảy bước (đơn VNPAY) ngang từ
+ * `orderSteps`, giờ `HH:mm` giờ Việt Nam dưới bước đã qua. Đơn hủy: các bước đã qua và khối hủy (nhãn lý do, ghi chú, thời điểm).
  */
-export function OrderProgress({ order, currentExtra }: OrderProgressProps) {
-  const { steps, cancel } = orderSteps(order)
+export function OrderProgress({ order, payment, currentExtra }: OrderProgressProps) {
+  const { steps, cancel } = orderSteps(order, payment)
+  // Số cột cố định theo loại đơn (không theo số bước còn lại): đơn hủy giữ các bước đã qua ở đúng vị trí.
+  const columns = order.paymentMethod === "VNPAY" ? 7 : 5
 
   return (
     <div className="flex flex-col gap-5">
       {steps.length > 0 ? (
-        // Luôn 5 cột: đơn hủy giữ các bước đã qua ở đúng vị trí, rồi một bước cuối "Đã hủy".
-        <ol className="grid grid-cols-5">
+        // Đơn hủy giữ các bước đã qua ở đúng vị trí, rồi một bước cuối "Đã hủy".
+        <ol className="grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {steps.map((step, index) => (
             <StepItem
               key={step.label}

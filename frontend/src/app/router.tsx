@@ -14,6 +14,8 @@ import { CartPage } from "@/features/cart/pages/CartPage"
 import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
 import { OrderDetailPage } from "@/features/orders/pages/OrderDetailPage"
 import { OrdersPage } from "@/features/orders/pages/OrdersPage"
+import { MockGatewayPage } from "@/features/payments/pages/MockGatewayPage"
+import { PaymentResultPage } from "@/features/payments/pages/PaymentResultPage"
 import { HomePage } from "@/features/restaurants/pages/HomePage"
 import { RestaurantPage } from "@/features/restaurants/pages/RestaurantPage"
 import { SearchPage } from "@/features/restaurants/pages/SearchPage"
@@ -53,6 +55,9 @@ const routes: RouteObject[] = [
                 children: [
                   { path: "gio-hang", Component: CartPage },
                   { path: "thanh-toan", Component: CheckoutPage },
+                  // 012: kết quả thanh toán và cổng giả lập (cùng khu khách hàng, contracts/ui-routes-delta.md)
+                  { path: "thanh-toan/ket-qua", Component: PaymentResultPage },
+                  { path: "thanh-toan/cong-gia-lap", Component: MockGatewayPage },
                   { path: "don-hang", Component: OrdersPage },
                   { path: "don-hang/:id", Component: OrderDetailPage },
                 ],

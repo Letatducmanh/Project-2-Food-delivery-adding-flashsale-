@@ -71,6 +71,13 @@ class PaymentConfigDefaultsTest {
                 });
     }
 
+    /** Tính năng 012 (D165, D185): địa chỉ gốc của liên kết Mock đổi được bằng biến môi trường, mặc định không đổi. */
+    @Test
+    void theMockPayUrlCanBeChangedByAnEnvironmentVariable() {
+        runner.withSystemProperties("PAYMENT_MOCK_PAY_URL=http://example.test/mock").run(context -> assertThat(
+                context.getBean(PaymentProperties.class).mock().payUrl()).isEqualTo("http://example.test/mock"));
+    }
+
     @Test
     void everyAddressCanBeChangedByAProperty() {
         runner.withPropertyValues("app.payment.vnpay.return-url=http://example.test/r",

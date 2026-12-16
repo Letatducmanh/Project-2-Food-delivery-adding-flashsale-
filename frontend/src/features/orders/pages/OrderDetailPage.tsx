@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronRight, CircleCheck, CircleX, RefreshCw, SearchX, TriangleAlert } from "lucide-react"
 import { Link, useParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
@@ -15,7 +15,13 @@ import { OrderProgress } from "@/features/orders/components/OrderProgress"
 import { useCancelOrder } from "@/features/orders/hooks/useCancelOrder"
 import { useOrderDetail } from "@/features/orders/hooks/useOrderDetail"
 import { paymentLine } from "@/features/orders/paymentLine"
-import { orderPollInterval } from "@/features/orders/pollInterval"
+import { ORDER_POLL_MS, orderPollInterval } from "@/features/orders/pollInterval"
+import { isPreparing } from "@/features/payments/api/types"
+import { PayButton } from "@/features/payments/components/PayButton"
+import { PaymentCountdown } from "@/features/payments/components/PaymentCountdown"
+import { RefundCard } from "@/features/payments/components/RefundCard"
+import { usePayment } from "@/features/payments/hooks/usePayment"
+import { notCharged as paymentNotCharged, refundView, shouldPollRefund } from "@/features/payments/refundView"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import { ApiError, normalizeAxiosError } from "@/lib/errors"
 import { formatDateTime, formatMoney } from "@/lib/format"
@@ -36,6 +42,8 @@ function isNotFound(error: unknown): boolean {
  * `/don-hang/:id` (ảnh 08; FR-004, FR-006, FR-031–FR-035; US3 kịch bản 4–12). Tiến trình, đếm ngược do server tính,
  * tự làm mới 5 giây khi đơn chưa ở trạng thái cuối (`useOrderDetail`), hủy đơn khi còn chờ quán xác nhận.
  * Mọi số tiền và số giây đều lấy từ server; trang không tự cộng trừ.
+ * Đơn VNPAY (012, FR-531–FR-537): bảy bước, đồng hồ hạn thanh toán, "Thanh toán" và "Hủy đơn" khi chờ thanh toán. Chỉ đơn VNPAY
+ * gọi payment-service; đơn COD không đổi gì.
  */
 export function OrderDetailPage() {
   const { id: rawId } = useParams()
@@ -64,10 +72,10 @@ export function OrderDetailPage() {
   }
 
   // Lỗi khi làm mới định kỳ: giữ dữ liệu đang có, báo nhỏ, lần sau tự thử lại.
-  return <OrderDetailView key={order.id} order={order} refreshFailed={detail.isError} />
+  return <OrderDetailView key={order.id} order={order} refreshFailed={detail.isError} onRefresh={() => void detail.refetch()} />
 }
 
-function OrderDetailView({ order, refreshFailed }: { order: OrderDetail; refreshFailed: boolean }) {
+function OrderDetailView({ order, refreshFailed, onRefresh }: { order: OrderDetail; refreshFailed: boolean; onRefresh: () => void }) {
   const cancel = useCancelOrder(order.id)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogError, setDialogError] = useState<string | undefined>(undefined)
@@ -75,7 +83,59 @@ function OrderDetailView({ order, refreshFailed }: { order: OrderDetail; refresh
   const [cancelled, setCancelled] = useState(false)
 
   const pending = order.status === "PENDING_CONFIRMATION"
+  const awaitingPayment = order.status === "PENDING_PAYMENT"
+  const isVnpay = order.paymentMethod === "VNPAY"
+  // Chỉ đơn VNPAY gọi payment-service (FR-514). Khi chờ thanh toán thì làm mới 5 giây để đồng hồ neo lại (D174).
+  // Đơn VNPAY đã hủy: cần payments để biết có phải hoàn tiền không (FR-552, D176); làm mới cả khi đơn đã ở trạng thái cuối.
+  const refundRelevant = isVnpay && order.status === "CANCELLED"
+  // Khi chờ thanh toán hoặc đơn đã hủy mà chưa có dữ liệu (kể cả lần đầu lỗi) thì hỏi lại theo chu kỳ, khách khỏi tải lại trang (D175).
+  // Theo dõi hoàn tiền: hỏi tiếp khi lệnh hoàn còn `pending`, dừng ở `success`, `failed`, hoặc khi tab ẩn (FR-554).
+  const payment = usePayment(isVnpay ? order.id : null, {
+    pollMs: awaitingPayment || refundRelevant ? ORDER_POLL_MS : undefined,
+    retry: false,
+    pollUntilLoaded: awaitingPayment || refundRelevant,
+    alsoPollWhile: (data) => shouldPollRefund(order, data),
+  })
+  const paymentView = payment.data && !isPreparing(payment.data) ? payment.data : undefined
+  const remaining = paymentView?.paymentRemainingSeconds ?? null
+  // Đang tải hoặc PREPARING (chưa có bản ghi): chưa biết hạn, hiện cùng một dòng, không để trống (D175).
+  const paymentLoading = (payment.data === undefined && !payment.isError) || (payment.data !== undefined && isPreparing(payment.data))
+  /** Số giây của server mà đồng hồ đã đếm về 0 trong lúc xem (không dùng giờ máy khách để quyết hạn). */
+  const [expiredFor, setExpiredFor] = useState<number | null>(null)
+  const expired = remaining !== null && (remaining === 0 || expiredFor === remaining)
+  const canPay = awaitingPayment && paymentView !== undefined && paymentView.paymentStatus === "PENDING" && !expired
+  /** Chỉ khẳng định "chưa bị trừ tiền" khi payment-service xác nhận chưa nhận tiền (FR-537); lỗi hay thiếu dữ liệu thì im lặng. */
+  const notCharged =
+    order.status === "CANCELLED" &&
+    (order.cancelReason === "PAYMENT_FAILED" || order.cancelReason === "PAYMENT_TIMEOUT") &&
+    paymentView !== undefined &&
+    (paymentView.paymentStatus === "FAILED" || paymentView.paymentStatus === "CANCELLED") &&
+    paymentView.paidAt === null &&
+    paymentView.refund === null
+  const refund = refundView(order, payment.data)
+  /** Lỗi 4xx (trừ 408, 429) không tự khỏi (ví dụ chưa từng có thanh toán): không nói "sẽ thử lại". */
+  const errorStatus = payment.error instanceof ApiError ? (payment.error.status ?? 0) : 0
+  const permanentPaymentError = errorStatus >= 400 && errorStatus < 500 && errorStatus !== 408 && errorStatus !== 429
+  const refundLoadError = refundRelevant && payment.data === undefined && payment.isError && !permanentPaymentError
+  /** Đơn hủy khác (khách hủy khi chưa trả, quán từ chối...): payments xác nhận chưa nhận tiền thì nói rõ, không có khối hoàn tiền. */
+  const notChargedOther =
+    refundRelevant &&
+    !notCharged &&
+    order.cancelReason !== "PAYMENT_FAILED" &&
+    order.cancelReason !== "PAYMENT_TIMEOUT" &&
+    refund.kind === "none" &&
+    paymentNotCharged(payment.data)
   const polling = orderPollInterval(order.status) !== false
+  // Đơn VNPAY tự sang trạng thái cuối khi khách đang xem (hết hạn thanh toán, quán không xác nhận...): hỏi lại payments đúng một lần
+  // ngay lúc đó để câu "chưa bị trừ tiền" và khối "Hoàn tiền" hiện ra mà không chờ nhịp sau hay tải lại trang. Không thêm vòng thăm dò:
+  // nhịp 5 giây vẫn do `pollMs` và `alsoPollWhile` ở trên quyết. Mở trang khi đơn đã cuối thì không hỏi thêm (đã có lần tải đầu).
+  const orderIsFinal = !polling
+  const wasFinal = useRef(orderIsFinal)
+  const refetchPayment = payment.refetch
+  useEffect(() => {
+    if (orderIsFinal && !wasFinal.current && isVnpay) void refetchPayment()
+    wasFinal.current = orderIsFinal
+  }, [orderIsFinal, isVnpay, refetchPayment])
 
   function openDialog() {
     cancel.reset()
@@ -162,26 +222,57 @@ function OrderDetailView({ order, refreshFailed }: { order: OrderDetail; refresh
       >
         <OrderProgress
           order={order}
-          currentExtra={pending ? <ConfirmCountdown remainingSeconds={order.confirmRemainingSeconds} /> : null}
+          payment={paymentView ? { paidAt: paymentView.paidAt } : undefined}
+          currentExtra={
+            pending ? (
+              <ConfirmCountdown remainingSeconds={order.confirmRemainingSeconds} />
+            ) : awaitingPayment && isVnpay ? (
+              remaining !== null ? (
+                <PaymentCountdown remainingSeconds={remaining} variant="block" onExpire={() => setExpiredFor(remaining)} />
+              ) : paymentLoading ? (
+                <p className="text-xs leading-4 text-foreground-muted">Đang tải hạn thanh toán…</p>
+              ) : payment.isError && !paymentView ? (
+                <p className="text-xs leading-4 text-foreground-muted">Chưa tải được hạn thanh toán</p>
+              ) : null
+            ) : null
+          }
         />
+        {refund.kind !== "none" || refundLoadError ? (
+          <RefundCard view={refund} orderCode={order.orderCode} loadError={refundLoadError} className="mt-4" />
+        ) : null}
+        {notCharged ? (
+          <p className="mt-4 text-sm leading-5 text-foreground-muted">Đơn đã bị hủy và bạn chưa bị trừ tiền.</p>
+        ) : null}
+        {notChargedOther ? <p className="mt-4 text-sm leading-5 text-foreground-muted">Bạn chưa bị trừ tiền cho đơn này.</p> : null}
         {refreshFailed ? (
           <p role="status" className="mt-4 text-sm leading-5 text-foreground-muted">
             Chưa cập nhật được trạng thái, sẽ thử lại
           </p>
         ) : null}
-        {pending ? (
+        {pending || awaitingPayment ? (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p className="text-sm leading-5 text-foreground-muted">
-              Bạn có thể hủy đơn cho đến khi quán xác nhận. Sau đó đơn không hủy được.
+              {awaitingPayment
+                ? "Bạn có thể hủy đơn trước khi thanh toán xong."
+                : "Bạn có thể hủy đơn cho đến khi quán xác nhận. Sau đó đơn không hủy được."}
             </p>
-            <Button
-              variant="outline"
-              className="border-destructive text-destructive hover:bg-tone-danger"
-              onClick={openDialog}
-            >
-              <CircleX aria-hidden="true" />
-              Hủy đơn
-            </Button>
+            <div className="flex flex-wrap items-start gap-3">
+              <Button
+                variant="outline"
+                className="border-destructive text-destructive hover:bg-tone-danger"
+                onClick={openDialog}
+              >
+                <CircleX aria-hidden="true" />
+                Hủy đơn
+              </Button>
+              {canPay ? (
+                <PayButton orderId={order.id} amount={paymentView.amount} onStale={() => {
+                    void payment.refetch()
+                    onRefresh()
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
         ) : null}
       </Card>
@@ -241,6 +332,7 @@ function OrderDetailView({ order, refreshFailed }: { order: OrderDetail; refresh
         orderCode={order.orderCode}
         pending={cancel.isPending}
         error={dialogError}
+        awaitingPayment={awaitingPayment}
         onConfirm={confirmCancel}
       />
     </section>

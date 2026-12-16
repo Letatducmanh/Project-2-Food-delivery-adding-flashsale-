@@ -1,6 +1,7 @@
 /**
- * Nguồn chuẩn của ánh xạ nhãn tiếng Việt và tông màu huy hiệu (29 nhãn + 5 lý do hủy + 2 phương thức thanh toán).
+ * Nguồn chuẩn của ánh xạ nhãn tiếng Việt và tông màu huy hiệu (32 nhãn + 5 lý do hủy + 2 phương thức thanh toán).
  * Tính năng 009 thêm domain `operating` (2) và `orderPayment` (3), cùng `PAYMENT_METHOD_LABELS`.
+ * Tính năng 012 thêm domain `refund` (3: refunds.status).
  * Khóa đúng như giá trị trong cơ sở dữ liệu. Màu của từng tông nằm ở styles/theme.css.
  * Cùng một loại trạng thái luôn cùng một tông ở mọi trang.
  */
@@ -15,6 +16,7 @@ export type StatusDomain =
   | "payment"
   | "operating"
   | "orderPayment"
+  | "refund"
 
 export interface StatusInfo {
   label: string
@@ -73,6 +75,12 @@ export const STATUS_MAP: Record<StatusDomain, Record<string, StatusInfo>> = {
     PAID: { label: "Đã thanh toán", tone: "success" },
     REFUNDED: { label: "Đã hoàn tiền", tone: "info-light" },
   },
+  // refunds.status (3), tính năng 012. FAILED nghĩa là "tiền đã nhận, chưa hoàn được" nên dùng tông lỗi.
+  refund: {
+    PENDING: { label: "Đang hoàn tiền", tone: "info-light" },
+    SUCCESS: { label: "Đã hoàn tiền", tone: "info-light" },
+    FAILED: { label: "Chưa hoàn được", tone: "danger" },
+  },
 }
 
 /** Tên nhóm hiển thị trên trang dev. */
@@ -84,6 +92,7 @@ export const STATUS_DOMAIN_TITLES: Record<StatusDomain, string> = {
   payment: "Thanh toán (payments.status)",
   operating: "Mở cửa của quán (restaurants.operating_status)",
   orderPayment: "Thanh toán của đơn (orders.payment_status)",
+  refund: "Hoàn tiền (refunds.status)",
 }
 
 /** Phương thức thanh toán (orders.payment_method): chữ thường, không phải huy hiệu. */

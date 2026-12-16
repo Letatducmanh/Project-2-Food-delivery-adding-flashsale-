@@ -58,7 +58,7 @@ export function HomePage() {
         {/* Cỡ lớn nhất của thang chữ trong styles/theme.css là text-3xl. */}
         <h1 className="text-3xl leading-9 font-bold tracking-tight">Hôm nay bạn muốn ăn gì?</h1>
         <p className="mt-2 text-base leading-6 text-foreground-muted">
-          Chọn quán, thêm món vào giỏ và đặt hàng. Thanh toán khi nhận hàng.
+          Chọn quán, thêm món vào giỏ và đặt hàng. Thanh toán khi nhận hàng hoặc qua VNPay.
         </p>
         <SearchBox size="hero" className="mt-6 max-w-xl" />
       </section>

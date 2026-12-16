@@ -4,10 +4,11 @@ import type { OrderStatus } from "@/features/orders/api/types"
 // Hàm thuần: đọc `URLSearchParams` → tham số đã kiểm; ghi tham số → `URLSearchParams` (bỏ giá trị mặc định).
 // Giá trị sai → mặc định (FR-008).
 
-export type OrderFilterStatus = Exclude<OrderStatus, "PENDING_PAYMENT">
+export type OrderFilterStatus = OrderStatus
 
-/** Slug tiếng Việt không dấu → trạng thái API. Không có `PENDING_PAYMENT` (đơn COD không qua bước đó). */
+/** Slug tiếng Việt không dấu → trạng thái API. Có `PENDING_PAYMENT` từ 012 (đơn VNPAY chờ thanh toán); đứng đầu để chip "Chờ thanh toán" ngay sau "Tất cả". */
 export const ORDER_STATUS_SLUGS: Record<string, OrderFilterStatus> = {
+  "cho-thanh-toan": "PENDING_PAYMENT",
   "cho-xac-nhan": "PENDING_CONFIRMATION",
   "da-xac-nhan": "CONFIRMED",
   "dang-chuan-bi": "PREPARING",

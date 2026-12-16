@@ -67,6 +67,16 @@ describe("keyFor (D105)", () => {
     const repriced = keyFor(first, { ...body, expectedTotal: 90000 })
     expect(repriced.key).not.toBe(first.key)
   })
+
+  // 012 (FR-511, T036): đổi phương thức thanh toán là đổi thân yêu cầu, nên phải là đơn khác (khóa mới).
+  it("đổi paymentMethod làm đổi dấu vân tay → khóa mới", () => {
+    const first = keyFor(null, body)
+    const vnpayBody: PlaceOrderBody = { ...body, paymentMethod: "VNPAY" }
+    expect(fingerprint(vnpayBody)).not.toBe(fingerprint(body))
+    const second = keyFor(first, vnpayBody)
+    expect(second.key).not.toBe(first.key)
+    expect(second.key).toMatch(KEY_PATTERN)
+  })
 })
 
 describe("afterResult (D105)", () => {

@@ -60,11 +60,16 @@ export const checkoutSchema = z.object({
 /**
  * Thân `POST /orders` từ biểu mẫu đã kiểm: trim, số điện thoại chuẩn hóa, ghi chú rỗng bỏ khỏi thân.
  * `expectedTotal` là tổng đang hiển thị của giỏ (server trả), giao diện không tự tính.
+ * `paymentMethod` mặc định COD (như 009); trang đặt hàng truyền "VNPAY" khi khách chọn VNPay (012, FR-511).
  */
-export function toPlaceOrderBody(values: CheckoutValues, expectedTotal: number): PlaceOrderBody {
+export function toPlaceOrderBody(
+  values: CheckoutValues,
+  expectedTotal: number,
+  paymentMethod: PlaceOrderBody["paymentMethod"] = "COD"
+): PlaceOrderBody {
   const note = values.deliveryNote.trim()
   const body: PlaceOrderBody = {
-    paymentMethod: "COD",
+    paymentMethod,
     expectedTotal,
     recipientName: values.recipientName.trim(),
     recipientPhone: normalizePhone(values.recipientPhone),

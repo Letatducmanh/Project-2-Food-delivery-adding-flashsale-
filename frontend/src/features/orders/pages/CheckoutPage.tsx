@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { CircleAlert, Loader2, ShoppingBag } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
@@ -11,16 +11,19 @@ import { cartReadiness, READINESS_ALERTS } from "@/features/cart/cartReadiness"
 import { CheckoutSteps } from "@/features/cart/components/CheckoutSteps"
 import { OrderTotals } from "@/features/cart/components/OrderTotals"
 import { useCart } from "@/features/cart/hooks/useCart"
-import type { RemovedLine } from "@/features/orders/api/types"
+import type { PaymentMethod, RemovedLine } from "@/features/orders/api/types"
 import { toPlaceOrderBody, type CheckoutValues } from "@/features/orders/checkoutSchema"
 import { CheckoutForm } from "@/features/orders/components/CheckoutForm"
 import { PriceChangedDialog, RemovedLinesDialog } from "@/features/orders/components/CheckoutDialogs"
 import { usePlaceOrder, type PlaceOrderResult } from "@/features/orders/hooks/usePlaceOrder"
+import { PaymentStartPanel } from "@/features/payments/components/PaymentStartPanel"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import { ApiError } from "@/lib/errors"
 import { formatMoney } from "@/lib/format"
 
 const FORM_ID = "checkout-form"
+const VNPAY_NOTE =
+  "Bạn sẽ được chuyển sang cổng VNPay để thanh toán. Đơn chỉ được gửi tới quán sau khi thanh toán thành công."
 
 interface Failure {
   error: ApiError
@@ -69,6 +72,11 @@ function CheckoutContent({ cart, onReloadCart }: { cart: CartView; onReloadCart:
   const [failure, setFailure] = useState<Failure | null>(null)
   const [priceChange, setPriceChange] = useState<{ previousTotal: number; newTotal: number | null } | null>(null)
   const [removed, setRemoved] = useState<{ lines: RemovedLine[]; cartEmpty: boolean } | null>(null)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD")
+  /** Mã đơn VNPAY vừa đặt xong; có giá trị thì hiện `PaymentStartPanel` thay cho biểu mẫu (D172). */
+  const [startedOrderId, setStartedOrderId] = useState<number | null>(null)
+  /** Phương thức của lần gửi gần nhất: "Thử lại" gửi lại thân cũ nên không được dùng lựa chọn hiện tại. */
+  const submittedMethod = useRef<PaymentMethod>("COD")
   const readiness = cartReadiness(cart)
   const closedByServer = failure?.error.code === "RESTAURANT_NOT_ACCEPTING_ORDERS"
 
@@ -76,7 +84,9 @@ function CheckoutContent({ cart, onReloadCart }: { cart: CartView; onReloadCart:
   function handle(result: PlaceOrderResult): ApiError | null {
     switch (result.kind) {
       case "placed":
-        navigate(`/don-hang/${result.id}`, { replace: true })
+        // VNPAY: giỏ đã bị xóa ngay khi đặt xong nên không `navigate`; hiện bảng bắt đầu thanh toán (FR-503).
+        if (submittedMethod.current === "VNPAY") setStartedOrderId(result.id)
+        else navigate(`/don-hang/${result.id}`, { replace: true })
         return null
       case "priceChanged":
         if (!result.cart) onReloadCart()
@@ -98,7 +108,8 @@ function CheckoutContent({ cart, onReloadCart }: { cart: CartView; onReloadCart:
 
   async function onPlace(values: CheckoutValues): Promise<ApiError | null> {
     setFailure(null)
-    return handle(await order.place(toPlaceOrderBody(values, cart.total)))
+    submittedMethod.current = paymentMethod
+    return handle(await order.place(toPlaceOrderBody(values, cart.total, paymentMethod)))
   }
 
   async function onRetry() {
@@ -126,6 +137,9 @@ function CheckoutContent({ cart, onReloadCart }: { cart: CartView; onReloadCart:
       />
     </>
   )
+
+  // Phải đứng TRƯỚC nhánh "giỏ trống": đặt xong là giỏ về `EMPTY_CART` (D172).
+  if (startedOrderId !== null) return <PaymentStartPanel orderId={startedOrderId} />
 
   if (readiness === "empty" || cart.restaurant === null) {
     const expired = failure?.error.code === "CART_EMPTY"
@@ -176,7 +190,13 @@ function CheckoutContent({ cart, onReloadCart }: { cart: CartView; onReloadCart:
           </Alert>
         ) : null}
 
-        <CheckoutForm formId={FORM_ID} disabled={order.isPending || blocked} onPlace={onPlace} />
+        <CheckoutForm
+          formId={FORM_ID}
+          disabled={order.isPending || blocked}
+          onPlace={onPlace}
+          paymentMethod={paymentMethod}
+          onPaymentMethodChange={setPaymentMethod}
+        />
 
         <section aria-labelledby="checkout-order-title" className="flex flex-col rounded-card border border-border bg-surface px-5">
           <div className="flex items-center justify-between gap-4 border-b border-border py-4">
@@ -253,10 +273,12 @@ function CheckoutContent({ cart, onReloadCart }: { cart: CartView; onReloadCart:
               Đang đặt hàng…
             </>
           ) : (
-            `Đặt hàng · ${formatMoney(cart.total)}`
+            `${paymentMethod === "VNPAY" ? "Thanh toán qua VNPay" : "Đặt hàng"} · ${formatMoney(cart.total)}`
           )}
         </Button>
-        <p className="text-center text-sm leading-5 text-foreground-muted">Bạn có thể hủy đơn khi quán chưa xác nhận</p>
+        <p className="text-center text-sm leading-5 text-foreground-muted">
+          {paymentMethod === "VNPAY" ? VNPAY_NOTE : "Bạn có thể hủy đơn khi quán chưa xác nhận"}
+        </p>
         <Link
           to="/gio-hang"
           className="self-center rounded-control text-sm leading-5 font-medium text-action hover:text-action-hover hover:underline focus-visible:outline-2 focus-visible:outline-ring"

@@ -73,6 +73,24 @@ public class PaymentTransactionStore {
                 paymentId).stream().findFirst();
     }
 
+    /** Giao dịch {@code PENDING} đang chờ kết quả, kèm hạn của liên kết (tính năng 012, research.md D164, D179). */
+    public record Pending(long id, String txnRef, long amount, Instant expiresAt) {
+    }
+
+    /**
+     * Giao dịch {@code PENDING} tạo gần nhất của một thanh toán (chỉ đọc; dùng chỉ mục
+     * {@code idx_payment_transactions_payment (payment_id, created_at DESC)}). Không có → rỗng.
+     */
+    public Optional<Pending> findLatestPending(long paymentId) {
+        return jdbc.query("""
+                SELECT id, txn_ref, amount, expires_at FROM payment_transactions
+                WHERE payment_id = ? AND status = 'PENDING'
+                ORDER BY created_at DESC, id DESC LIMIT 1""",
+                (rs, n) -> new Pending(rs.getLong("id"), rs.getString("txn_ref"), rs.getLong("amount"),
+                        rs.getTimestamp("expires_at").toInstant()),
+                paymentId).stream().findFirst();
+    }
+
     private Optional<Row> one(String sql, Object arg) {
         List<Row> rows = jdbc.query(sql, (rs, n) -> new Row(rs.getLong("id"), rs.getLong("payment_id"),
                 rs.getString("txn_ref"), rs.getLong("amount"), rs.getString("status")), arg);

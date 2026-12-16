@@ -83,7 +83,8 @@ export interface OrderDetail {
 }
 
 export interface PlaceOrderBody {
-  paymentMethod: "COD"
+  /** Giao diện khách chọn COD hoặc VNPAY (012, FR-511); `PAYMENT_METHOD_NOT_SUPPORTED` không còn phát ra. */
+  paymentMethod: "COD" | "VNPAY"
   expectedTotal: number
   recipientName: string
   recipientPhone: string
