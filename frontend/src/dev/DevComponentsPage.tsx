@@ -15,6 +15,8 @@ import { RestaurantCard } from "@/components/RestaurantCard"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { PaymentCountdown } from "@/features/payments/components/PaymentCountdown"
+import { RefundCard } from "@/features/payments/components/RefundCard"
 import { BRAND_NAME } from "@/lib/constants"
 import { formatMoney } from "@/lib/format"
 import { CANCEL_REASON_LABELS, STATUS_DOMAIN_TITLES, STATUS_MAP, type StatusDomain } from "@/lib/status"
@@ -546,6 +548,52 @@ export default function DevComponentsPage() {
               Đặt hàng · {formatMoney(129000)}
             </Button>
           </div>
+        </div>
+      </Section>
+
+      <Section
+        id="thanh-toan-hoan-tien"
+        title="Thanh toán VNPay và hoàn tiền (012)"
+        note="Đếm ngược hạn thanh toán (số giây do server tính), huy hiệu hoàn tiền và khối Hoàn tiền ở chi tiết đơn. Số tiền mẫu là amount của server."
+      >
+        <div className="flex flex-wrap items-start gap-6">
+          <Sample label="Đếm ngược, biến thể inline (hàng danh sách, trang Mock)">
+            <PaymentCountdown remainingSeconds={540} variant="inline" />
+          </Sample>
+          <Sample label="Đếm ngược, biến thể block (chi tiết đơn)">
+            <PaymentCountdown remainingSeconds={540} variant="block" className="w-64" />
+          </Sample>
+          <Sample label="Đã hết hạn, inline">
+            <PaymentCountdown remainingSeconds={0} variant="inline" />
+          </Sample>
+          <Sample label="Đã hết hạn, block">
+            <PaymentCountdown remainingSeconds={0} variant="block" className="w-64" />
+          </Sample>
+        </div>
+        <Sample label="Huy hiệu hoàn tiền (refund; nhãn và tông ở lib/status.ts)" className="flex flex-wrap items-center gap-3">
+          <StatusBadge domain="refund" value="PENDING" />
+          <StatusBadge domain="refund" value="SUCCESS" />
+          <StatusBadge domain="refund" value="FAILED" />
+        </Sample>
+        <div className="grid grid-cols-2 items-start gap-4">
+          <Sample label="Đang hoàn tiền" className="flex flex-col items-stretch gap-2">
+            <RefundCard view={{ kind: "pending", amount: 129000, lateExplanation: false }} orderCode="DH-2612160061" />
+          </Sample>
+          <Sample label="Đã hoàn tiền" className="flex flex-col items-stretch gap-2">
+            <RefundCard view={{ kind: "success", amount: 129000, lateExplanation: false }} orderCode="DH-2612160061" />
+          </Sample>
+          <Sample label="Chưa hoàn được (chỉ chữ, không liên kết)" className="flex flex-col items-stretch gap-2">
+            <RefundCard view={{ kind: "failed", amount: 129000, lateExplanation: false }} orderCode="DH-2612160061" />
+          </Sample>
+          <Sample label="Thanh toán đến muộn, đang hoàn" className="flex flex-col items-stretch gap-2">
+            <RefundCard view={{ kind: "pending", amount: 129000, lateExplanation: true }} orderCode="DH-2612160061" />
+          </Sample>
+          <Sample label="Thanh toán đến muộn, đã hoàn" className="flex flex-col items-stretch gap-2">
+            <RefundCard view={{ kind: "success", amount: 129000, lateExplanation: true }} orderCode="DH-2612160061" />
+          </Sample>
+          <Sample label="Lỗi tải thông tin hoàn tiền" className="flex flex-col items-stretch gap-2">
+            <RefundCard view={{ kind: "none", amount: 0, lateExplanation: false }} orderCode="DH-2612160061" loadError />
+          </Sample>
         </div>
       </Section>
     </div>

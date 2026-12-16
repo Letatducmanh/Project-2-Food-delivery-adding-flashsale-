@@ -70,6 +70,18 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+function setupSequence(replies: Array<{ status: number; data?: unknown }>, options: Parameters<typeof usePayment>[1]) {
+  mock = createMockAdapter([
+    { method: "GET", url: URL, respond: (_req, nth) => replies[Math.min(nth, replies.length) - 1] },
+  ])
+  http.defaults.adapter = mock.adapter
+  uninstall = installAuthInterceptors({ getAccessToken })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return renderHook(() => usePayment(16, options), { wrapper })
+}
+const fail500 = { status: 500, data: { code: "INTERNAL_ERROR", message: "x" } }
+
 describe("usePayment (D168, D169)", () => {
   it("khóa truy vấn có userId và orderId; chỉ gọi GET", async () => {
     const { result } = setup(view("PENDING"))
@@ -156,7 +168,7 @@ describe("usePayment (D168, D169)", () => {
     const { result } = setup({ status: 500, data: { code: "INTERNAL_ERROR", message: "x" } }, { retry: true })
     await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 20_000 })
     expect(gets()).toBeGreaterThan(1)
-  })
+  }, 30_000) // chờ thử lại thật 1 giây + 2 giây: trần mặc định 5 giây của Vitest quá sát khi máy bận
 
   it("lỗi 5xx có pollMs: không hỏi định kỳ khi chưa có dữ liệu", async () => {
     const { result } = setup({ status: 500, data: { code: "INTERNAL_ERROR", message: "x" } }, { pollMs: 2000 })
@@ -166,17 +178,6 @@ describe("usePayment (D168, D169)", () => {
   })
 
   describe("pollUntilLoaded (012, D175)", () => {
-    function setupSequence(replies: Array<{ status: number; data?: unknown }>, options: Parameters<typeof usePayment>[1]) {
-      mock = createMockAdapter([
-        { method: "GET", url: URL, respond: (_req, nth) => replies[Math.min(nth, replies.length) - 1] },
-      ])
-      http.defaults.adapter = mock.adapter
-      uninstall = installAuthInterceptors({ getAccessToken })
-      client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
-      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      return renderHook(() => usePayment(16, options), { wrapper })
-    }
-    const fail500 = { status: 500, data: { code: "INTERNAL_ERROR", message: "x" } }
 
     it("lần đầu lỗi 500 rồi PENDING: hỏi lại theo pollMs và có dữ liệu mà không cần tải lại trang", async () => {
       const { result } = setupSequence([fail500, { status: 200, data: view("PENDING") }], { pollMs: 5000, pollUntilLoaded: true })
@@ -234,6 +235,62 @@ describe("usePayment (D168, D169)", () => {
       setupSequence([fail500], { pollMs: 5000, pollUntilLoaded: true })
       await advance(100)
       act(() => focusManager.setFocused(false))
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+  })
+
+  describe("alsoPollWhile: theo dõi hoàn tiền sau khi thanh toán đã PAID (012, D176)", () => {
+    const paidWithRefund = (status: "PENDING" | "SUCCESS" | "FAILED") => ({
+      status: 200,
+      data: { ...view("PAID"), refund: { status, reason: "CUSTOMER_CANCELLED" } },
+    })
+    const refundPending = (data?: PaymentResponse) =>
+      data !== undefined && "refund" in data && data.refund?.status === "PENDING"
+
+    it("PAID có lệnh hoàn PENDING: hỏi lại theo pollMs, dừng khi lệnh hoàn SUCCESS", async () => {
+      const { result } = setupSequence([paidWithRefund("PENDING"), paidWithRefund("PENDING"), paidWithRefund("SUCCESS")], {
+        pollMs: 5000,
+        alsoPollWhile: refundPending,
+      })
+      await waitFor(() => expect(result.current.data).toBeDefined())
+      expect(gets()).toBe(1)
+      await advance(5100)
+      expect(gets()).toBe(2)
+      await advance(5000)
+      expect(gets()).toBe(3)
+      await advance(20_000)
+      expect(gets()).toBe(3)
+    })
+
+    it("lệnh hoàn FAILED: dừng hỏi", async () => {
+      const { result } = setupSequence([paidWithRefund("FAILED")], { pollMs: 5000, alsoPollWhile: refundPending })
+      await waitFor(() => expect(result.current.data).toBeDefined())
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+
+    it("không có alsoPollWhile: PAID có lệnh hoàn PENDING không bị hỏi lại (giữ hành vi cũ)", async () => {
+      const { result } = setupSequence([paidWithRefund("PENDING")], { pollMs: 5000 })
+      await waitFor(() => expect(result.current.data).toBeDefined())
+      await advance(20_000)
+      expect(gets()).toBe(1)
+    })
+
+    it("tab ẩn: không hỏi; tab hiện lại: hỏi ngay", async () => {
+      const { result } = setupSequence([paidWithRefund("PENDING")], { pollMs: 5000, alsoPollWhile: refundPending })
+      await waitFor(() => expect(result.current.data).toBeDefined())
+      act(() => focusManager.setFocused(false))
+      await advance(20_000)
+      expect(gets()).toBe(1)
+      act(() => focusManager.setFocused(true))
+      await advance(50)
+      expect(gets()).toBe(2)
+    })
+
+    it("không có pollMs: không hỏi lại", async () => {
+      const { result } = setupSequence([paidWithRefund("PENDING")], { alsoPollWhile: refundPending })
+      await waitFor(() => expect(result.current.data).toBeDefined())
       await advance(20_000)
       expect(gets()).toBe(1)
     })

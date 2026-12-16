@@ -174,3 +174,42 @@ Làm theo thứ tự test trước mã; ba mục đều đã thấy đỏ trư�
 6. Ở lần chạy đầu của tệp hook, ca cũ "retry: true: lỗi 500 được thử lại" hết giờ hai lần khi máy bận (chờ thử lại thật 1 giây + 2 giây, trần 5 giây của Vitest); chạy riêng và chạy cả bộ đều xanh. Không do thay đổi này.
 
 Chưa commit, chưa `git add`. T057 vẫn `[ ]`.
+
+## 10. Phase 5 – US3 trạng thái thanh toán và hoàn tiền (T058 – T061, 2026-12-16)
+
+Làm theo thứ tự test trước mã; mỗi bước đã thấy đỏ trước khi cài đặt.
+
+| Task | Việc | Tệp (trong `frontend/src/`) | Đỏ trước | Xanh sau |
+|------|------|------|----------|----------|
+| (nền cho T059) | Thêm tùy chọn `alsoPollWhile` vào `usePayment` để hỏi lại khi thanh toán đã `PAID` mà lệnh hoàn còn `PENDING` | `features/payments/hooks/usePayment.ts`, `usePayment.test.tsx` (thêm 5 ca) | 2 đỏ, 3 ca bảo vệ hành vi cũ xanh sẵn | 29 xanh |
+| T058 | Khối `RefundCard` (huy hiệu domain `refund` của `status.ts`, số tiền `view.amount`, câu theo `error-messages-delta.md` mục 5, dòng lỗi tải) | `features/payments/components/RefundCard.tsx`, `RefundCard.test.tsx` (mới, 17 ca) | cả tệp đỏ (chưa có thành phần) | 17 xanh |
+| T059 | Gắn vào chi tiết đơn: khối ngay dưới tiến trình, làm mới payments 5 giây khi `shouldPollRefund` kể cả đơn đã cuối, dừng khi lệnh hoàn cuối hoặc tab ẩn, câu "chưa bị trừ tiền", COD không gọi payment-service | `features/orders/pages/OrderDetailPage.tsx`, `OrderDetailPage.test.tsx` (thêm cụm E, 16 ca) | 10 đỏ, 6 ca bảo vệ xanh sẵn | 39 xanh |
+| T060 | Khối xem trước "Thanh toán VNPay và hoàn tiền (012)" ở trang dev: `PaymentCountdown` (inline, block, hết hạn), ba huy hiệu hoàn tiền, `RefundCard` ba trạng thái, thanh toán đến muộn (đang hoàn, đã hoàn) và lỗi tải | `dev/DevComponentsPage.tsx` | không có test mới (theo task) | `npm run build` đạt; `dist` không chứa trang dev |
+| T061 | `npm test`, `npm run lint`, `npm run build` | | | xem dưới |
+
+**Kết quả T061:** frontend test **878 → 916** (56 → 57 tệp, tất cả xanh; thêm 38 ca: hook 5, `RefundCard` 17, chi tiết đơn 16). `npm run lint`: 0 cảnh báo. `npx tsc -p tsconfig.app.json --noEmit`: sạch. `npm run build`: đạt (cảnh báo kích thước gói có từ trước). Chưa chụp ảnh, chưa nhìn giao diện: mọi nhận xét về bố cục, màu thuộc Phase 6.
+
+### Trạng thái hoàn tiền `RefundCard` đã phủ (để đối chiếu với ảnh ở Phase 6)
+
+| Trường hợp | `refundView.kind` | Huy hiệu (`status.ts`) | Câu | Nơi kiểm tự động |
+|---|---|---|---|---|
+| Lệnh hoàn `PENDING`, hoặc đơn đã hủy + `PAID` + chưa có lệnh hoàn | `pending` | "Đang hoàn tiền" (`info-light`) | "Hệ thống đang hoàn {số tiền} về phương thức bạn đã thanh toán." | `RefundCard.test`, chi tiết đơn |
+| Lệnh hoàn `SUCCESS` hoặc thanh toán `REFUNDED` | `success` | "Đã hoàn tiền" (`info-light`) | "Đã hoàn {số tiền} về phương thức bạn đã thanh toán." | như trên |
+| Lệnh hoàn `FAILED` | `failed` | "Chưa hoàn được" (`danger`); khung viền và nền tông lỗi | "Bạn đã thanh toán {số tiền} nhưng hệ thống chưa hoàn được tiền tự động. Đơn đang chờ người vận hành xử lý thủ công. Vui lòng giữ lại mã đơn {mã đơn}." (chỉ chữ, không thẻ `a`, không nút) | như trên |
+| `LATE_PAYMENT` (đang hoàn hoặc đã hoàn) | `pending` / `success` + `lateExplanation` | như hai dòng đầu | thêm "Đơn đã bị hủy trước khi hệ thống nhận được thanh toán của bạn nên khoản này được hoàn lại." | như trên |
+| Chưa tải được payments (đơn hủy, lần đầu lỗi) | `none` + `loadError` | không có huy hiệu | một dòng nhỏ "Chưa tải được thông tin hoàn tiền, sẽ thử lại" (không nói "Chưa hoàn được") | như trên |
+| Chưa nhận thanh toán (payments `FAILED`/`CANCELLED`, không lệnh hoàn) | `none` | không có khối | câu "Bạn chưa bị trừ tiền cho đơn này." (xem chỗ làm khác 3) | chi tiết đơn |
+
+Ở trang dev (`/dev/thanh-phan`, mục "Thanh toán VNPay và hoàn tiền (012)") có đủ sáu mẫu ở bảng trên để chụp ảnh ở Phase 6.
+
+### Chỗ làm khác `tasks.md` ở Phase 5 (kèm lý do)
+
+1. **Thêm `alsoPollWhile` vào `usePayment.ts`** (tệp không có trong danh sách commit gợi ý của Phase 5). Lý do: `usePayment` chỉ hỏi lại khi thanh toán còn `PREPARING`/`PENDING`; sau khi `PAID` mà lệnh hoàn còn `PENDING` thì không có cách nào làm mới 5 giây theo `shouldPollRefund` (T059, FR-554). Tùy chọn mặc định không có, hành vi cũ giữ nguyên. Cần thêm `usePayment.ts` và `usePayment.test.tsx` vào lần commit Phase 5.
+2. **`RefundCard` nhận prop `loadError`** và tự hiện dòng nhỏ khi chưa có khối, thay vì để trang chi tiết tự vẽ dòng lỗi (task ghi "lỗi tải → dòng nhỏ" trong T058). Lỗi 4xx (trừ 408, 429), ví dụ 404 `PAYMENT_NOT_FOUND` của đơn hủy chưa từng có thanh toán, **không** hiện dòng này và không hỏi lại, vì câu "sẽ thử lại" sẽ sai.
+3. **Hai câu "chưa bị trừ tiền" cùng tồn tại ở chi tiết đơn.** T054 (đã duyệt ở điểm dừng 2) dùng "Đơn đã bị hủy và bạn chưa bị trừ tiền." cho đơn hủy do `PAYMENT_FAILED`/`PAYMENT_TIMEOUT`; T059 và `research.md` D176 dùng "Bạn chưa bị trừ tiền cho đơn này." Giữ nguyên câu của T054 cho hai lý do đó (test cũ giữ xanh), dùng câu của T059 cho đơn hủy vì lý do khác (khách hủy, quán từ chối...) khi `payments` là `FAILED`/`CANCELLED` và không có giao dịch thành công (hàm `notCharged` của `refundView.ts`). Không bao giờ hiện cả hai. Nếu muốn gom về một câu, báo để sửa cả hai nơi.
+4. **Câu giải thích `LATE_PAYMENT` không hiện ở trạng thái `failed`**: câu đó nói "khoản này được hoàn lại", sẽ sai khi lệnh hoàn thất bại. Có ca test riêng.
+5. **`pollMs` và `pollUntilLoaded` của chi tiết đơn bật cho đơn VNPAY đã hủy** (ngoài đơn chờ thanh toán), để lần đầu lỗi vẫn tự khỏi (cùng cơ chế sửa ở mục 9). Đơn đã cuối thì không hỏi lại đơn, chỉ hỏi payments.
+6. **Ca cũ "retry: true: lỗi 500 được thử lại" của `usePayment.test.tsx`** hết giờ 5 giây của Vitest ở cả hai lần chạy cả bộ (chờ thử lại thật 1 giây + 2 giây): thêm trần 30 giây cho đúng ca đó, không đổi nội dung kiểm.
+7. `RefundCard` và khối xem trước chỉ dùng token sẵn có (`border-destructive`, `bg-tone-danger`, `bg-muted`); không thêm màu mới ở nơi nào ngoài `theme.css`.
+
+Không tick T045/T057 (sinh viên đã tick). Chưa commit, chưa `git add`.

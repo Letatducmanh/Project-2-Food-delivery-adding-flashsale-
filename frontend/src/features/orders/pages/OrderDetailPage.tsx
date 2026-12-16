@@ -19,7 +19,9 @@ import { ORDER_POLL_MS, orderPollInterval } from "@/features/orders/pollInterval
 import { isPreparing } from "@/features/payments/api/types"
 import { PayButton } from "@/features/payments/components/PayButton"
 import { PaymentCountdown } from "@/features/payments/components/PaymentCountdown"
+import { RefundCard } from "@/features/payments/components/RefundCard"
 import { usePayment } from "@/features/payments/hooks/usePayment"
+import { notCharged as paymentNotCharged, refundView, shouldPollRefund } from "@/features/payments/refundView"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import { ApiError, normalizeAxiosError } from "@/lib/errors"
 import { formatDateTime, formatMoney } from "@/lib/format"
@@ -84,11 +86,15 @@ function OrderDetailView({ order, refreshFailed, onRefresh }: { order: OrderDeta
   const awaitingPayment = order.status === "PENDING_PAYMENT"
   const isVnpay = order.paymentMethod === "VNPAY"
   // Chỉ đơn VNPAY gọi payment-service (FR-514). Khi chờ thanh toán thì làm mới 5 giây để đồng hồ neo lại (D174).
-  // Khi chờ thanh toán mà chưa có dữ liệu (kể cả lần đầu lỗi) thì hỏi lại theo chu kỳ, để khách khỏi phải tải lại trang (D175).
+  // Đơn VNPAY đã hủy: cần payments để biết có phải hoàn tiền không (FR-552, D176); làm mới cả khi đơn đã ở trạng thái cuối.
+  const refundRelevant = isVnpay && order.status === "CANCELLED"
+  // Khi chờ thanh toán hoặc đơn đã hủy mà chưa có dữ liệu (kể cả lần đầu lỗi) thì hỏi lại theo chu kỳ, khách khỏi tải lại trang (D175).
+  // Theo dõi hoàn tiền: hỏi tiếp khi lệnh hoàn còn `pending`, dừng ở `success`, `failed`, hoặc khi tab ẩn (FR-554).
   const payment = usePayment(isVnpay ? order.id : null, {
-    pollMs: awaitingPayment ? ORDER_POLL_MS : undefined,
+    pollMs: awaitingPayment || refundRelevant ? ORDER_POLL_MS : undefined,
     retry: false,
-    pollUntilLoaded: awaitingPayment,
+    pollUntilLoaded: awaitingPayment || refundRelevant,
+    alsoPollWhile: (data) => shouldPollRefund(order, data),
   })
   const paymentView = payment.data && !isPreparing(payment.data) ? payment.data : undefined
   const remaining = paymentView?.paymentRemainingSeconds ?? null
@@ -106,6 +112,19 @@ function OrderDetailView({ order, refreshFailed, onRefresh }: { order: OrderDeta
     (paymentView.paymentStatus === "FAILED" || paymentView.paymentStatus === "CANCELLED") &&
     paymentView.paidAt === null &&
     paymentView.refund === null
+  const refund = refundView(order, payment.data)
+  /** Lỗi 4xx (trừ 408, 429) không tự khỏi (ví dụ chưa từng có thanh toán): không nói "sẽ thử lại". */
+  const errorStatus = payment.error instanceof ApiError ? (payment.error.status ?? 0) : 0
+  const permanentPaymentError = errorStatus >= 400 && errorStatus < 500 && errorStatus !== 408 && errorStatus !== 429
+  const refundLoadError = refundRelevant && payment.data === undefined && payment.isError && !permanentPaymentError
+  /** Đơn hủy khác (khách hủy khi chưa trả, quán từ chối...): payments xác nhận chưa nhận tiền thì nói rõ, không có khối hoàn tiền. */
+  const notChargedOther =
+    refundRelevant &&
+    !notCharged &&
+    order.cancelReason !== "PAYMENT_FAILED" &&
+    order.cancelReason !== "PAYMENT_TIMEOUT" &&
+    refund.kind === "none" &&
+    paymentNotCharged(payment.data)
   const polling = orderPollInterval(order.status) !== false
 
   function openDialog() {
@@ -208,9 +227,13 @@ function OrderDetailView({ order, refreshFailed, onRefresh }: { order: OrderDeta
             ) : null
           }
         />
+        {refund.kind !== "none" || refundLoadError ? (
+          <RefundCard view={refund} orderCode={order.orderCode} loadError={refundLoadError} className="mt-4" />
+        ) : null}
         {notCharged ? (
           <p className="mt-4 text-sm leading-5 text-foreground-muted">Đơn đã bị hủy và bạn chưa bị trừ tiền.</p>
         ) : null}
+        {notChargedOther ? <p className="mt-4 text-sm leading-5 text-foreground-muted">Bạn chưa bị trừ tiền cho đơn này.</p> : null}
         {refreshFailed ? (
           <p role="status" className="mt-4 text-sm leading-5 text-foreground-muted">
             Chưa cập nhật được trạng thái, sẽ thử lại

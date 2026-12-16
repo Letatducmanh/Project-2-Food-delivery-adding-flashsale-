@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
@@ -379,5 +379,187 @@ describe("OrderDetailPage cụm D: tự khỏi sau lỗi đầu, PREPARING (012,
     await advance(5100)
     expect(screen.queryByText("Đang tải hạn thanh toán…")).toBeNull()
     expect(screen.getByRole("button", { name: "Thanh toán 105.000₫" })).toBeTruthy()
+  })
+})
+
+// T059 (FR-551–FR-555, D176): khối "Hoàn tiền" ở chi tiết đơn VNPAY đã hủy, làm mới kể cả khi đơn đã ở trạng thái cuối.
+describe("OrderDetailPage cụm E: hoàn tiền (012, D176)", () => {
+  const CANCELLED_AT = "2026-12-16T03:00:00Z"
+  const cancelledOrder = (overrides: Partial<OrderDetail> = {}) =>
+    ok(orderBody("CANCELLED", { cancelReason: "CUSTOMER_CANCELLED", cancelledAt: CANCELLED_AT, paymentStatus: "PAID", ...overrides }))
+  const paid = (refund: { status: string; reason: string } | null, extra: Record<string, unknown> = {}) =>
+    ok(paymentBody("PAID", null, { paidAt: "2026-12-16T02:03:00Z", refund, ...extra }))
+  const refundRegion = () => screen.queryByRole("region", { name: "Hoàn tiền" })
+  const orderGets = () => mock.count("GET", ORDER_URL)
+
+  it("hủy sau khi trả + lệnh hoàn PENDING: 'Đang hoàn tiền'; vẫn hỏi payments 5 giây dù đơn đã cuối; SUCCESS thì 'Đã hoàn tiền' và dừng", async () => {
+    setup({
+      order: cancelledOrder(),
+      payment: (nth) =>
+        nth < 3
+          ? paid({ status: "PENDING", reason: "CUSTOMER_CANCELLED" })
+          : ok(paymentBody("REFUNDED", null, { paidAt: "2026-12-16T02:03:00Z", refundedAt: "2026-12-16T03:05:00Z", refund: { status: "SUCCESS", reason: "CUSTOMER_CANCELLED" } })),
+    })
+    await advance(200)
+    expect(within(refundRegion() as HTMLElement).getByText("Đang hoàn tiền")).toBeTruthy()
+    expect(screen.getByText("Hệ thống đang hoàn 105.000₫ về phương thức bạn đã thanh toán.")).toBeTruthy()
+    const orderBefore = orderGets()
+    await advance(5100)
+    expect(paymentCalls()).toHaveLength(2)
+    await advance(5100)
+    expect(paymentCalls()).toHaveLength(3)
+    expect(within(refundRegion() as HTMLElement).getByText("Đã hoàn tiền")).toBeTruthy()
+    await advance(30_000)
+    expect(paymentCalls()).toHaveLength(3) // dừng khi lệnh hoàn ở trạng thái cuối
+    expect(orderGets()).toBe(orderBefore) // đơn đã cuối: không hỏi lại đơn
+  })
+
+  it("lệnh hoàn SUCCESS ngay lần đầu: 'Đã hoàn tiền' và không hỏi lại", async () => {
+    setup({ order: cancelledOrder({ paymentStatus: "REFUNDED" }), payment: paid({ status: "SUCCESS", reason: "CUSTOMER_CANCELLED" }) })
+    await advance(200)
+    expect(within(refundRegion() as HTMLElement).getByText("Đã hoàn tiền")).toBeTruthy()
+    await advance(20_000)
+    expect(paymentCalls()).toHaveLength(1)
+  })
+
+  it("lệnh hoàn FAILED: lời nhắn giữ mã đơn, không liên kết, và dừng hỏi", async () => {
+    setup({ order: cancelledOrder(), payment: paid({ status: "FAILED", reason: "CUSTOMER_CANCELLED" }) })
+    await advance(200)
+    const region = refundRegion() as HTMLElement
+    expect(within(region).getByText("Chưa hoàn được")).toBeTruthy()
+    expect(within(region).getByText(/Vui lòng giữ lại mã đơn DH-0061\./)).toBeTruthy()
+    expect(region.querySelector("a")).toBeNull()
+    expect(region.textContent).not.toMatch(/phút|giờ|ngày|liên hệ|hỗ trợ/i)
+    await advance(20_000)
+    expect(paymentCalls()).toHaveLength(1)
+  })
+
+  it("đơn hủy + PAID + chưa có lệnh hoàn (refund null): 'Đang hoàn tiền' và hỏi lại tới khi có kết quả", async () => {
+    setup({
+      order: cancelledOrder(),
+      payment: (nth) => (nth === 1 ? paid(null) : paid({ status: "SUCCESS", reason: "RESTAURANT_REJECTED" })),
+    })
+    await advance(200)
+    expect(within(refundRegion() as HTMLElement).getByText("Đang hoàn tiền")).toBeTruthy()
+    await advance(5100)
+    expect(within(refundRegion() as HTMLElement).getByText("Đã hoàn tiền")).toBeTruthy()
+  })
+
+  it("thanh toán đến muộn (LATE_PAYMENT): thêm câu giải thích", async () => {
+    setup({
+      order: cancelledOrder({ cancelReason: "PAYMENT_TIMEOUT" }),
+      payment: paid({ status: "PENDING", reason: "LATE_PAYMENT" }),
+    })
+    await advance(200)
+    expect(screen.getByText("Đơn đã bị hủy trước khi hệ thống nhận được thanh toán của bạn nên khoản này được hoàn lại.")).toBeTruthy()
+  })
+
+  it.each([["FAILED"], ["CANCELLED"]])(
+    "đơn hủy mà payments %s, không có lệnh hoàn: không có khối, có câu 'Bạn chưa bị trừ tiền cho đơn này.'",
+    async (payStatus) => {
+      setup({ order: cancelledOrder({ paymentStatus: "UNPAID" }), payment: ok(paymentBody(payStatus, null)) })
+      await advance(200)
+      expect(refundRegion()).toBeNull()
+      expect(screen.getByText("Bạn chưa bị trừ tiền cho đơn này.")).toBeTruthy()
+      await advance(20_000)
+      expect(paymentCalls()).toHaveLength(1)
+    }
+  )
+
+  it("đơn hủy do thanh toán thất bại: giữ câu cũ 'Đơn đã bị hủy và bạn chưa bị trừ tiền.', không thêm câu thứ hai", async () => {
+    setup({
+      order: cancelledOrder({ cancelReason: "PAYMENT_FAILED", paymentStatus: "UNPAID" }),
+      payment: ok(paymentBody("FAILED", null)),
+    })
+    await advance(200)
+    expect(screen.getByText("Đơn đã bị hủy và bạn chưa bị trừ tiền.")).toBeTruthy()
+    expect(screen.queryByText("Bạn chưa bị trừ tiền cho đơn này.")).toBeNull()
+  })
+
+  it("GET payments lỗi 503 lần đầu: trang đơn còn, dòng nhỏ 'sẽ thử lại', KHÔNG nói 'Chưa hoàn được'; khỏi thì hiện khối", async () => {
+    setup({
+      order: cancelledOrder(),
+      payment: (nth) => (nth === 1 ? failure(503, "SERVICE_UNAVAILABLE") : paid({ status: "PENDING", reason: "CUSTOMER_CANCELLED" })),
+    })
+    await advance(200)
+    expect(screen.getByRole("heading", { name: "Đơn DH-0061" })).toBeTruthy()
+    expect(screen.getByText("Chưa tải được thông tin hoàn tiền, sẽ thử lại")).toBeTruthy()
+    expect(screen.queryByText("Chưa hoàn được")).toBeNull()
+    expect(refundRegion()).toBeNull()
+    await advance(5100)
+    expect(screen.queryByText("Chưa tải được thông tin hoàn tiền, sẽ thử lại")).toBeNull()
+    expect(within(refundRegion() as HTMLElement).getByText("Đang hoàn tiền")).toBeTruthy()
+  })
+
+  it("lỗi khi làm mới nhưng đã có dữ liệu: giữ khối, không hiện dòng lỗi", async () => {
+    setup({
+      order: cancelledOrder(),
+      payment: (nth) => (nth === 1 ? paid({ status: "PENDING", reason: "CUSTOMER_CANCELLED" }) : failure(503, "SERVICE_UNAVAILABLE")),
+    })
+    await advance(200)
+    await advance(5100)
+    expect(within(refundRegion() as HTMLElement).getByText("Đang hoàn tiền")).toBeTruthy()
+    expect(screen.queryByText("Chưa tải được thông tin hoàn tiền, sẽ thử lại")).toBeNull()
+  })
+
+  it("GET payments 404 PAYMENT_NOT_FOUND của đơn hủy: không khối, không dòng lỗi, không hỏi lại", async () => {
+    setup({ order: cancelledOrder({ paymentStatus: "UNPAID" }), payment: failure(404, "PAYMENT_NOT_FOUND") })
+    await advance(200)
+    expect(refundRegion()).toBeNull()
+    expect(screen.queryByText("Chưa tải được thông tin hoàn tiền, sẽ thử lại")).toBeNull()
+    await advance(20_000)
+    expect(paymentCalls()).toHaveLength(1)
+  })
+
+  it("tab ẩn: không hỏi payments khi đang hoàn; tab hiện lại: hỏi ngay", async () => {
+    setup({ order: cancelledOrder(), payment: paid({ status: "PENDING", reason: "CUSTOMER_CANCELLED" }) })
+    await advance(200)
+    expect(paymentCalls()).toHaveLength(1)
+    act(() => focusManager.setFocused(false))
+    await advance(20_000)
+    expect(paymentCalls()).toHaveLength(1)
+    act(() => focusManager.setFocused(true))
+    await advance(100)
+    expect(paymentCalls()).toHaveLength(2)
+    act(() => focusManager.setFocused(undefined))
+  })
+
+  it("tiến trình đơn hủy sau khi trả giữ bước 'Đã thanh toán' kèm giờ (US3 kịch bản 9)", async () => {
+    setup({ order: cancelledOrder(), payment: paid({ status: "PENDING", reason: "CUSTOMER_CANCELLED" }) })
+    await advance(200)
+    const labels = stepLabels()
+    const paidStep = labels.find((label) => label.includes("Đã thanh toán"))
+    expect(paidStep).toBeTruthy()
+    expect(paidStep).toContain("09:03") // paidAt 02:03Z = 09:03 giờ Việt Nam
+    expect(labels.some((label) => label.includes("Đã hủy"))).toBe(true)
+  })
+
+  it("dòng phương thức: đơn VNPAY đã hoàn hiện 'VNPay · Đã hoàn tiền' (FR-551)", async () => {
+    setup({
+      order: cancelledOrder({ paymentStatus: "REFUNDED" }),
+      payment: paid({ status: "SUCCESS", reason: "CUSTOMER_CANCELLED" }),
+    })
+    await advance(200)
+    expect(screen.getByText(/VNPay · Đã hoàn tiền/)).toBeTruthy()
+  })
+
+  it("đơn COD hủy: không khối hoàn tiền, không gọi payment-service (FR-555)", async () => {
+    setup({
+      order: ok(orderBody("CANCELLED", { paymentMethod: "COD", cancelReason: "CUSTOMER_CANCELLED", cancelledAt: CANCELLED_AT })),
+    })
+    await advance(20_000)
+    expect(paymentCalls()).toHaveLength(0)
+    expect(refundRegion()).toBeNull()
+    expect(screen.queryByText("Chưa tải được thông tin hoàn tiền, sẽ thử lại")).toBeNull()
+  })
+
+  it("đơn VNPAY không phải đã hủy (đang chờ quán xác nhận, đã PAID): không khối, không hỏi lại", async () => {
+    setup({
+      order: ok(orderBody("PENDING_CONFIRMATION", { paymentStatus: "PAID", confirmRemainingSeconds: 500 })),
+      payment: paid(null),
+    })
+    await advance(20_000)
+    expect(refundRegion()).toBeNull()
+    expect(paymentCalls()).toHaveLength(1)
   })
 })

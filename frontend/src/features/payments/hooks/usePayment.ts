@@ -21,6 +21,11 @@ export interface UsePaymentOptions {
    * nên không hỏi lại.
    */
   pollUntilLoaded?: boolean
+  /**
+   * Điều kiện hỏi lại thêm cho dữ liệu đã có (có `pollMs`): ngoài `PREPARING`/`PENDING`, còn hỏi khi hàm này trả `true`.
+   * Dùng để theo dõi lệnh hoàn tiền sau khi thanh toán đã `PAID` (012, D176): dừng khi lệnh hoàn ở trạng thái cuối.
+   */
+  alsoPollWhile?: (data: PaymentResponse | undefined) => boolean
 }
 
 /** Còn chờ kết quả: chưa có bản ghi (`PREPARING`) hoặc đang `PENDING`. */
@@ -40,11 +45,11 @@ function isPermanentError(error: unknown): boolean {
  * chờ. `orderId` null (sai trên địa chỉ hoặc chưa có mã đơn) → không gọi server.
  */
 export function usePayment(orderId: number | null, options: UsePaymentOptions = {}) {
-  const { pollMs, windowExpired = false, retry = false, pollUntilLoaded = false } = options
+  const { pollMs, windowExpired = false, retry = false, pollUntilLoaded = false, alsoPollWhile } = options
   const { userId, isCustomer } = useCustomer()
   const shouldPoll = (data: PaymentResponse | undefined, error: unknown) => {
     if (pollMs === undefined || windowExpired) return false
-    if (isOngoing(data)) return true
+    if (isOngoing(data) || (alsoPollWhile?.(data) ?? false)) return true
     return pollUntilLoaded && data === undefined && !isPermanentError(error)
   }
   return useQuery({
