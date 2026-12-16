@@ -1,6 +1,8 @@
 package vn.giaodoan.payment.payment;
 
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -26,11 +28,14 @@ public class PaymentQueryService {
     private final PaymentRepository payments;
     private final JdbcTemplate jdbc;
     private final PaymentProperties properties;
+    private final Clock clock;
 
-    public PaymentQueryService(PaymentRepository payments, JdbcTemplate jdbc, PaymentProperties properties) {
+    public PaymentQueryService(PaymentRepository payments, JdbcTemplate jdbc, PaymentProperties properties,
+            Clock clock) {
         this.payments = payments;
         this.jdbc = jdbc;
         this.properties = properties;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -44,8 +49,21 @@ public class PaymentQueryService {
             throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.PAYMENT_NOT_FOUND, "Không tìm thấy thanh toán");
         }
         return new PaymentStatusResponse(payment.getOrderId(), payment.getOrderCode(), payment.getMethod().name(),
-                payment.getAmount(), payment.getStatus().name(), payment.getPaymentDeadline(), payment.getPaidAt(),
-                payment.getRefundedAt(), latestTransaction(payment.getId()), latestRefund(payment.getId()));
+                payment.getAmount(), payment.getStatus().name(), payment.getPaymentDeadline(),
+                remainingSeconds(payment), payment.getPaidAt(), payment.getRefundedAt(),
+                latestTransaction(payment.getId()), latestRefund(payment.getId()));
+    }
+
+    /**
+     * Số giây còn lại đến hạn thanh toán theo giờ máy chủ (FR-572, D166): chỉ khi VNPAY, {@code PENDING} và có hạn; cắt phần
+     * lẻ, không âm. Còn lại → {@code null}.
+     */
+    private Long remainingSeconds(Payment payment) {
+        if (payment.getMethod() != PaymentMethod.VNPAY || payment.getStatus() != PaymentStatus.PENDING
+                || payment.getPaymentDeadline() == null) {
+            return null;
+        }
+        return Math.max(0, Duration.between(clock.instant(), payment.getPaymentDeadline()).getSeconds());
     }
 
     private LatestTransaction latestTransaction(long paymentId) {
