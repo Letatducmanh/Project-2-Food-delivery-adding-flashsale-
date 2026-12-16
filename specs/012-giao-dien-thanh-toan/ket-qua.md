@@ -345,3 +345,183 @@ docker compose exec -T postgres psql -U order_svc -d order_db -c "DELETE FROM ou
 Tài khoản `smoke*@example.com` và bản ghi payments của họ dọn bằng `scripts/clean-test-data.ps1`.
 
 Chưa commit, chưa `git add`.
+
+## 13. Phase 6 – ảnh chụp (T069 – T073, 2026-12-16)
+
+Chụp bằng Playwright, cửa sổ 1280×800 (32 ảnh, đều 1280×800) lưu ở `specs/012-giao-dien-thanh-toan/anh/`. Mọi ảnh đều đã mở xem bằng công cụ đọc ảnh. Ảnh dùng phản hồi giả có chữ `(phan-hoi-gia)` trong tên (viết không dấu để tên tệp an toàn trên mọi hệ điều hành; `tasks.md` ghi "(phản hồi giả)"). Khách đăng nhập tay: sinh viên tự đăng nhập `mau.khach01@example.com` trong cửa sổ Playwright, tôi không gõ mật khẩu. Không in khóa, mật khẩu hay `paymentUrl` vào tệp này, tên ảnh hay báo cáo. Tôi chưa chạy `clean-test-data.ps1`, chưa làm T074 trở đi.
+
+### Môi trường chụp (T069)
+
+Sinh viên đồng ý từng bước. `docker compose --profile gateway`, khóa của cửa sổ này (độ dài 32), `npm run dev` đã chạy sẵn ở cổng 5173 (không bật thêm).
+
+| Bước | Cấu hình | Việc |
+|------|----------|------|
+| A | order-service `30m/30s/30m`; payment-service `mock`, `PAYMENT_MOCK_REFUND_MODE=fail` | Seed lần 1: 32 bước, 0 trượt; `PENDING_PAYMENT` 2, `PENDING_CONFIRMATION` 1, `CANCELLED` 4. Chụp ngay "Đang hoàn tiền", sau khoảng 5 phút lệnh hoàn sang `FAILED` thì chụp "Chưa hoàn được" |
+| B | payment-service `accept` | Seed lần 2: 32 bước, 0 trượt, cùng các số đếm; chụp "Đã hoàn tiền" |
+| C | order-service `1m/10s/30m` | Đặt một đơn qua giao diện (lấy liên kết bị `page.route` trả 503 để không mở cổng), chờ đồng hồ về 0 rồi chờ đơn tự hủy |
+| D | không đổi | Chụp `/dev/thanh-phan` |
+| Cuối | order-service trả về `3m/10s/7m`; payment-service `mock` + `accept`, khóa của cửa sổ này (độ dài 32) | Theo lựa chọn của sinh viên, tất cả container healthy |
+
+Chỗ làm khác `tasks.md`: bước C dùng đúng một đơn đặt qua giao diện (sinh viên chọn) thay vì seed, vì seed tạo cả bảy đơn cùng hết hạn sau một phút. Khóa ban đầu 64 ký tự của sinh viên vẫn chưa khôi phục (xem mục 12), payment-service chạy bằng khóa của cửa sổ.
+
+### Danh sách ảnh và nhận xét (T070 – T073)
+
+Cột "lệch" nêu khác biệt so với ảnh tham chiếu và bảng "Khác với ảnh tham chiếu" của spec. Những chỗ trùng với bảng đó (ví dụ không có "Liên hệ hỗ trợ", không có phí theo khoảng cách) không nhắc lại.
+
+**T070 – đặt hàng và cổng**
+
+| Ảnh | Nhận xét |
+|-----|----------|
+| `01-dat-hang-chon-vnpay` | Hai ô COD và VNPay, ô VNPay có viền cam, mô tả không nêu số phút; nút "Thanh toán qua VNPay · 80.000₫" đúng tổng; chỉ có Tạm tính, Phí giao, Tổng cộng. Biểu mẫu giao hàng là ô nhập (đúng bảng lệch). Ảnh cuộn xuống tới mục phương thức thanh toán nên không thấy phần đầu biểu mẫu |
+| `02-dang-chuan-bi-lien-ket-(phan-hoi-gia)` | "Đơn DH… đã được tạo", vòng quay và "Đang chuẩn bị liên kết thanh toán". Phản hồi giả: 200 `PREPARING` |
+| `03-chuan-bi-lien-ket-qua-15-giay-(phan-hoi-gia)` | Sau 15 giây hiện câu chung "chưa lấy được liên kết", nút "Thử lại" và liên kết "Xem đơn của tôi" |
+| `04-…503-chua-cau-hinh`, `05-…409-het-han`, `06-…mat-mang` | Ba câu lỗi đúng `error-messages-delta.md`: "Cổng thanh toán đang bảo trì…" (có "Thử lại"), "Đã quá hạn thanh toán của đơn này. Đơn sẽ tự hủy." (không có "Thử lại", chỉ liên kết tới đơn), "Không kết nối được tới hệ thống…" (có "Thử lại"). Ở ảnh 04 nút "Thử lại" có màu đậm hơn vì con trỏ còn nằm trên nút |
+| `07-trang-mock-cong-gia-lap` | Biểu ngữ "Chế độ thử nghiệm, không trừ tiền thật", mã đơn, số tiền 80.000₫ (lấy từ payments), chip "Còn 29:41 để thanh toán" (số giây từ server), nút chính "Thanh toán thành công", nút phụ "Thanh toán thất bại". Lệch ảnh tham chiếu 02: không có dòng "Quán" và chú thích (đúng bảng lệch); thứ tự hai nút ngược ảnh tham chiếu (ảnh để "thất bại" trước), chấp nhận vì nút chính nên là hành động chính |
+| `08-trang-mock-khong-bat-(phan-hoi-gia)` | Bấm "Thanh toán thành công" khi `mock-result` giả trả 404 `NOT_FOUND`: hiện "Cổng thanh toán thử nghiệm không bật. Hệ thống đang dùng cổng thanh toán thật." kèm liên kết đơn; hai nút biến mất |
+
+**T071 – trang kết quả**
+
+| Ảnh | Nhận xét |
+|-----|----------|
+| `10-ket-qua-dang-xac-nhan-(phan-hoi-gia)` | Vòng quay, "Đang xác nhận thanh toán", bảng mã đơn, số tiền, quán, huy hiệu "Chờ thanh toán", liên kết "Xem đơn hàng". Phản hồi giả: payments luôn `PENDING`. Còn câu "Vui lòng đợi trong giây lát, không đóng trang này." mà ghi chú ảnh 03 nói không cần (xem mục "Cần quyết định" bên dưới) |
+| `11-ket-qua-cho-qua-60-giay-(phan-hoi-gia)` | Sau 60 giây thật: "Chưa xác nhận được thanh toán", biểu tượng đồng hồ, nút "Kiểm tra lại" và "Xem đơn hàng" |
+| `12-ket-qua-thanh-cong` | Dấu tích xanh, "Thanh toán thành công", mã đơn, số tiền 80.000₫, "Thanh toán lúc", quán, huy hiệu "Chờ quán xác nhận"; nút chính "Xem đơn hàng", liên kết "Về trang chủ". Khớp ảnh tham chiếu 04 |
+| `12b-ket-qua-thanh-cong-don-chua-kip-cap-nhat` | Cùng trang chụp 3,5 giây sau khi bấm thanh toán: huy hiệu đơn còn "Chờ thanh toán" (đơn chưa kịp chuyển). Đúng thiết kế (spec, mục ngoại lệ "thanh toán đã ghi nhận nhưng đơn chưa kịp chuyển"; đơn làm mới 5 giây): ảnh 12 chụp lúc đơn đã cập nhật. Giữ ảnh này để sinh viên thấy khoảng chậm tối đa 5 giây |
+| `13-ket-qua-that-bai` | Dấu X đỏ, "Thanh toán không thành công", "Đơn đã bị hủy và bạn chưa bị trừ tiền.", huy hiệu "Đã hủy"; nút chính "Về trang chủ", nút phụ "Xem đơn hàng"; không có câu "đặt lại từ giỏ hàng" và không có nút thanh toán lại. Khớp ảnh tham chiếu 05 |
+| `14-ket-qua-vnp-responsecode-00-noi-dung-khong-doi` | Địa chỉ có `?vnp_ResponseCode=00&vnp_TransactionStatus=00` nhưng đơn thật thất bại: nội dung giống hệt ảnh 13 (SC-003) |
+| `15-ket-qua-khong-xac-dinh-duoc-don` | Xóa bộ nhớ phiên: "Không xác định được đơn", câu hướng dẫn và liên kết "Xem đơn của tôi" |
+| `16-ket-qua-loi-tai-(phan-hoi-gia)` | Phản hồi giả 500: "Không tải được nội dung", "Hệ thống đang bận, vui lòng thử lại sau", nút "Thử lại". Khối lỗi không nằm trong thẻ viền như các trạng thái khác của trang (dùng thành phần lỗi chung, căn lề trái hơn 16px so với thẻ); chấp nhận, không sửa |
+| `17-ket-qua-het-han-thanh-toan` | Đơn quá hạn thật (id 140, theo T069): "Đơn đã quá hạn thanh toán", "Đơn đã bị hủy do quá hạn thanh toán.", huy hiệu "Đã hủy" |
+
+**T072 – đơn chờ thanh toán**
+
+| Ảnh | Nhận xét |
+|-----|----------|
+| `20-don-cua-toi-co-don-cho-thanh-toan` | Hai hàng chờ thanh toán nổi bật (nền hồng nhạt, viền đỏ cam), chip "Chờ thanh toán", tổng tiền, "Còn 29:30 để thanh toán", nút "Xem chi tiết", "Hủy đơn", "Thanh toán 105.000₫". Các đơn khác là hàng thường. Lệch ảnh tham chiếu 06: viền hàng nổi bật màu đỏ chứ không phải cam, theo màu chủ đạo của `theme.css` (không sửa); bộ chip theo trạng thái đơn của 009 |
+| `21-chi-tiet-don-cho-thanh-toan` | Tiến trình ngang bảy bước, bước "Chờ thanh toán" đang ở, ô đếm ngược lớn "29:24" kèm "Hết thời gian này đơn sẽ tự động hủy", nút "Hủy đơn" và nút chính "Thanh toán 120.000₫", câu "Bạn có thể hủy đơn trước khi thanh toán xong." Số tiền ở nút trùng "Tổng cộng" của đơn |
+| `22-hop-thoai-huy-don-cho-thanh-toan` | Hộp thoại "Hủy đơn DH…?", câu "Đơn này chưa thanh toán nên bạn hủy được. Nếu bạn đã trả tiền ở cổng thanh toán, tiền sẽ được hoàn lại…", ô lý do không bắt buộc, "Không hủy" và "Hủy đơn". Không bấm hủy |
+| `23-don-qua-han-dong-ho-0-an-nut-thanh-toan` | Đồng hồ về 0 chuyển thành "Đã quá hạn thanh toán. Đơn sắp tự hủy."; nút "Thanh toán" biến mất, còn "Hủy đơn" (đơn chưa bị hủy) |
+| `24-cu-don-tu-huy-qua-han-truoc-khi-sua` (ảnh 24 cũ; ảnh 24 mới ở mục 14) | Khoảng 10 giây sau (ân hạn) đơn tự hủy ngay trên trang: "Đã hủy", lý do "Quá hạn thanh toán", tiến trình rút còn hai bước, không có khối hoàn tiền. Không có câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." (xem "Cần quyết định", mục 1) |
+| `24b-don-qua-han-sau-khi-tai-lai-co-cau-chua-bi-tru-tien` | Cùng đơn sau khi tải lại trang: câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." đã hiện |
+| `25-don-thanh-toan-that-bai` | "Đã hủy", lý do "Thanh toán thất bại", câu "Đơn đã bị hủy và bạn chưa bị trừ tiền.", không khối hoàn tiền |
+| `26-chi-tiet-don-vnpay-da-tra` | Tiến trình bảy bước, đã qua "Chờ thanh toán" và "Đã thanh toán" (kèm giờ từ `paidAt` của payment-service), đang ở "Chờ quán xác nhận" kèm "Quán còn 28:56 để xác nhận"; còn nút "Hủy đơn", không còn nút "Thanh toán" |
+
+**T073 – hoàn tiền**
+
+| Ảnh | Nhận xét |
+|-----|----------|
+| `30-dang-hoan-tien-quan-tu-choi` | Đơn "Đã hủy" do quán từ chối (lý do và giờ); khối "Hoàn tiền" huy hiệu xanh "Đang hoàn tiền", "Hệ thống đang hoàn 145.000₫ về phương thức bạn đã thanh toán." Không hứa thời gian. Số tiền 145.000₫ bằng `amount`. Lệch ảnh tham chiếu 08: số tiền nằm trong câu chứ không đứng riêng một dòng |
+| `31-dang-hoan-tien-thanh-toan-den-muon` | Đơn khách hủy khi chưa trả rồi tiền về muộn: thêm câu giải thích "Đơn đã bị hủy trước khi hệ thống nhận được thanh toán của bạn nên khoản này được hoàn lại." |
+| `32-chua-hoan-duoc-quan-tu-choi` | Huy hiệu đỏ "Chưa hoàn được", câu "Bạn đã thanh toán 145.000₫ nhưng hệ thống chưa hoàn được tiền tự động. Đơn đang chờ người vận hành xử lý thủ công. Vui lòng giữ lại mã đơn DH…". **Không có liên kết hay nút** (đã kiểm bằng mã trang: khối không chứa phần tử liên kết, nút, `mailto:` hay `tel:`). Lệch ảnh tham chiếu 09: chữ huy hiệu không có nền riêng vì trùng màu nền đỏ nhạt của thẻ (xem "Cần quyết định", mục 3) |
+| `33-chua-hoan-duoc-thanh-toan-den-muon` | Đơn (f) cũng ở "Chưa hoàn được" (65.000₫). Câu giải thích riêng của thanh toán đến muộn không hiện ở trạng thái này (đúng thiết kế đã ghi ở mục 10) |
+| `34-da-hoan-tien-quan-tu-choi`, `35-da-hoan-tien-thanh-toan-den-muon` | Huy hiệu xanh "Đã hoàn tiền", "Đã hoàn 145.000₫…" và "Đã hoàn 65.000₫…" (kèm câu giải thích thanh toán đến muộn ở ảnh 35) |
+| `40-trang-dev-thanh-toan-va-hoan-tien` | `/dev/thanh-phan`, mục "Thanh toán VNPay và hoàn tiền (012)": đếm ngược dạng dòng và dạng khối, "Đã hết hạn" hai dạng, ba huy hiệu hoàn tiền, sáu trạng thái của `RefundCard` (đang hoàn, đã hoàn, chưa hoàn được, thanh toán đến muộn đang hoàn, đã hoàn, lỗi tải) |
+
+### Chỗ sửa mã (1)
+
+- `frontend/src/dev/DevComponentsPage.tsx` (6 dòng, dòng 580 – 595): mã đơn mẫu `DH-2612160061` đổi thành `DH2612160061`. Mã thật là `DH` + ngày + bốn chữ số (không có dấu gạch), và dấu gạch làm câu "Vui lòng giữ lại mã đơn …" bị ngắt dòng giữa mã ở khối "Chưa hoàn được". Sau sửa chụp lại ảnh 40. Kiểm tra: `npm test` 916/916 (57 tệp), `npm run lint` 0 cảnh báo, `tsc` sạch, `npm run build` đạt.
+
+### Cần quyết định (sinh viên đã quyết, xem mục 14)
+
+1. **Trang chi tiết đơn không làm mới `payments` khi đơn tự chuyển sang "Đã hủy" lúc khách đang xem.** Đơn quá hạn tự hủy ngay trên trang (ảnh 24) thì câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." không hiện, chỉ hiện sau khi tải lại trang (ảnh 24b), vì khi đó `payments` mới chuyển sang `CANCELLED` và trang không hỏi lại. Đây là hành vi, không phải bố cục, nên chưa sửa. Đề xuất: làm mới `payments` một lần khi `status` đơn đổi sang trạng thái cuối, hoặc cho `usePayment` hỏi lại thêm khi đơn đã `CANCELLED` mà `payments` còn `PENDING` (cùng mẫu `alsoPollWhile` ở Phase 5). Cần sinh viên quyết có sửa không (sửa thì thêm test).
+2. **Câu "Vui lòng đợi trong giây lát, không đóng trang này." ở trang "Đang xác nhận"** (ảnh 10): ghi chú ảnh tham chiếu 03 nói câu này không cần vì đóng trang không làm mất đơn. Câu nằm trong `contracts/error-messages-delta.md`/mã hiện tại nên tôi giữ; nếu muốn bỏ thì đó là đổi chữ theo spec.
+3. **Huy hiệu "Chưa hoàn được" trong thẻ đỏ nhạt** (ảnh 32, 33) hòa vào nền thẻ nên chỉ còn thấy chữ đỏ, khác ảnh tham chiếu 09 (huy hiệu có nền riêng). Ở trang dev (ảnh 40, huy hiệu đứng riêng) thì thấy rõ. Đề xuất: nếu muốn giống ảnh tham chiếu thì đổi nền thẻ "Chưa hoàn được" sang trắng và giữ viền đỏ; chưa sửa vì chạm vào `lib/status.ts`/`theme.css` hay `RefundCard` là quyết định thiết kế.
+
+### Dữ liệu thử còn lại (khách `mau.khach01@example.com`, id 324)
+
+| Nguồn | Mã đơn (id) |
+|-------|-------------|
+| Seed lần 1 | 124 đến 130 (DH2612160036 đến DH2612160042) |
+| Seed lần 2 | 133 đến 139 (DH2612160045 đến DH2612160051) |
+| Đặt qua giao diện | 131 (DH2612160043, chờ thanh toán, hạn 30 phút), 132 (DH2612160044, đã trả, chờ quán xác nhận), 140 (DH2612160052, đã tự hủy do quá hạn) |
+
+Các đơn chờ thanh toán và chờ quán xác nhận ở trên sẽ tự hủy khi hết hạn 30 phút của chúng (đơn đã trả sẽ được hoàn tiền). Lệnh dọn do script in ra (không tự chạy), cho seed lần 1 và 2:
+
+```text
+docker compose exec -T postgres psql -U order_svc -d order_db -c "DELETE FROM outbox_events WHERE aggregate_type = 'Order' AND aggregate_id IN ('124','125','126','127','128','129','130','133','134','135','136','137','138','139'); DELETE FROM orders WHERE customer_id = 324 AND id IN (124,125,126,127,128,129,130,133,134,135,136,137,138,139);"
+docker compose exec -T postgres psql -U payment_svc -d payment_db -c "DELETE FROM vnpay_ipn_logs WHERE txn_ref IN (SELECT txn_ref FROM payment_transactions WHERE payment_id IN (SELECT id FROM payments WHERE order_id IN (124,125,126,127,128,129,130,133,134,135,136,137,138,139))); DELETE FROM refunds WHERE payment_id IN (SELECT id FROM payments WHERE order_id IN (124,125,126,127,128,129,130,133,134,135,136,137,138,139)); DELETE FROM outbox_events WHERE aggregate_type = 'Payment' AND aggregate_id IN ('124','125','126','127','128','129','130','133','134','135','136','137','138','139'); DELETE FROM payments WHERE order_id IN (124,125,126,127,128,129,130,133,134,135,136,137,138,139) AND customer_id = 324;"
+```
+
+Ba đơn tạo qua giao diện (131, 132, 140) không có lệnh dọn do script in; dọn bằng cách thêm 131, 132, 140 vào hai lệnh trên.
+
+Lưu ý bảo mật: kết quả công cụ Playwright có hiện địa chỉ trang Mock (có tham số `vnp_*` của cổng giả lập, khóa giả `MOCK0001`) ở một vài lần gọi. Không chép địa chỉ đó vào tệp nào, không có khóa hay mật khẩu nào bị in.
+
+Chưa commit, chưa `git add`. T074 (duyệt ảnh) chờ sinh viên.
+
+## 14. Sửa sau khi chụp ảnh (2026-12-17)
+
+Đây là sửa **hành vi** để khớp yêu cầu đã có (FR-537 "chưa bị trừ tiền" dựa trên dữ liệu thanh toán; FR-552 và FR-554 khối "Hoàn tiền" theo dõi đến khi lệnh hoàn ở trạng thái cuối). **Không đổi spec, không đổi hợp đồng, không sửa backend.**
+
+### Quyết định của sinh viên sau báo cáo mục 13
+
+1. Sửa lỗi "chưa bị trừ tiền" không hiện khi đơn tự hủy ngay trên trang chi tiết (mục dưới).
+2. Giữ câu "Vui lòng đợi trong giây lát, không đóng trang này." ở trang "Đang xác nhận" (không đổi chữ, `error-messages-delta.md` giữ nguyên).
+3. **Không** đổi nền thẻ "Chưa hoàn được". Ghi nhận là **lệch đã biết** so với ảnh tham chiếu 09: trong thẻ hoàn tiền thất bại, nền thẻ đỏ nhạt trùng màu nền huy hiệu đỏ nên huy hiệu chỉ còn thấy chữ đỏ (ảnh 32, 33); ở trang dev, nơi huy hiệu đứng riêng, vẫn thấy rõ (ảnh 40). Không sửa mã, không đổi `lib/status.ts` hay `theme.css`.
+
+### Lỗi và nguyên nhân
+
+- **Hiện tượng.** Khách đang xem chi tiết đơn VNPAY đang chờ thanh toán; đơn tự hủy (`CANCELLED`, `PAYMENT_TIMEOUT`) ngay trên trang; câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." chưa hiện (ảnh 24 cũ, đổi tên `24-cu-don-tu-huy-qua-han-truoc-khi-sua.png`), chỉ hiện sau khi tải lại trang (ảnh 24b).
+- **Nguyên nhân.** Câu này cần `payments` xác nhận `CANCELLED` hoặc `FAILED` không có khoản nào đã nhận. Lúc đơn sang `CANCELLED`, `payments` trong bộ nhớ vẫn là `PENDING` (payment-service chưa kịp xử lý sự kiện hủy), và trang chỉ hỏi lại payments theo nhịp 5 giây, nên câu hiện chậm tới 5 giây (cộng độ trễ sự kiện) thay vì ngay khi đơn đổi trạng thái. Ảnh 24 cũ chụp sát lúc đơn đổi nên chưa tới nhịp hỏi lại.
+
+### Cách sửa
+
+`frontend/src/features/orders/pages/OrderDetailPage.tsx`: thêm một `useEffect` (cùng `useRef` ghi nhớ đơn đã cuối hay chưa). Khi đơn VNPAY chuyển từ chưa cuối sang cuối (`COMPLETED` hoặc `CANCELLED`) trong lúc trang đang mở, gọi `payment.refetch()` **đúng một lần**. Không thêm vòng thăm dò: nhịp 5 giây vẫn do `pollMs` và `alsoPollWhile` (`shouldPollRefund`) quyết như Phase 5. Mở trang khi đơn đã ở trạng thái cuối thì không hỏi thêm (chỉ lần tải đầu); đơn COD không gọi payment-service.
+
+### Kiểm tra `CONFIRMATION_TIMEOUT` (đã trả, quán không xác nhận, khách đang xem)
+
+Khối "Hoàn tiền" **đã hiện ngay**, không cần tải lại, ngay cả trước khi sửa: `refundView` suy ra trạng thái "Đang hoàn tiền" từ đơn `CANCELLED` + `payments` đã `PAID` + chưa có lệnh hoàn, và `shouldPollRefund` bật nhịp 5 giây. Bằng chứng là test mới "CONFIRMATION_TIMEOUT sau khi đã trả: khối 'Hoàn tiền' hiện ngay khi đơn sang CANCELLED, không cần tải lại" (xanh cả khi chưa sửa) và test cụm E cũ "đơn hủy + PAID + chưa có lệnh hoàn (refund null)". Phần còn thiếu là cập nhật kết quả hoàn (`Đã hoàn tiền`) chậm tới 5 giây; lần hỏi lại một lần ở trên làm phần này nhanh hơn (test thứ hai của cặp CONFIRMATION_TIMEOUT).
+
+### Test (viết trước, thấy đỏ rồi mới sửa)
+
+Cụm F mới trong `OrderDetailPage.test.tsx` (5 ca):
+
+| Ca | Trước khi sửa | Sau khi sửa |
+|----|---------------|-------------|
+| `PAYMENT_TIMEOUT`: nhịp 5 giây đơn sang `CANCELLED`, payments còn `PENDING`: hỏi lại một lần ngay, câu "chưa bị trừ tiền" hiện, tổng 3 lần gọi và không hỏi thêm sau 30 giây | **đỏ** (không tìm thấy câu) | xanh |
+| `CONFIRMATION_TIMEOUT`: khối "Đang hoàn tiền" hiện khi đơn sang `CANCELLED` | xanh (đã có sẵn) | xanh |
+| `CONFIRMATION_TIMEOUT`: hỏi lại một lần ngay, "Đã hoàn tiền" hiện không chờ nhịp sau, dừng hỏi khi lệnh hoàn cuối | **đỏ** (không tìm thấy "Đã hoàn tiền") | xanh |
+| Đơn COD tự sang `CANCELLED`: không gọi payment-service | xanh | xanh |
+| Mở trang khi đơn đã ở trạng thái cuối: chỉ một lần gọi payments | xanh | xanh |
+
+Chứng minh bằng cách tạm vô hiệu mã sửa (đặt điều kiện `false &&`): đúng hai ca trên đỏ, 42 ca còn lại xanh; hoàn lại mã sửa thì 44/44 xanh. Toàn bộ: `npm test` **916 → 921** (57 tệp), `npm run lint` 0 cảnh báo, `tsc` sạch, `npm run build` đạt.
+
+### Ảnh mới
+
+`24-don-tu-huy-qua-han-thanh-toan.png` chụp lại bằng đúng tình huống đơn tự hủy trên trang (order-service tạm `1m/10s/30m`, đơn DH2612170001 đặt qua giao diện, lấy liên kết bị `page.route` chặn, không mở cổng). Đo thật: theo dõi mỗi 150 ms, câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." hiện **cùng lần quan sát** với "Đã hủy" / "Quá hạn thanh toán" (chênh dưới 150 ms), không tải lại trang. Ảnh: tiến trình hai bước (Chờ thanh toán 00:06, Đã hủy 00:07), thẻ lý do "Quá hạn thanh toán", dòng chữ nhỏ "Đơn đã bị hủy và bạn chưa bị trừ tiền.", không khối hoàn tiền; số tiền 80.000₫ khớp. Ảnh 24 cũ giữ (đổi tên `24-cu-...`, theo lựa chọn của sinh viên); ảnh 24b giữ nguyên.
+
+Sau chụp, order-service đã trả về `3m/10s/7m` như đã duyệt.
+
+## 15. T075 – đối chiếu số tiền với JSON của server (SC-002, 2026-12-17)
+
+Cách làm: Playwright bắt thân JSON của các lời gọi GET (`/cart`, `POST /orders`, `/orders`, `/orders/{id}`, `/payments/orders/{id}`; không bắt `payment-link` nên không đọc `paymentUrl`), đọc chữ trên màn hình rồi so từng con số bằng chương trình, không dựa vào ảnh. Không phân tích định dạng tiền; số trên màn hình đổi từ `65.000₫` ra 65000.
+
+| Màn hình | Số hiển thị | Số server | Nguồn server | Kết quả |
+|----------|-------------|-----------|--------------|---------|
+| Giỏ hàng: Tạm tính, Phí giao, Tổng cộng | 65.000₫, 15.000₫, 80.000₫ | 65000, 15000, 80000 | `GET /cart`: `subtotal`, `shippingFee`, `total` | khớp |
+| Đặt hàng: Tạm tính, Phí giao, Tổng cộng, nút "Thanh toán qua VNPay · …" | 65.000₫, 15.000₫, 80.000₫, 80.000₫ | 65000, 15000, 80000 | `GET /cart` và `POST /orders` (`totalAmount` 80000) | khớp |
+| Trang Mock: Số tiền | 80.000₫ | 80000 | `GET /payments/orders/142`: `amount` | khớp |
+| Kết quả "Đang xác nhận" (đơn 142): Số tiền | 80.000₫ | 80000 | `GET /payments/orders/142`: `amount` | khớp |
+| Kết quả thất bại (đơn 124): Số tiền | 125.000₫ | 125000 | `amount` (payments `FAILED`) | khớp |
+| Kết quả đơn đã trả rồi bị hủy (đơn 132, payments `REFUNDED`): Số tiền và câu nhắc tiền | 80.000₫ và 80.000₫ | 80000 | `amount` | khớp |
+| Kết quả đơn đã trả rồi bị hủy (đơn 136, payments `REFUNDED`): Số tiền và câu nhắc tiền | 145.000₫ và 145.000₫ | 145000 | `amount` | khớp |
+| Đơn của tôi: tổng tiền của cả 10 hàng (gồm hàng chờ thanh toán DH2612170002 và nút "Thanh toán 80.000₫") | mỗi hàng bằng `totalAmount` của đơn; nút 80.000₫ | 10 hàng, 0 chỗ lệch; nút 80000 | `GET /orders`: `content[].totalAmount` | khớp |
+| Chi tiết đơn chờ thanh toán (đơn 142): Tạm tính, Phí giao, Tổng cộng, dòng món, nút "Thanh toán 80.000₫" | 65.000₫, 15.000₫, 80.000₫, 65.000₫, 80.000₫ | 65000, 15000, 80000, 65000 (1 × 65000); payments `amount` 80000 | `GET /orders/142` (`subtotal`, `shippingFee`, `totalAmount`, `items[].lineTotal`) và `GET /payments/orders/142` | khớp |
+| Hoàn tiền "Đã hoàn tiền" (đơn 136, DH2612160048) | 145.000₫ | 145000; đơn `totalAmount` 145000 | `GET /payments/orders/136`: `amount`, `refund.status` `SUCCESS` | khớp |
+| Hoàn tiền "Đã hoàn tiền" (đơn 135, DH2612160047, thanh toán đến muộn) | 65.000₫ | 65000; đơn 65000 | như trên | khớp |
+| Hoàn tiền "Chưa hoàn được" (đơn 127, DH2612160039) | 145.000₫ | 145000; đơn 145000 | `refund.status` `FAILED` | khớp |
+| Hoàn tiền "Chưa hoàn được" (đơn 126, DH2612160038) | 65.000₫ | 65000; đơn 65000 | như trên | khớp |
+
+**Kết luận: không có chỗ nào lệch.** Mọi số tiền ở đặt hàng, kết quả, danh sách, chi tiết và hoàn tiền bằng đúng `amount` hoặc `totalAmount` do server trả. Giá trị hoàn tiền bằng `amount` của thanh toán (cũng bằng tổng đơn trong các đơn thử). Đơn "Đang hoàn tiền" không chụp lại số ở lượt này (lệnh hoàn đã sang trạng thái cuối); số ở ảnh 30, 31 (145.000₫ và 65.000₫) khớp `amount` ở bảng trên.
+
+Chỗ làm khác `tasks.md`: đặt thêm một đơn VNPAY qua giao diện (sinh viên đồng ý) vì các đơn chờ thanh toán cũ đã tự hủy; đơn 142 (DH2612170002) tự hủy sau 3 phút. Không bấm thanh toán, không mở cổng. Lưu ý bảo mật: kết quả công cụ Playwright một lần hiện lại địa chỉ trang Mock có tham số `vnp_*` của cổng giả lập; không chép vào tệp nào, đường dẫn trang Mock chỉ ghi là `/thanh-toan/cong-gia-lap`.
+
+### Dữ liệu thử thêm (khách `mau.khach01@example.com`)
+
+Đơn 141 (DH2612170001, đã tự hủy do quá hạn) và 142 (DH2612170002, đã tự hủy do quá hạn). Lệnh dọn (không tự chạy):
+
+```text
+docker compose exec -T postgres psql -U order_svc -d order_db -c "DELETE FROM outbox_events WHERE aggregate_type = 'Order' AND aggregate_id IN ('141','142'); DELETE FROM orders WHERE customer_id = 324 AND id IN (141,142);"
+docker compose exec -T postgres psql -U payment_svc -d payment_db -c "DELETE FROM vnpay_ipn_logs WHERE txn_ref IN (SELECT txn_ref FROM payment_transactions WHERE payment_id IN (SELECT id FROM payments WHERE order_id IN (141,142))); DELETE FROM refunds WHERE payment_id IN (SELECT id FROM payments WHERE order_id IN (141,142)); DELETE FROM outbox_events WHERE aggregate_type = 'Payment' AND aggregate_id IN ('141','142'); DELETE FROM payments WHERE order_id IN (141,142) AND customer_id = 324;"
+```
+
+Cấu hình dịch vụ lúc kết thúc: order-service `3m/10s/7m`; payment-service `mock` + `accept` (khóa của cửa sổ này, độ dài 32). Chưa commit, chưa `git add`. T074, T076 để sinh viên; T077 chưa làm.
