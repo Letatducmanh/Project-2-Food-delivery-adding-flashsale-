@@ -213,3 +213,135 @@ Làm theo thứ tự test trước mã; mỗi bước đã thấy đỏ trước
 7. `RefundCard` và khối xem trước chỉ dùng token sẵn có (`border-destructive`, `bg-tone-danger`, `bg-muted`); không thêm màu mới ở nơi nào ngoài `theme.css`.
 
 Không tick T045/T057 (sinh viên đã tick). Chưa commit, chưa `git add`.
+
+## 11. Phase 6 (phần viết script) – T062 và T064 (2026-12-16)
+
+Chỉ viết hai script và kiểm cú pháp. **Chưa chạy** script nào, chưa chạy `docker compose`, chưa chạy `smoke-011.ps1`. T063 và T065 là ô của sinh viên (duyệt nội dung), Claude không tick.
+
+| Tệp | Dòng | Việc |
+|-----|------|------|
+| `scripts/smoke-012.ps1` | 482 | Smoke cho `paymentRemainingSeconds` và đường Mock; thoát mã 0/1/2; công tắc `-ExpectNoMock`; tham số `-Gateway`, `-Eureka`, `-SeedPassword`, `-MarkdownOut` |
+| `scripts/seed-payment-states.ps1` | 486 | Tạo 7 đơn VNPAY mẫu ở các trạng thái thanh toán qua Gateway; tham số `-Gateway`, `-SeedPassword` |
+
+### `smoke-012.ps1`: các bước
+
+| Bước | Kiểm |
+|------|------|
+| V0 | `SEED_PASSWORD` có đặt (thiếu thì mã 2); Eureka thấy payment-service và order-service UP; Gateway trả lời; đăng ký và đăng nhập hai khách thử (`smoke012a…`, `smoke012b…@example.com`); đăng nhập `mau.quan01` lấy một món còn bán |
+| V1 | Đơn VNPAY A: `GET /payments` có `paymentRemainingSeconds` trong `(0, hạn]` (hạn = `paymentDeadline − createdAt`), sau 3 giây giảm 2 đến 6 giây; đơn COD: trường có mặt và bằng `null` |
+| V2 | `POST payment-link` của A → 201, `vnp_Amount` = tổng × 100, có `vnp_SecureHash` (không in, không lưu liên kết) |
+| V3 | `mock-result SUCCESS` → 200, `ipnRspCode` 00; trong 10 giây đơn A `PENDING_CONFIRMATION`/`PAID`; payments `PAID`, có `paidAt`, `paymentRemainingSeconds` null |
+| V4 | `mock-result` lần hai → 409 `PAYMENT_NOT_PENDING` |
+| V5 | Đơn B: lấy liên kết, `mock-result FAILED` → trong 10 giây `CANCELLED`, `PAYMENT_FAILED`, payments `FAILED` |
+| V6 | Khách B đọc payments của đơn A → 404 `PAYMENT_NOT_FOUND`; khách B gọi `mock-result` của đơn A → 404 `PAYMENT_NOT_FOUND` |
+| V7 (`-ExpectNoMock`) | Chỉ chạy V0 rồi V7: đặt đơn VNPAY, chờ bản ghi thanh toán, `mock-result` của chủ đơn → 404 mã `NOT_FOUND` (không phải `PAYMENT_NOT_FOUND`); payments vẫn `PENDING` |
+
+### `seed-payment-states.ps1`: các tình huống (khách `mau.khach01@example.com`)
+
+| Thứ tự tạo | Tình huống | Đơn tạo ra |
+|---|---|---|
+| 1 | (c) thanh toán thất bại | quán 1; lấy liên kết, Mock `FAILED` → đơn `CANCELLED`, `PAYMENT_FAILED`, payments `FAILED` |
+| 2 | (d) khách hủy khi chưa trả | quán 2; chưa lấy liên kết, khách hủy → `CANCELLED`, `CUSTOMER_CANCELLED`, payments `CANCELLED` |
+| 3 | (f) thanh toán đến muộn | quán 1; lấy liên kết, khách hủy, chờ payments `CANCELLED`, rồi Mock `SUCCESS` → lệnh hoàn `LATE_PAYMENT`; đơn vẫn `CANCELLED` |
+| 4 | (e) quán từ chối sau khi trả | quán 1; lấy liên kết, Mock `SUCCESS` → `PENDING_CONFIRMATION`/`PAID`, quán từ chối → `CANCELLED`, rồi hoàn tiền theo `PAYMENT_MOCK_REFUND_MODE` |
+| 5 | (b) đã trả, chờ quán xác nhận | quán 2; lấy liên kết, Mock `SUCCESS` → `PENDING_CONFIRMATION`, `PAID` |
+| 6 | (a2) chờ thanh toán, đã lấy liên kết | quán 2; `PENDING_PAYMENT`, payments `PENDING`, một giao dịch `PENDING` |
+| 7 | (a1) chờ thanh toán, chưa lấy liên kết | quán 1; `PENDING_PAYMENT`, payments `PENDING` |
+
+Cuối script đọc lại từng đơn và payments, so với số đơn mong đợi (`PENDING_PAYMENT` 2, `PENDING_CONFIRMATION` 1, `CANCELLED` 4), rồi **in** (không chạy) hai lệnh xóa: một cho `order_db`, một cho `payment_db`.
+
+### Kiểm tra
+
+- **Cú pháp**: `[System.Management.Automation.Language.Parser]::ParseFile` (Windows PowerShell 5.1, chỉ phân tích, không chạy) trả 0 lỗi cho cả hai tệp (đối chứng: `smoke-011.ps1` cũng 0 lỗi).
+- **`NoSecretLeakTest.noRepositoryFileHoldsAValueThatLooksLikeAVnpaySecret`** (`./mvnw -pl payment-service test -Dtest=NoSecretLeakTest#…`): 1 ca, 0 lỗi. Ca này quét cả tệp Git theo dõi lẫn tệp mới chưa `git add`, nên đã quét hai script.
+- **Không có `INSERT`** trong cả hai script (grep không thấy); lệnh xóa chỉ nằm trong chuỗi `Write-Host`.
+- Bí mật: không có khóa ký ở đâu (đường Mock tự ký); `SEED_PASSWORD` chỉ qua biến môi trường hoặc tham số, không giá trị mặc định, gửi bằng `Invoke-WebRequest` từ bộ nhớ (không ghi tệp tạm), không in.
+
+### Chỗ làm khác `tasks.md` (kèm lý do)
+
+1. **Không cần khóa ký, không đọc `VNPAY_HASH_SECRET`**: cả hai script chỉ dùng đường Mock (D181 ghi "không cần khóa ký"), nên không có tham số hay biến khóa nào. T062 ghi "nếu cần" nên không mâu thuẫn.
+2. **Tệp tạm của `curl.exe` xóa ngay sau mỗi lời gọi** (khác `smoke-011.ps1` và `seed-sample-orders.ps1`, vốn xóa cuối script): thân phản hồi của `payment-link` có `paymentUrl`, T062 yêu cầu không lưu. `paymentUrl` chỉ nằm trong biến cục bộ của hàm lấy liên kết, không bao giờ được in.
+3. **Mật khẩu khách thử của smoke-012 cũng gửi bằng `Invoke-SecretPost`** (không ghi tệp), khác smoke-011.
+4. **`-ExpectNoMock` chỉ chạy V0 và V7**: V1–V6 cần đường Mock nên không chạy được ở chế độ `vnpay`.
+5. **V6 thêm một lời gọi**: khách khác gọi `mock-result` của đơn A cũng phải trả 404 `PAYMENT_NOT_FOUND` (hợp đồng mục 2). V1 gộp luôn kiểm đơn COD (T062 để COD ở V1, còn `research.md` D181 để ở V6; theo T062).
+6. **Seed có 7 đơn** (a1, a2, b, c, d, e, f) theo T064; đơn (f) và (e) kiểm "có lệnh hoàn" chứ không ép kết quả cuối, vì `REFUNDED` hay lệnh hoàn `PENDING`/`FAILED` tùy `PAYMENT_MOCK_REFUND_MODE`.
+7. **Độ dài**: `smoke-012.ps1` 482 dòng (nhiều dòng là chú thích tiếng Việt và hàm dùng chung chép từ `smoke-011.ps1`, đã cắt bỏ phần ký IPN và `-CheckDb`). Nếu muốn "nhỏ" hơn nữa thì báo để bỏ `-MarkdownOut` và bảng tổng kết.
+8. **Chưa kiểm hành vi thật**: hai script chưa chạy, nên các giả định sau chưa được chứng minh bằng máy chủ thật: GET payments trả `PENDING` ngay khi chưa lấy liên kết (V1, (a1)); `mock-result` nhận được đơn đã hủy còn giao dịch `PENDING` ((f)). Sai thì script báo TRƯỢT ở đúng bước đó khi chạy ở T068, T069.
+
+Chưa commit, chưa `git add`.
+
+## 12. Phase 6 (phần chạy smoke) – T066, T067, T068 (2026-12-16)
+
+Sinh viên đã đồng ý từng lần chạy. Không sửa mã backend hay frontend, không sửa script. Mọi lần chạy đều đạt, nên không có bước nào trượt. Không in khóa, mật khẩu hay `paymentUrl` ở đâu (kể cả tệp này). Chưa chạy `seed-payment-states.ps1`, chưa làm T069 trở đi.
+
+### Cấu hình lúc chạy
+
+- Hạ tầng đang chạy sẵn bằng `docker compose --profile gateway` (10 container Up và healthy). Không build thêm image, không `up` các dịch vụ khác.
+- order-service chạy hạn ngắn: `ORDER_PAYMENT_TIMEOUT=3m`, `ORDER_PAYMENT_GRACE=10s`, `ORDER_CONFIRM_TIMEOUT=7m` (mặc định compose là 10m, 30s, 7m). Vì vậy lần `-Expiry` truyền `-PaymentTimeoutSeconds 180 -ConfirmTimeoutSeconds 420`, còn `-GraceSeconds` và `-SweepSeconds` dùng mặc định 10 giây đã khớp.
+- payment-service: `PAYMENT_PROVIDER=mock`, `PAYMENT_MOCK_REFUND_MODE=accept`, `PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap` (mặc định mới của `docker-compose.yml`).
+
+### Việc làm khác tasks.md: khóa ký lệch
+
+Trước khi chạy, so băm sha256 cho thấy `VNPAY_HASH_SECRET` trong cửa sổ chạy smoke khác khóa trong container payment-service đang chạy (container 64 ký tự, cửa sổ 32 ký tự). `smoke-011.ps1` tự ký IPN bằng khóa của cửa sổ, nên nếu giữ nguyên thì IPN sẽ bị từ chối (RspCode 97). Sinh viên chọn dựng lại payment-service bằng khóa của cửa sổ này (`docker compose --profile gateway up -d payment-service`, biến của shell thắng `.env`), rồi xác minh băm khớp trước khi chạy.
+
+**Không khôi phục được khóa ban đầu.** Kế hoạch là sau T068 dựng lại payment-service "bằng khóa trong `.env`" để trả về như cũ. Kiểm tra cho thấy `.env` **không có** dòng `VNPAY_HASH_SECRET`; khóa 64 ký tự ban đầu đến từ biến môi trường của shell sinh viên lúc dựng container. Dựng lại không có biến thì container nhận khóa rỗng (độ dài 0), nên đã dựng lại lần nữa bằng khóa của cửa sổ này (độ dài 32, `PAYMENT_PROVIDER=mock`, healthy). Trạng thái cuối giống bước đã duyệt ở câu hỏi 1. Muốn trở về khóa riêng của sinh viên thì chạy `docker compose --profile gateway up -d payment-service` từ shell có `VNPAY_HASH_SECRET` của sinh viên.
+
+### T066 – `smoke-011.ps1` ở chế độ mock
+
+| Lần | Lệnh (không kèm bí mật) | Kết quả | Thời gian |
+|-----|-------------------------|---------|-----------|
+| 1 | `scripts/smoke-011.ps1` (V0 đến V8; V9 bỏ qua vì không có `-Expiry`) | 44 bước, 44 đạt, 0 trượt | 32 giây |
+| 2 | `scripts/smoke-011.ps1 -Expiry -PaymentTimeoutSeconds 180 -ConfirmTimeoutSeconds 420` (V0 đến V9) | 70 bước, 70 đạt, 0 trượt | 471 giây |
+
+Số đo lần 1: liên kết thanh toán lần đầu sau 2,7 giây (1,6 giây ở lần `-Expiry`); IPN thành công đến lúc đơn sang `PENDING_CONFIRMATION` 1,0 giây (SC-001, cận 10 giây); IPN thất bại đến `CANCELLED` 1,1 giây; hoàn tiền sau khi quán từ chối 1,9 giây và sau tiền về muộn 1,1 giây (SC-004, cận 20 giây).
+
+Số đo lần 2 (`-Expiry`, cấu hình 3 phút, 10 giây, 7 phút; kiểm `paymentDeadline − createdAt` đúng 180,0 giây và `confirmRemainingSeconds` còn 419 giây):
+
+| Chỉ số | Thực đo | Cận |
+|--------|---------|-----|
+| **V9a: hạn thanh toán → CANCELLED** (`PAYMENT_TIMEOUT`, đơn vẫn `UNPAID`) | **16,8 giây** theo `cancelledAt` (thăm dò thấy sau 17,1 giây) | 35 giây (ân hạn 10 + nhịp quét 10 + 10 + dung sai 5) |
+| V9b: đã trả, quán không xác nhận → CANCELLED (`CONFIRMATION_TIMEOUT`), rồi `REFUNDED` | 3,0 giây; hoàn tiền 1,0 giây | 25 giây; 20 giây |
+| V9c: đơn COD quá hạn xác nhận → CANCELLED (`CONFIRMATION_TIMEOUT`) | 2,2 giây | 25 giây |
+| V9d: đối chứng, quán xác nhận kịp | kiểm sau hạn 15,7 giây, vẫn `CONFIRMED`, `PAID`, không có lý do hủy | không bị hủy |
+
+Đối chiếu với `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md`: cùng bộ bước V0 đến V9, cùng kết quả đạt toàn bộ; không có chỗ nào lệch. Sau thay đổi 012 (trường `paymentRemainingSeconds` và đường Mock), hợp đồng cũ của 011 vẫn đúng.
+
+### T067 – `smoke-011.ps1` ở chế độ container
+
+Theo lựa chọn của sinh viên, T067 **dựa trên lần chạy T066**, không dựng lại image và không `up` thêm. Lý do: hạ tầng đã chạy ở chế độ container, và payment-service đang dùng mặc định mới `PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap` (đã đọc từ biến môi trường của container). Hai lần chạy ở T066 (44/44 và 70/70) vì vậy chính là bằng chứng rằng `smoke-011.ps1` vẫn đạt với mặc định mới: script chỉ đọc `vnp_Amount`, `vnp_TxnRef` và `vnp_SecureHash` trong liên kết, không phụ thuộc địa chỉ gốc.
+
+Lưu ý: việc dựng lại payment-service ở mục "khóa lệch" chỉ đổi khóa, không build lại image.
+
+### T068 – `smoke-012.ps1`
+
+| Lần | Chế độ payment-service | Lệnh | Kết quả | Thời gian |
+|-----|------------------------|------|---------|-----------|
+| 1 | `PAYMENT_PROVIDER=mock` | `scripts/smoke-012.ps1` (V0 đến V6; V7 bỏ qua) | 26 bước, 26 đạt, 0 trượt | 21 giây |
+| 2 | `PAYMENT_PROVIDER=vnpay` (khóa và mã đơn vị **giả sinh ngẫu nhiên** trong biến của một lệnh, không in, không ghi tệp, không gọi VNPay thật) | `scripts/smoke-012.ps1 -ExpectNoMock` (V0 và V7) | 12 bước, 12 đạt, 0 trượt | 10 giây |
+
+Số đo lần 1: `paymentRemainingSeconds` của đơn VNPAY mới là 178 giây (hạn 180 giây), sau 3 giây còn 174 giây (giảm 4 giây, trong khoảng 2 đến 6); đơn COD có trường và bằng `null`; `mock-result SUCCESS` đến lúc đơn `PENDING_CONFIRMATION` 0,3 giây (SC-001, cận 10 giây); `mock-result FAILED` đến `CANCELLED` 1,0 giây; `mock-result` lần hai trả 409 `PAYMENT_NOT_PENDING`; khách khác đọc payments hoặc gọi `mock-result` của đơn người khác đều 404 `PAYMENT_NOT_FOUND`.
+
+Số đo lần 2: ở chế độ `vnpay`, `mock-result` của chủ đơn trả 404 mã `NOT_FOUND` (đường không tồn tại), payments của đơn vẫn `PENDING`. Điều này chứng minh đường Mock chỉ tồn tại khi `PAYMENT_PROVIDER=mock`.
+
+Sau lần 2 đã dựng lại payment-service về `PAYMENT_PROVIDER=mock` (xem mục "khóa lệch" về khóa), healthy.
+
+Hai giả định chưa được chứng minh ở mục 11 (mục 8 của chỗ làm khác) nay đã chứng minh bằng máy chủ thật: GET payments trả `PENDING` ngay khi chưa lấy liên kết (đơn A ở V1), và `mock-result` hoạt động trên đơn vừa lấy liên kết. Tình huống "đơn đã hủy còn giao dịch `PENDING`" (seed (f)) chưa chạy, để T069.
+
+### Dữ liệu thử còn lại trong database
+
+| Nguồn | Tài khoản khách thử | Mã đơn (id) |
+|-------|---------------------|-------------|
+| `smoke-011.ps1` lần 1 | `smoke011203490@example.com` (id 341) | 106 đến 110 |
+| `smoke-011.ps1 -Expiry` | `smoke011558191@example.com` (id 342) | 111 đến 119 |
+| `smoke-012.ps1` mock | `smoke012a840561@example.com` (id 343), khách B kèm theo | 120, 121, 122 |
+| `smoke-012.ps1 -ExpectNoMock` | `smoke012a263762@example.com` (id 345), khách B kèm theo | 123 |
+
+Bản ghi payments, nhật ký IPN và sự kiện `payment-events` của các đơn này giữ nguyên. Không có dữ liệu nào bị xóa. Lệnh dọn do script in ra (không tự chạy), ví dụ cho lần `-Expiry`:
+
+```text
+docker compose exec -T postgres psql -U order_svc -d order_db -c "DELETE FROM outbox_events WHERE aggregate_type = 'Order' AND aggregate_id IN ('111','112','113','114','115','116','117','118','119'); DELETE FROM orders WHERE customer_id = 342 AND id IN (111,112,113,114,115,116,117,118,119);"
+```
+
+Tài khoản `smoke*@example.com` và bản ghi payments của họ dọn bằng `scripts/clean-test-data.ps1`.
+
+Chưa commit, chưa `git add`.
