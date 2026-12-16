@@ -13,7 +13,7 @@ Dành cho người kiểm tính năng sau khi implement. Mốc, hợp đồng v�
 | `VNPAY_HASH_SECRET` | khóa ký IPN (Mock và smoke-011) | giá trị ngẫu nhiên tự sinh; không in |
 | `VNPAY_TMN_CODE` | mã đơn vị | theo `.env.example` |
 | `PAYMENT_PROVIDER` | `mock` (mặc định) hoặc `vnpay` | chế độ cổng |
-| `PAYMENT_MOCK_PAY_URL` | **mới** (D165): `http://localhost:5173/thanh-toan/cong-gia-lap` | chỉ khi demo bằng trình duyệt |
+| `PAYMENT_MOCK_PAY_URL` | **mới** (D165, D185): `http://localhost:5173/thanh-toan/cong-gia-lap` | mặc định của `docker-compose.yml`, container không cần đặt; chạy từ IDE phải tự đặt (mặc định `application.yml` là `.invalid`) |
 | `PAYMENT_MOCK_REFUND_MODE` | `accept` hoặc `fail` | có sẵn từ 011 |
 | `SEED_PASSWORD` | mật khẩu tài khoản mẫu | cho script seed |
 
@@ -34,7 +34,7 @@ Test mới theo D179: backend `PaymentRemainingSecondsTest`, `MockPaymentControl
 
 ```text
 docker compose up -d
-# đặt biến ở mục 1 (PAYMENT_PROVIDER=mock, VNPAY_HASH_SECRET, PAYMENT_MOCK_PAY_URL=...cong-gia-lap)
+# đặt biến ở mục 1 (PAYMENT_PROVIDER=mock, VNPAY_HASH_SECRET); PAYMENT_MOCK_PAY_URL=...cong-gia-lap chỉ cần đặt khi chạy payment-service từ IDE (compose đã mặc định, D185)
 # chạy payment-service, order-service, ... và Gateway (cổng 8080)
 cd frontend; npm run dev          # cổng 5173
 ```
@@ -119,5 +119,5 @@ Trường hợp **cần IPN ký sẵn từ biến môi trường** (ví dụ tha
 ## 9. Sau khi xong
 
 - Ghi `ket-qua.md` (mốc xanh, số test, smoke, đột biến, ảnh, đối chiếu SC-001…SC-012, hạn chế D184).
-- Cập nhật `docs/tien-do-thiet-ke-csdl.md` (đã xong gì, quyết định mới D161–D184).
+- Cập nhật `docs/tien-do-thiet-ke-csdl.md` (đã xong gì, quyết định mới D161–D185).
 - `/speckit-converge`. Mỗi Phase commit riêng (sinh viên tự commit, không `git add -A`).

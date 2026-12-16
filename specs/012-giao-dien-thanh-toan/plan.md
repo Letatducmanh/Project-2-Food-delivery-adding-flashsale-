@@ -2,7 +2,7 @@
 
 **Nhánh**: `012-giao-dien-thanh-toan` | **Ngày**: 2026-12-16 | **Spec**: [spec.md](spec.md) (đã clarify, Q1–Q8 đã chốt)
 
-**Đầu vào**: `specs/012-giao-dien-thanh-toan/spec.md`; quyết định ở [research.md](research.md) (D161–D184).
+**Đầu vào**: `specs/012-giao-dien-thanh-toan/spec.md`; quyết định ở [research.md](research.md) (D161–D185).
 
 ## Tóm tắt
 
@@ -75,8 +75,8 @@ Gateway, order-service, database, hợp đồng cũ **không đổi**. Không mi
 | `payment/PaymentTransactionStore.java` | thêm `findLatestPending(paymentId)` (đọc, dùng chỉ mục V1) | sửa |
 | `payment/PaymentStatusResponse.java` | thêm `Long paymentRemainingSeconds` sau `paymentDeadline` | sửa |
 | `payment/PaymentQueryService.java` | tiêm `Clock`; tính theo D166 | sửa |
-| `src/main/resources/application.yml` | `pay-url: ${PAYMENT_MOCK_PAY_URL:https://mock.vnpay.invalid/paymentv2/vpcpay.html}` | sửa |
-| `docker-compose.yml`, `.env.example` | thêm biến `PAYMENT_MOCK_PAY_URL` (D165) | sửa |
+| `src/main/resources/application.yml` | `pay-url: ${PAYMENT_MOCK_PAY_URL:https://mock.vnpay.invalid/paymentv2/vpcpay.html}`; mặc định `.invalid` GIỮ NGUYÊN vì hai test của 011 khẳng định giá trị này (D185) | sửa |
+| `docker-compose.yml`, `.env.example` | thêm biến `PAYMENT_MOCK_PAY_URL` với mặc định của compose là `http://localhost:5173/thanh-toan/cong-gia-lap` (D165, D185); `.env.example` ghi chú; chạy từ IDE thì phải tự đặt biến | sửa |
 
 Không đổi: `PaymentController`, `PaymentLinkService`, `PaymentResultService`, `VnpayIpnService`, `RoleInterceptor`, `ErrorCode`, Flyway, Gateway.
 
@@ -87,7 +87,7 @@ Mỗi Phase: `npm test`, `npm run lint`, `npm run build` xanh (và `./mvnw -pl p
 | Phase | Nội dung | Ra |
 |---|---|---|
 | **0. Nền: hợp đồng và đo mốc** | đo lại mốc xanh (542/560, lint, build); cập nhật `docs/frontend-quy-luat-giao-dien.md` (bảng 2.1, mục 6, mục phương thức); `status.ts` domain `refund` + test; `commerceErrors.ts` ba ngữ cảnh + năm mã + test | tài liệu, nhãn, câu lỗi |
-| **1. Nền: backend** (TDD) | `paymentRemainingSeconds` (test đỏ trước); `findLatestPending`; `MockPaymentService/Controller` (test đỏ trước); `MockEndpointAbsentWhenVnpayTest`; `PAYMENT_MOCK_PAY_URL`; `NoSecretLeakTest` thêm ca; **đột biến M1** | backend xanh (560 + ~40) |
+| **1. Nền: backend** (TDD) | `paymentRemainingSeconds` (test đỏ trước); `findLatestPending`; `MockPaymentService/Controller` (test đỏ trước); `MockEndpointAbsentWhenVnpayTest`; `PAYMENT_MOCK_PAY_URL`; ca "không lộ bí mật" đặt ở `MockPaymentControllerTest` (T014 mục f), `NoSecretLeakTest` chỉ chạy lại toàn bộ (T022); **đột biến M1** | backend xanh (560 + ~40) |
 | **2. Nền: gọi API và tiện ích** | `features/payments/api/{types,paymentsApi}.ts`, `constants.ts`, `pendingOrder.ts`, `gatewayNavigator.ts`, `usePayment`, `useStartPayment`, `resultView.ts`, `refundView.ts` + test (gồm SC-009 và kiểm tĩnh) | logic xanh; **điểm dừng 1** duyệt nền |
 | **3. P1: trả tiền đến trang kết quả** | `CheckoutForm`/`CheckoutPage`/`checkoutSchema`/`types` sửa; `PaymentStartPanel`; `PaymentResultPage`; `MockGatewayPage`; `router.tsx`, `accessMatrix.test.ts`; chân trang và trang chủ | luồng VNPay chạy end-to-end bằng Mock |
 | **4. P2: đơn chờ thanh toán** | `ordersParams`, `useOrders`, `OrdersPage` (chip, hàng chờ); `PaymentCountdown`, `PayButton`; `OrderDetailPage`, `orderSteps`, `OrderProgress`, `CancelOrderDialog`; test | danh sách và chi tiết xong; **điểm dừng 2** |
@@ -105,7 +105,7 @@ Quy tắc chung: không làm `giai-thich-kiem-thu.md`; không đột biến nào
 specs/012-giao-dien-thanh-toan/
 ├── spec.md
 ├── plan.md                      # tệp này
-├── research.md                  # D161–D184
+├── research.md                  # D161–D185
 ├── data-model.md                # kiểu giao diện mới, không bảng mới
 ├── quickstart.md                # chạy, kiểm, dữ liệu ảnh, đột biến
 ├── checklists/requirements.md
@@ -125,7 +125,7 @@ payment-service/src/main/java/vn/giaodoan/payment/
 payment-service/src/test/java/vn/giaodoan/payment/
 ├── mock/                        # mới: MockPaymentControllerTest, MockPaymentServiceStructureTest, MockEndpointAbsentWhenVnpayTest
 ├── payment/                     # mới/sửa: PaymentRemainingSecondsTest, PaymentTransactionStoreTest
-└── config/                      # sửa: PaymentConfigDefaultsTest, NoSecretLeakTest
+└── config/                      # sửa: PaymentConfigDefaultsTest (thêm một ca); NoSecretLeakTest chỉ chạy lại, không sửa
 
 frontend/src/
 ├── features/payments/           # MỚI
@@ -152,11 +152,11 @@ scripts/{smoke-012.ps1, seed-payment-states.ps1}   # mới, cần duyệt (D181)
 
 ## Điểm cần sinh viên xem lại
 
-1. **`PAYMENT_MOCK_PAY_URL` giữ mặc định cũ** (`https://mock.vnpay.invalid/...`); demo trình duyệt phải đặt biến `PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap`. Phương án đổi mặc định bị loại vì phải sửa hai test 011 và đổi hành vi của tính năng đã đóng (D165). **Chọn: giữ hay đổi?**
+1. **Đã chốt (D185): `PAYMENT_MOCK_PAY_URL` có hai mặc định.** `application.yml` giữ `https://mock.vnpay.invalid/paymentv2/vpcpay.html` (hai test của 011 khẳng định giá trị này, không phải sửa); `docker-compose.yml` đặt mặc định `http://localhost:5173/thanh-toan/cong-gia-lap` nên chạy bằng container thì demo trình duyệt không cần đặt biến; chạy từ IDE thì phải tự đặt. `.env.example` ghi chú; T067 kiểm `smoke-011.ps1` vẫn đạt trên container (D165, D185).
 2. **Hai script mới** (`smoke-012.ps1`, `seed-payment-states.ps1`) cần duyệt trước khi viết (D181), như D121 của 009.
 3. **Đường Mock không đòi `payments.status = PENDING`**, chỉ đòi giao dịch `PENDING` chưa hết hạn, để mô phỏng đúng "tiền về muộn" của cổng thật và chụp được ảnh P3 bằng trình duyệt (D161). Hệ quả: khách hủy đơn rồi bấm "Thành công" ở trang Mock cho ra thanh toán đến muộn.
 4. **Danh sách đơn làm mới 5 giây khi có đơn chờ thanh toán**: điều chỉnh có chủ đích FR-034 của 009 (D173).
-5. **Chip**: spec ghi "bảy chip"; thực tế tám chip gồm "Tất cả" và bảy trạng thái (D173); xin xác nhận cách đếm.
+5. **Đã chốt: tám chip** gồm "Tất cả" và bảy trạng thái; chip "Chờ thanh toán" đứng thứ hai, sau "Tất cả" (D173, T046). Chữ "bảy chip" và "chip thứ bảy" ở spec.md được sửa cho khớp quyết định này, thiết kế không đổi.
 6. **Trang Mock có trong mọi bản build** (không giới hạn `DEV`); ở chế độ vnpay trang báo "cổng thử nghiệm không bật" (D167).
 7. **Ngưỡng tách tasks**: ~80–95 task; đề xuất tách ở ranh P1/P2 nếu vượt 80 (D182).
 8. Hạn chế đã biết (D184): trả hai lần ở hai liên kết; mã đơn chỉ ở một tab; đồng hồ lệch ≤ 5 giây khi tab vừa hiện lại.

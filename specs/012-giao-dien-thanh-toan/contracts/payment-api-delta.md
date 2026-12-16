@@ -95,9 +95,9 @@ Quyền: `CUSTOMER`, chủ đơn. Gateway: luật `/api/payment-service/payments
 
 | Biến | Tác dụng | Mặc định |
 |---|---|---|
-| `PAYMENT_MOCK_PAY_URL` | địa chỉ gốc của liên kết thanh toán Mock (`app.payment.mock.pay-url`) | `https://mock.vnpay.invalid/paymentv2/vpcpay.html` (**không đổi**) |
+| `PAYMENT_MOCK_PAY_URL` | địa chỉ gốc của liên kết thanh toán Mock (`app.payment.mock.pay-url`) | ở `application.yml`: `https://mock.vnpay.invalid/paymentv2/vpcpay.html` (**không đổi**, hai test của 011 khẳng định); ở `docker-compose.yml`: `http://localhost:5173/thanh-toan/cong-gia-lap` (D185) |
 
-Demo qua trình duyệt: `PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap`.
+Chạy bằng container thì demo trình duyệt không cần đặt biến. Chạy payment-service từ IDE thì phải đặt `PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap`, nếu không liên kết trỏ về `.invalid` và trình duyệt không mở được.
 
 ## 4. Không đổi
 

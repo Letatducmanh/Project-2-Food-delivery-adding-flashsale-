@@ -63,9 +63,9 @@ Ngày 2026-12-16, nhánh `012-giao-dien-thanh-toan`. Số quyết định nối 
 
 ### D165. Biến môi trường đổi địa chỉ gốc Mock: `PAYMENT_MOCK_PAY_URL`
 
-- **Quyết định**: `application.yml` `app.payment.mock.pay-url: ${PAYMENT_MOCK_PAY_URL:https://mock.vnpay.invalid/paymentv2/vpcpay.html}`. Thêm vào `docker-compose.yml` (khối `payment-service`, cạnh `PAYMENT_MOCK_REFUND_MODE`) dòng `PAYMENT_MOCK_PAY_URL: ${PAYMENT_MOCK_PAY_URL:-https://mock.vnpay.invalid/paymentv2/vpcpay.html}` và vào `.env.example` một dòng chú thích `# PAYMENT_MOCK_PAY_URL=http://localhost:5173/thanh-toan/cong-gia-lap` kèm lời giải thích. Giá trị demo của trang Mock: `http://localhost:5173/thanh-toan/cong-gia-lap` (cổng 5173 khớp CORS và `VNPAY_RETURN_URL` mặc định).
-- **Giá trị mặc định KHÔNG đổi**: giữ `https://mock.vnpay.invalid/...`. Lý do: `PaymentConfigDefaultsTest` (dòng 46–47) và `MockPaymentGatewayTest` chốt giá trị này, và "hợp đồng cũ không đổi" (yêu cầu bắt buộc 1). Người chạy demo trình duyệt đặt biến một lần.
-- **Phương án loại**: đổi mặc định sang địa chỉ trang Mock (demo mở máy là chạy, nhưng phải sửa hai test 011 và đổi hành vi mặc định của một tính năng đã đóng). **Điểm cần sinh viên duyệt**, ghi ở plan.md mục "Đã chốt / cần duyệt".
+- **Quyết định**: `application.yml` `app.payment.mock.pay-url: ${PAYMENT_MOCK_PAY_URL:https://mock.vnpay.invalid/paymentv2/vpcpay.html}` (**mặc định ở `application.yml` không đổi**). Thêm vào `docker-compose.yml` (khối `payment-service`, cạnh `PAYMENT_MOCK_REFUND_MODE`) dòng `PAYMENT_MOCK_PAY_URL: ${PAYMENT_MOCK_PAY_URL:-http://localhost:5173/thanh-toan/cong-gia-lap}`: **mặc định ở compose là trang Mock của giao diện** (sinh viên chốt, xem D185). `.env.example` ghi chú rõ hai mặc định khác nhau. Địa chỉ trang Mock: `http://localhost:5173/thanh-toan/cong-gia-lap` (cổng 5173 khớp CORS và `VNPAY_RETURN_URL` mặc định).
+- **Giá trị mặc định ở `application.yml` KHÔNG đổi**: giữ `https://mock.vnpay.invalid/...`. Lý do: `PaymentConfigDefaultsTest` (dòng 46–47) và `MockPaymentGatewayTest` chốt giá trị này, và "hợp đồng cũ không đổi" (yêu cầu bắt buộc 1). Chạy payment-service từ IDE muốn demo bằng trình duyệt thì đặt biến `PAYMENT_MOCK_PAY_URL`; chạy bằng container thì không cần đặt (compose đã mặc định trang Mock).
+- **Phương án loại**: đổi mặc định ở `application.yml` sang địa chỉ trang Mock (phải sửa hai test 011 và đổi hành vi mặc định của một tính năng đã đóng). Đã chốt ở D185.
 - **Kiểm thử**: `PaymentConfigDefaultsTest` thêm một ca: đặt thuộc tính hệ thống `PAYMENT_MOCK_PAY_URL` thì `mock().payUrl()` đổi theo; không đặt thì vẫn là địa chỉ `.invalid` (test cũ giữ nguyên).
 
 ### D166. `paymentRemainingSeconds` (Q3 = C)
@@ -178,7 +178,7 @@ Ngày 2026-12-16, nhánh `012-giao-dien-thanh-toan`. Số quyết định nối 
 
 ### D173. "Đơn của tôi": chip, hàng chờ thanh toán, làm mới có điều kiện (Q5 = A, Q6 = A)
 
-- **Chip**: `ordersParams.ts`: `OrderFilterStatus` mở rộng thành toàn bộ `OrderStatus` (bỏ `Exclude<..., "PENDING_PAYMENT">`); thêm slug `"cho-thanh-toan": "PENDING_PAYMENT"` **đầu** bảng (thứ tự chip: "Tất cả", "Chờ thanh toán", "Chờ quán xác nhận", ... = tám chip gồm "Tất cả"; spec ghi "bảy chip" theo nghĩa bảy chip trạng thái, ghi chú ở đây để tránh hiểu lầm). Slug lạ vẫn về "Tất cả".
+- **Chip**: `ordersParams.ts`: `OrderFilterStatus` mở rộng thành toàn bộ `OrderStatus` (bỏ `Exclude<..., "PENDING_PAYMENT">`); thêm slug `"cho-thanh-toan": "PENDING_PAYMENT"` **đầu** bảng (thứ tự chip: "Tất cả", "Chờ thanh toán", "Chờ quán xác nhận", ... = tám chip gồm "Tất cả"; spec.md đã sửa chữ thành "tám chip" cho khớp, thiết kế không đổi). Slug lạ vẫn về "Tất cả".
 - **Hàng đơn chờ thanh toán** (`OrderRow` tách nhánh): viền `action` và nền `action-tint` (từ `theme.css`, không màu mới); dòng "Còn mm:ss để thanh toán" (`PaymentCountdown`, D174); nút phụ "Hủy đơn" (mở hộp thoại, D175) và nút chính "Thanh toán" (`PayButton`, D172); liên kết "Xem chi tiết" giữ. Các hàng khác **không đổi** (kiểm bằng test ảnh chụp logic: cùng cấu trúc).
 - **Dữ liệu**: chỉ hàng có `status = PENDING_PAYMENT` **và** `paymentMethod = VNPAY` gọi `usePayment(order.id, { poll: 5000, retry: false })`. Hàng `COD` hay trạng thái khác không bao giờ gọi payment-service (FR-514). Khi payments chưa tải: "Đang tải hạn thanh toán…" (khung xương ngắn); lỗi: "Chưa tải được hạn thanh toán" (không chặn nút "Hủy đơn", nút "Thanh toán" vẫn dùng được vì server là bên quyết định).
 - **Hết hạn trong danh sách**: `paymentRemainingSeconds = 0` hoặc đồng hồ về 0 → dòng "Đã quá hạn thanh toán, đơn sắp tự hủy", ẩn "Thanh toán", giữ "Hủy đơn" (FR-536).
@@ -306,7 +306,7 @@ Mọi sửa nằm trong các tệp trên; `tasks.md` liệt kê từng tệp th�
 | `mock/MockPaymentServiceStructureTest` | không `UPDATE`/`INSERT` riêng; phụ thuộc đúng tập lớp đã nêu (D164) |
 | `mock/MockEndpointAbsentWhenVnpayTest` | `provider=vnpay`: `404 NOT_FOUND`; không có hai bean Mock; `PaymentController` có |
 | `config/PaymentConfigDefaultsTest` (thêm) | biến `PAYMENT_MOCK_PAY_URL` (D165) |
-| `config/NoSecretLeakTest` (thêm một ca) | chạy đường Mock rồi quét log: không khóa, không `vnp_SecureHash` |
+| `mock/MockPaymentControllerTest` (ca "không lộ bí mật", T014 mục f) | chạy đường Mock rồi quét log, phản hồi, `vnpay_ipn_logs`: không khóa, không `vnp_SecureHash`, không `paymentUrl`. Đặt ở lớp này vì `NoSecretLeakTest` chạy ở chế độ `provider=vnpay`, nơi đường Mock không tồn tại; `NoSecretLeakTest` chỉ được chạy lại toàn bộ (T022), không thêm ca |
 | `payment/PaymentTransactionStoreTest` (thêm) | `findLatestPending`: giao dịch `PENDING` mới nhất; không có → rỗng; bỏ qua `SUCCESS`/`FAILED` |
 
 Ước lượng: **khoảng 35–45 test mới**; 560 test cũ giữ nguyên (chỉ `PaymentQueryServiceTest` có thể cần một dòng nếu so JSON đầy đủ; đã đọc: không so).
@@ -355,6 +355,13 @@ Chín Phase như plan.md mục "Phase triển khai". **Điểm cần quyết ở
 6. **Bản phát hành chạy `vnpay` vẫn chứa trang Mock** (inert: backend trả 404, trang nói "không bật").
 7. **Tám chip** (một "Tất cả" và bảy trạng thái) có thể xuống hàng ở cửa sổ hẹp hơn 1280px (ngoài phạm vi).
 8. Hạn thanh toán của mô hình đã chốt (X, G, Y) là cấu hình backend; giao diện không biết giá trị.
+
+### D185. Mặc định `PAYMENT_MOCK_PAY_URL` ở compose khác ở `application.yml` (sinh viên chốt khi duyệt plan)
+
+- **Quyết định**: `docker-compose.yml` đặt mặc định `PAYMENT_MOCK_PAY_URL` là `http://localhost:5173/thanh-toan/cong-gia-lap`; `application.yml` giữ `https://mock.vnpay.invalid/paymentv2/vpcpay.html` (hai test của 011 khẳng định giá trị này).
+- **Hệ quả**: chạy bằng container thì liên kết Mock trỏ thẳng tới trang Mock của giao diện, không cần đặt biến; chạy từ IDE hoặc test thì giữ địa chỉ `.invalid` (không phân giải, đúng hành vi 011). `.env.example` ghi chú rõ hai mặc định và nói biến chỉ có tác dụng khi `PAYMENT_PROVIDER=mock`.
+- **Kiểm**: `smoke-011.ps1` chỉ đọc `vnp_Amount`, `vnp_TxnRef` và sự có mặt của `vnp_SecureHash` trong liên kết, không gọi tới host, nên vẫn chạy ở chế độ container; task T067 kiểm điều này (cần hỏi trước khi dựng lại image).
+- **Tác động tài liệu**: D165, `plan.md`, `contracts/payment-api-delta.md` mục 3, `quickstart.md` mục 1 và 3, `contracts/ui-routes-delta.md` mục 3 đã sửa cho khớp.
 
 ---
 

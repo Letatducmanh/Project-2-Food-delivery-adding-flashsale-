@@ -27,7 +27,7 @@ Quy luật mục 10 ("muốn thêm trang thì hỏi trước"): hai trang đã �
 | Cấu hình | Giá trị | Ghi |
 |---|---|---|
 | `VNPAY_RETURN_URL` (11, backend) | mặc định `http://localhost:5173/thanh-toan/ket-qua` | giữ nguyên; VNPay thật quay về tuyến này kèm `vnp_*` **mà trang bỏ qua** |
-| `PAYMENT_MOCK_PAY_URL` | `http://localhost:5173/thanh-toan/cong-gia-lap` khi demo | D165 |
+| `PAYMENT_MOCK_PAY_URL` | `http://localhost:5173/thanh-toan/cong-gia-lap`: mặc định ở `docker-compose.yml`; chạy từ IDE phải tự đặt (`application.yml` giữ `.invalid`) | D165, D185 |
 
 ## 4. Tham số địa chỉ
 
