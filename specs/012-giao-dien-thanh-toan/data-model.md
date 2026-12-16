@@ -15,8 +15,8 @@
 | `PaymentResponse` | hợp `PaymentStatusView \| PaymentPreparingView`, phân biệt theo `paymentStatus` | `isPreparing(r)` là hàm kiểm kiểu |
 | `PaymentLinkIssued` (`POST .../payment-link`, 201) | `orderId`, `paymentUrl`, `expiresAt`, … | **chỉ** `useStartPayment` đọc; không vào bộ nhớ đệm (D170) |
 | `PaymentLinkPreparing` (200) | `paymentStatus: "PREPARING"`, `retryAfterSeconds` | |
-| `LatestTransaction` | `status`, `responseCode`, … | như 011 |
-| `RefundSummary` | `status: "PENDING" \| "SUCCESS" \| "FAILED"`, `reason: "CUSTOMER_CANCELLED" \| "RESTAURANT_REJECTED" \| "CONFIRMATION_TIMEOUT" \| "LATE_PAYMENT"` (theo `RefundService.Reason` của 011), `amount`, `createdAt` | `reason` lạ → hiển thị trung tính |
+| `LatestTransaction` | `status`, `createdAt`, `expiresAt`, `completedAt` (theo `PaymentStatusResponse.LatestTransaction` của 011) | không có `responseCode`, `txnRef` |
+| `RefundSummary` | `status: "PENDING" \| "SUCCESS" \| "FAILED"`, `reason: "CUSTOMER_CANCELLED" \| "RESTAURANT_REJECTED" \| "CONFIRMATION_TIMEOUT" \| "LATE_PAYMENT"` (theo `RefundService.Reason` của 011); số tiền hoàn lấy từ `payment.amount` (record không có `amount`, `createdAt`) | `reason` lạ → hiển thị trung tính |
 | `MockOutcome` | `"SUCCESS" \| "FAILED"` | |
 | `MockResultResponse` (`POST .../mock-result`, 200) | `orderId`, `outcome`, `ipnRspCode: "00" \| "02"` | |
 

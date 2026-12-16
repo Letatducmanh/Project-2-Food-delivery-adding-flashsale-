@@ -60,7 +60,7 @@ Gateway, order-service, database, hợp đồng cũ **không đổi**. Không mi
 | 7b | Giờ bước "Đã thanh toán" | từ `paidAt` của payments | D174 |
 | 8 | Kiểm thử, ảnh, dữ liệu, smoke | danh sách test, script, cách tạo từng trạng thái | D179–D181 |
 | 9 | Một đột biến thủ công duy nhất | M1 trên `@ConditionalOnMockPayment` | D180 |
-| 10 | Chia Phase | chín Phase dưới đây | D182 |
+| 10 | Chia Phase | tám Phase dưới đây | D182 |
 
 ## Hai điểm backend theo từng tệp (đủ để tasks.md liệt kê)
 

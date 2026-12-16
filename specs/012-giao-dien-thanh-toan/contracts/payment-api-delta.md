@@ -28,7 +28,7 @@ Ví dụ (rút gọn):
 ```json
 {
   "orderId": 1042,
-  "orderCode": "DD-20261216-0042",
+  "orderCode": "DH2612160042",
   "method": "VNPAY",
   "amount": 128000,
   "paymentStatus": "PENDING",

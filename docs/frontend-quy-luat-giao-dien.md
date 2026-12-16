@@ -76,7 +76,8 @@ Khung `CustomerLayout`.
 | `/quen-mat-khau` | Quên và đặt lại mật khẩu (Should) | UC09 | Không |
 | `/gio-hang` | Giỏ hàng (một quán mỗi giỏ, ghi chú từng món) | UC13 | Có |
 | `/thanh-toan` | Đặt hàng: chọn địa chỉ, COD hoặc VNPay, mã giảm giá (Could) | UC14, UC15, UC21 | Có |
-| `/thanh-toan/ket-qua` | Kết quả sau khi VNPay chuyển về | UC15 | Có |
+| `/thanh-toan/ket-qua` | Kết quả thanh toán (trang hỏi payment-service, bỏ qua tham số `vnp_*`) | UC15 | Có |
+| `/thanh-toan/cong-gia-lap` | Cổng thanh toán giả lập, chỉ dùng khi chạy chế độ Mock (tính năng 012) | UC15 | Có |
 | `/don-hang` | Lịch sử đơn | UC19 | Có |
 | `/don-hang/:id` | Chi tiết đơn, dòng thời gian trạng thái real-time, hủy đơn, viết đánh giá | UC18, UC19.1, UC17, UC20 | Có |
 | `/thong-bao` | Danh sách thông báo | UC11 | Có |
@@ -244,11 +245,13 @@ Dùng thống nhất, không tự đặt nhãn khác. Giá trị bên trái đú
 
 **Thanh toán (`payments.status`):** `PENDING` "Chờ thanh toán"; `PAID` "Đã thanh toán"; `FAILED` "Thất bại"; `CANCELLED` "Đã hủy"; `REFUNDED` "Đã hoàn tiền".
 
+**Hoàn tiền (`refunds.status`, thêm ở tính năng 012):** `PENDING` "Đang hoàn tiền" (thông tin nhạt); `SUCCESS` "Đã hoàn tiền" (thông tin nhạt); `FAILED` "Chưa hoàn được" (lỗi). Nhãn và tông nằm ở domain `refund` của `frontend/src/lib/status.ts`.
+
 **Mở cửa của quán (`restaurants.operating_status`, thêm ở tính năng 009):** `OPEN` "Đang mở" (xanh lá); `PAUSED` "Tạm nghỉ" (xám). Quán tạm nghỉ vẫn xem được thực đơn nhưng nút "Thêm" bị khóa.
 
 **Thanh toán của đơn (`orders.payment_status`, thêm ở tính năng 009):** `UNPAID` "Chưa thanh toán" (vàng cam); `PAID` "Đã thanh toán" (xanh lá); `REFUNDED` "Đã hoàn tiền" (xanh dương nhạt). Đơn COD **không** hiện nhãn này (chỉ hiện phương thức), vì tiền thu khi giao nên "Chưa thanh toán" gây hiểu nhầm (specs/009-giao-dien-dat-hang-cod/data-model.md, `orderPayment`).
 
-**Phương thức thanh toán (`orders.payment_method`, thêm ở tính năng 009):** `COD` "Thanh toán khi nhận hàng (COD)"; `VNPAY` "VNPay". Hiện bằng chữ thường, không phải huy hiệu (`PAYMENT_METHOD_LABELS` trong `status.ts`). Giao diện khách của 009 chỉ cho chọn COD.
+**Phương thức thanh toán (`orders.payment_method`, thêm ở tính năng 009):** `COD` "Thanh toán khi nhận hàng (COD)"; `VNPAY` "VNPay". Hiện bằng chữ thường, không phải huy hiệu (`PAYMENT_METHOD_LABELS` trong `status.ts`). Giao diện khách chọn COD hoặc VNPay (012).
 
 ## 7. Thời gian thực
 

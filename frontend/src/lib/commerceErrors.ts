@@ -7,7 +7,16 @@ import { messageFor, type ApiError } from "@/lib/errors"
  * contracts/error-messages.md). Hàm thuần; mã lạ rơi về `messageFor` của 003. Không bao giờ trả chuỗi rỗng.
  * Sửa chữ thì sửa ở mô-đun này.
  */
-export type CommerceContext = "browse" | "addToCart" | "editCart" | "placeOrder" | "cancelOrder"
+export type CommerceContext =
+  | "browse"
+  | "addToCart"
+  | "editCart"
+  | "placeOrder"
+  | "cancelOrder"
+  // 012 (contracts/error-messages-delta.md): lấy liên kết thanh toán, đọc trạng thái thanh toán, đường Mock.
+  | "payment"
+  | "paymentStatus"
+  | "mockPayment"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -35,6 +44,12 @@ const KNOWN_CODES = new Set([
   "RESTAURANT_SERVICE_UNAVAILABLE",
   "CART_STORE_UNAVAILABLE",
   "ORDER_CODE_EXHAUSTED",
+  // 012: payment-service (specs/011 contracts/payment-api.md)
+  "PAYMENT_NOT_FOUND",
+  "PAYMENT_NOT_ONLINE",
+  "PAYMENT_NOT_PENDING",
+  "PAYMENT_EXPIRED",
+  "PAYMENT_NOT_CONFIGURED",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -132,10 +147,71 @@ function placeOrderMessage(error: ApiError): string | undefined {
     default:
       break
   }
-  // `500`, `PAYMENT_METHOD_NOT_SUPPORTED` (không thể xảy ra vì giao diện chỉ gửi COD) và mã lạ: câu ngoài dự kiến.
+  // `500`, `PAYMENT_METHOD_NOT_SUPPORTED` (giao diện chỉ gửi COD hoặc VNPAY; mã này không còn phát ra) và mã lạ:
+  // câu ngoài dự kiến.
   if (error.status === 500 || error.code === "PAYMENT_METHOD_NOT_SUPPORTED") return UNEXPECTED
   if (error.code !== undefined && !KNOWN_CODES.has(error.code)) return UNEXPECTED
   return undefined
+}
+
+/** Lấy liên kết thanh toán (contracts/error-messages-delta.md mục 1). Câu không nói "đặt lại", "giỏ hàng" (SC-006). */
+function paymentMessage(error: ApiError): string | undefined {
+  if (error.kind === "network") return "Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm Thử lại"
+  if (error.kind === "timeout") return "Hệ thống phản hồi quá chậm. Bấm Thử lại"
+  switch (error.code) {
+    case "PAYMENT_NOT_FOUND":
+      return "Không tìm thấy thanh toán của đơn này."
+    case "PAYMENT_NOT_ONLINE":
+      return "Đơn này thanh toán khi nhận hàng, không cần thanh toán trực tuyến."
+    case "PAYMENT_NOT_PENDING":
+      return "Đơn này không còn chờ thanh toán (đơn đã được thanh toán hoặc đã hủy)."
+    case "PAYMENT_EXPIRED":
+      return "Đã quá hạn thanh toán của đơn này. Đơn sẽ tự hủy."
+    case "PAYMENT_NOT_CONFIGURED":
+      return "Cổng thanh toán đang bảo trì, vui lòng thử lại sau ít phút."
+    case "TOO_MANY_REQUESTS":
+    case "UNAUTHENTICATED":
+    case "FORBIDDEN":
+      return undefined
+    default:
+      break
+  }
+  if (error.status === 429) return undefined
+  if (error.status !== undefined && error.status >= 500) return UNEXPECTED
+  if (error.code !== undefined && !KNOWN_CODES.has(error.code)) return UNEXPECTED
+  return undefined
+}
+
+/** Đọc trạng thái thanh toán (mục 2). Mạng, hết giờ, 429, 5xx: câu của `messageFor`. */
+function paymentStatusMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "PAYMENT_NOT_FOUND":
+      return "Không tìm thấy thanh toán của đơn này."
+    case "FORBIDDEN":
+      return "Bạn không có quyền xem thanh toán này."
+    default:
+      return undefined
+  }
+}
+
+/** Đường Mock (mục 3). `404 NOT_FOUND` nghĩa là đường không tồn tại vì payment-service chạy chế độ vnpay. */
+function mockPaymentMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "NOT_FOUND":
+      return "Cổng thanh toán thử nghiệm không bật. Hệ thống đang dùng cổng thanh toán thật."
+    case "PAYMENT_NOT_FOUND":
+      return "Không tìm thấy thanh toán của đơn này."
+    case "PAYMENT_NOT_PENDING":
+      return "Giao dịch này đã được xử lý hoặc không còn chờ thanh toán."
+    case "PAYMENT_EXPIRED":
+      return "Giao dịch đã quá hạn thanh toán."
+    case "PAYMENT_NOT_ONLINE":
+      return "Đơn này thanh toán khi nhận hàng."
+    case "PAYMENT_NOT_CONFIGURED":
+      return "Cổng thanh toán thử nghiệm chưa được cấu hình."
+    default:
+      return undefined
+  }
 }
 
 function cancelOrderMessage(error: ApiError): string | undefined {
@@ -176,6 +252,15 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "cancelOrder":
       message = cancelOrderMessage(error)
+      break
+    case "payment":
+      message = paymentMessage(error)
+      break
+    case "paymentStatus":
+      message = paymentStatusMessage(error)
+      break
+    case "mockPayment":
+      message = mockPaymentMessage(error)
       break
   }
   if (message === undefined) {

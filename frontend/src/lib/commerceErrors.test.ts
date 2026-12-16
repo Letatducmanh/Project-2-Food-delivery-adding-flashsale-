@@ -253,3 +253,165 @@ describe("isRetryableOrderError (D105)", () => {
     }
   })
 })
+
+// ---- 012: thanh toán VNPay. Bảng câu: specs/012-giao-dien-thanh-toan/contracts/error-messages-delta.md mục 1–3.
+
+const PAYMENT_CODES = [
+  "PAYMENT_NOT_FOUND",
+  "PAYMENT_NOT_ONLINE",
+  "PAYMENT_NOT_PENDING",
+  "PAYMENT_EXPIRED",
+  "PAYMENT_NOT_CONFIGURED",
+] as const
+
+describe("commerceErrorMessage – lấy liên kết thanh toán (payment)", () => {
+  it("năm mã PAYMENT_*: mỗi mã một câu riêng, khác nhau và khác câu chung", () => {
+    const status: Record<(typeof PAYMENT_CODES)[number], number> = {
+      PAYMENT_NOT_FOUND: 404,
+      PAYMENT_NOT_ONLINE: 409,
+      PAYMENT_NOT_PENDING: 409,
+      PAYMENT_EXPIRED: 409,
+      PAYMENT_NOT_CONFIGURED: 503,
+    }
+    const messages = PAYMENT_CODES.map((code) => commerceErrorMessage(httpErr(status[code], code), "payment"))
+    expect(new Set(messages).size).toBe(5)
+    const generic = messageFor({ kind: "http", status: 409, code: "X" })
+    for (const m of messages) expect(m).not.toBe(generic)
+  })
+
+  it("câu đúng theo contract", () => {
+    expect(commerceErrorMessage(httpErr(404, "PAYMENT_NOT_FOUND"), "payment")).toBe(
+      "Không tìm thấy thanh toán của đơn này."
+    )
+    expect(commerceErrorMessage(httpErr(409, "PAYMENT_NOT_ONLINE"), "payment")).toBe(
+      "Đơn này thanh toán khi nhận hàng, không cần thanh toán trực tuyến."
+    )
+    expect(commerceErrorMessage(httpErr(409, "PAYMENT_NOT_PENDING", { details: { currentStatus: "PAID" } }), "payment")).toBe(
+      "Đơn này không còn chờ thanh toán (đơn đã được thanh toán hoặc đã hủy)."
+    )
+    expect(commerceErrorMessage(httpErr(409, "PAYMENT_EXPIRED"), "payment")).toBe(
+      "Đã quá hạn thanh toán của đơn này. Đơn sẽ tự hủy."
+    )
+    expect(commerceErrorMessage(httpErr(503, "PAYMENT_NOT_CONFIGURED"), "payment")).toBe(
+      "Cổng thanh toán đang bảo trì, vui lòng thử lại sau ít phút."
+    )
+  })
+
+  it("mạng và hết giờ: câu có nút Thử lại; 429: câu của messageFor", () => {
+    expect(commerceErrorMessage(network, "payment")).toBe(
+      "Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm Thử lại"
+    )
+    expect(commerceErrorMessage(timeout, "payment")).toBe("Hệ thống phản hồi quá chậm. Bấm Thử lại")
+    expect(commerceErrorMessage(httpErr(429, "TOO_MANY_REQUESTS"), "payment")).toBe(
+      messageFor({ kind: "http", status: 429, code: "TOO_MANY_REQUESTS" })
+    )
+  })
+
+  it("5xx và mã lạ: câu ngoài dự kiến", () => {
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), "payment")).toBe(
+      "Có lỗi ngoài dự kiến, vui lòng thử lại"
+    )
+    expect(commerceErrorMessage(httpErr(502, undefined), "payment")).toBe("Có lỗi ngoài dự kiến, vui lòng thử lại")
+    expect(commerceErrorMessage(httpErr(409, "SOMETHING_NEW"), "payment")).toBe(
+      "Có lỗi ngoài dự kiến, vui lòng thử lại"
+    )
+  })
+
+  it("401 và 403: câu chung", () => {
+    expect(commerceErrorMessage(httpErr(401, "UNAUTHENTICATED"), "payment")).toBe(
+      messageFor({ kind: "http", status: 401, code: "UNAUTHENTICATED" })
+    )
+    expect(commerceErrorMessage(httpErr(403, "FORBIDDEN"), "payment")).toBe("Bạn không có quyền thực hiện thao tác này")
+  })
+})
+
+describe("commerceErrorMessage – trạng thái thanh toán (paymentStatus)", () => {
+  it("404 PAYMENT_NOT_FOUND và 403 FORBIDDEN có câu riêng", () => {
+    expect(commerceErrorMessage(httpErr(404, "PAYMENT_NOT_FOUND"), "paymentStatus")).toBe(
+      "Không tìm thấy thanh toán của đơn này."
+    )
+    expect(commerceErrorMessage(httpErr(403, "FORBIDDEN"), "paymentStatus")).toBe(
+      "Bạn không có quyền xem thanh toán này."
+    )
+  })
+
+  it("mạng, hết giờ, 429, 5xx rơi về messageFor", () => {
+    expect(commerceErrorMessage(network, "paymentStatus")).toBe(messageFor({ kind: "network" }))
+    expect(commerceErrorMessage(timeout, "paymentStatus")).toBe(messageFor({ kind: "timeout" }))
+    expect(commerceErrorMessage(httpErr(429, "TOO_MANY_REQUESTS"), "paymentStatus")).toBe(
+      "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút"
+    )
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), "paymentStatus")).toBe(
+      messageFor({ kind: "http", status: 500, code: "INTERNAL_ERROR" })
+    )
+    expect(commerceErrorMessage(httpErr(503, undefined), "paymentStatus")).toBe(
+      messageFor({ kind: "http", status: 503 })
+    )
+  })
+
+  it("mã lạ không trả chuỗi rỗng", () => {
+    expect(commerceErrorMessage(httpErr(418, "SOMETHING_NEW"), "paymentStatus").trim().length).toBeGreaterThan(0)
+  })
+})
+
+describe("commerceErrorMessage – đường Mock (mockPayment)", () => {
+  it("404 NOT_FOUND: câu cổng thử nghiệm không bật", () => {
+    expect(commerceErrorMessage(httpErr(404, "NOT_FOUND"), "mockPayment")).toBe(
+      "Cổng thanh toán thử nghiệm không bật. Hệ thống đang dùng cổng thanh toán thật."
+    )
+  })
+
+  it("các mã PAYMENT_* có câu riêng của trang Mock", () => {
+    expect(commerceErrorMessage(httpErr(404, "PAYMENT_NOT_FOUND"), "mockPayment")).toBe(
+      "Không tìm thấy thanh toán của đơn này."
+    )
+    expect(commerceErrorMessage(httpErr(409, "PAYMENT_NOT_PENDING"), "mockPayment")).toBe(
+      "Giao dịch này đã được xử lý hoặc không còn chờ thanh toán."
+    )
+    expect(commerceErrorMessage(httpErr(409, "PAYMENT_EXPIRED"), "mockPayment")).toBe(
+      "Giao dịch đã quá hạn thanh toán."
+    )
+    expect(commerceErrorMessage(httpErr(409, "PAYMENT_NOT_ONLINE"), "mockPayment")).toBe(
+      "Đơn này thanh toán khi nhận hàng."
+    )
+    expect(commerceErrorMessage(httpErr(503, "PAYMENT_NOT_CONFIGURED"), "mockPayment")).toBe(
+      "Cổng thanh toán thử nghiệm chưa được cấu hình."
+    )
+  })
+
+  it("400 VALIDATION_ERROR, 500, mạng, hết giờ rơi về messageFor", () => {
+    expect(commerceErrorMessage(httpErr(400, "VALIDATION_ERROR"), "mockPayment")).toBe(
+      messageFor({ kind: "http", status: 400, code: "VALIDATION_ERROR" })
+    )
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), "mockPayment")).toBe(
+      messageFor({ kind: "http", status: 500, code: "INTERNAL_ERROR" })
+    )
+    expect(commerceErrorMessage(network, "mockPayment")).toBe(messageFor({ kind: "network" }))
+    expect(commerceErrorMessage(timeout, "mockPayment")).toBe(messageFor({ kind: "timeout" }))
+  })
+
+  it("NOT_FOUND ở ngữ cảnh khác không ra câu của cổng thử nghiệm", () => {
+    expect(commerceErrorMessage(httpErr(404, "NOT_FOUND"), "payment")).not.toContain("thử nghiệm")
+    expect(commerceErrorMessage(httpErr(404, "NOT_FOUND"), "paymentStatus")).not.toContain("thử nghiệm")
+  })
+})
+
+describe("commerceErrorMessage – thanh toán: không câu nào hứa đặt lại (SC-006)", () => {
+  it("không chứa 'giỏ hàng', 'đặt lại', 'mua lại' ở ba ngữ cảnh, mọi mã, mọi trạng thái", () => {
+    const contexts = ["payment", "paymentStatus", "mockPayment"] as const
+    const codes = [undefined, ...PAYMENT_CODES, "NOT_FOUND", "VALIDATION_ERROR", "FORBIDDEN", "TOO_MANY_REQUESTS", "INTERNAL_ERROR", "SOMETHING_NEW"]
+    const banned = [/giỏ hàng/i, /đặt lại/i, /mua lại/i]
+    for (const context of contexts) {
+      const all: string[] = [commerceErrorMessage(network, context), commerceErrorMessage(timeout, context)]
+      for (const code of codes) {
+        for (const status of [400, 403, 404, 409, 429, 500, 503]) {
+          all.push(commerceErrorMessage(httpErr(status, code), context))
+        }
+      }
+      for (const m of all) {
+        expect(m.trim().length).toBeGreaterThan(0)
+        for (const re of banned) expect(m).not.toMatch(re)
+      }
+    }
+  })
+})

@@ -335,7 +335,7 @@ Mọi sửa nằm trong các tệp trên; `tasks.md` liệt kê từng tệp th�
 
 ### D182. Phase, thứ tự và ngưỡng tách (yêu cầu bắt buộc 9)
 
-Chín Phase như plan.md mục "Phase triển khai". **Điểm cần quyết ở bước tasks**: ước lượng khoảng **80–95 task**; vượt ngưỡng khoảng 80 của `docs/cat-giam-pham-vi.md` mục 6A nguyên tắc 4 thì tách tại ranh P1/P2 (spec đã dự liệu). Mỗi Phase `npm test`, `npm run lint`, `npm run build` xanh (và `./mvnw -pl payment-service test` xanh ở Phase có đổi backend) rồi **commit riêng** (sinh viên tự commit; không `git add -A`). Không tự chạy implement.
+Tám Phase như plan.md mục "Phase triển khai". **Điểm cần quyết ở bước tasks**: ước lượng khoảng **80–95 task**; vượt ngưỡng khoảng 80 của `docs/cat-giam-pham-vi.md` mục 6A nguyên tắc 4 thì tách tại ranh P1/P2 (spec đã dự liệu). Mỗi Phase `npm test`, `npm run lint`, `npm run build` xanh (và `./mvnw -pl payment-service test` xanh ở Phase có đổi backend) rồi **commit riêng** (sinh viên tự commit; không `git add -A`). Không tự chạy implement.
 
 ### D183. Không đổi và không thêm
 
