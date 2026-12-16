@@ -577,22 +577,22 @@ export default function DevComponentsPage() {
         </Sample>
         <div className="grid grid-cols-2 items-start gap-4">
           <Sample label="Đang hoàn tiền" className="flex flex-col items-stretch gap-2">
-            <RefundCard view={{ kind: "pending", amount: 129000, lateExplanation: false }} orderCode="DH-2612160061" />
+            <RefundCard view={{ kind: "pending", amount: 129000, lateExplanation: false }} orderCode="DH2612160061" />
           </Sample>
           <Sample label="Đã hoàn tiền" className="flex flex-col items-stretch gap-2">
-            <RefundCard view={{ kind: "success", amount: 129000, lateExplanation: false }} orderCode="DH-2612160061" />
+            <RefundCard view={{ kind: "success", amount: 129000, lateExplanation: false }} orderCode="DH2612160061" />
           </Sample>
           <Sample label="Chưa hoàn được (chỉ chữ, không liên kết)" className="flex flex-col items-stretch gap-2">
-            <RefundCard view={{ kind: "failed", amount: 129000, lateExplanation: false }} orderCode="DH-2612160061" />
+            <RefundCard view={{ kind: "failed", amount: 129000, lateExplanation: false }} orderCode="DH2612160061" />
           </Sample>
           <Sample label="Thanh toán đến muộn, đang hoàn" className="flex flex-col items-stretch gap-2">
-            <RefundCard view={{ kind: "pending", amount: 129000, lateExplanation: true }} orderCode="DH-2612160061" />
+            <RefundCard view={{ kind: "pending", amount: 129000, lateExplanation: true }} orderCode="DH2612160061" />
           </Sample>
           <Sample label="Thanh toán đến muộn, đã hoàn" className="flex flex-col items-stretch gap-2">
-            <RefundCard view={{ kind: "success", amount: 129000, lateExplanation: true }} orderCode="DH-2612160061" />
+            <RefundCard view={{ kind: "success", amount: 129000, lateExplanation: true }} orderCode="DH2612160061" />
           </Sample>
           <Sample label="Lỗi tải thông tin hoàn tiền" className="flex flex-col items-stretch gap-2">
-            <RefundCard view={{ kind: "none", amount: 0, lateExplanation: false }} orderCode="DH-2612160061" loadError />
+            <RefundCard view={{ kind: "none", amount: 0, lateExplanation: false }} orderCode="DH2612160061" loadError />
           </Sample>
         </div>
       </Section>

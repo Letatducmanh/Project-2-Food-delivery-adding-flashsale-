@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronRight, CircleCheck, CircleX, RefreshCw, SearchX, TriangleAlert } from "lucide-react"
 import { Link, useParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
@@ -126,6 +126,16 @@ function OrderDetailView({ order, refreshFailed, onRefresh }: { order: OrderDeta
     refund.kind === "none" &&
     paymentNotCharged(payment.data)
   const polling = orderPollInterval(order.status) !== false
+  // Đơn VNPAY tự sang trạng thái cuối khi khách đang xem (hết hạn thanh toán, quán không xác nhận...): hỏi lại payments đúng một lần
+  // ngay lúc đó để câu "chưa bị trừ tiền" và khối "Hoàn tiền" hiện ra mà không chờ nhịp sau hay tải lại trang. Không thêm vòng thăm dò:
+  // nhịp 5 giây vẫn do `pollMs` và `alsoPollWhile` ở trên quyết. Mở trang khi đơn đã cuối thì không hỏi thêm (đã có lần tải đầu).
+  const orderIsFinal = !polling
+  const wasFinal = useRef(orderIsFinal)
+  const refetchPayment = payment.refetch
+  useEffect(() => {
+    if (orderIsFinal && !wasFinal.current && isVnpay) void refetchPayment()
+    wasFinal.current = orderIsFinal
+  }, [orderIsFinal, isVnpay, refetchPayment])
 
   function openDialog() {
     cancel.reset()

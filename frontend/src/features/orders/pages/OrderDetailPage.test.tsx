@@ -563,3 +563,78 @@ describe("OrderDetailPage cụm E: hoàn tiền (012, D176)", () => {
     expect(paymentCalls()).toHaveLength(1)
   })
 })
+
+// Sửa sau khi chụp ảnh (ket-qua.md mục 14): đơn tự chuyển sang trạng thái cuối khi khách đang xem thì hỏi lại payments
+// đúng một lần ngay lúc đó (không thêm vòng thăm dò), để câu "chưa bị trừ tiền" và khối "Hoàn tiền" hiện ra mà không chờ nhịp sau.
+describe("OrderDetailPage cụm F: đơn tự sang trạng thái cuối khi đang xem", () => {
+  const timedOut = orderBody("CANCELLED", { cancelReason: "PAYMENT_TIMEOUT", cancelledAt: "2026-12-16T02:11:00Z" })
+  const confirmTimedOut = orderBody("CANCELLED", { cancelReason: "CONFIRMATION_TIMEOUT", cancelledAt: "2026-12-16T02:11:00Z", paymentStatus: "PAID" })
+  const waitingConfirm = orderBody("PENDING_CONFIRMATION", { paymentStatus: "PAID", confirmRemainingSeconds: 500 })
+  const paidNoRefund = paymentBody("PAID", null, { paidAt: "2026-12-16T02:03:00Z" })
+  const refunded = paymentBody("REFUNDED", null, {
+    paidAt: "2026-12-16T02:03:00Z",
+    refundedAt: "2026-12-16T02:12:00Z",
+    refund: { status: "SUCCESS", reason: "CONFIRMATION_TIMEOUT" },
+  })
+  const refundRegion = () => screen.queryByRole("region", { name: "Hoàn tiền" })
+  const NOT_CHARGED = "Đơn đã bị hủy và bạn chưa bị trừ tiền."
+
+  it("PAYMENT_TIMEOUT: nhịp 5 giây đơn sang CANCELLED, payments còn PENDING (chậm): hỏi lại một lần ngay, câu 'chưa bị trừ tiền' hiện, không có vòng thăm dò mới", async () => {
+    setup({
+      order: (nth) => (nth === 1 ? ok(orderBody("PENDING_PAYMENT")) : ok(timedOut)),
+      // lần 1: còn 4 giây; lần 2 (cùng nhịp với đơn): server chưa kịp ghi hủy; lần 3 trở đi: CANCELLED
+      payment: (nth) => (nth === 1 ? ok(paymentBody("PENDING", 4)) : nth === 2 ? ok(paymentBody("PENDING", 0)) : ok(paymentBody("CANCELLED", null))),
+    })
+    await advance(200)
+    expect(screen.queryByText(NOT_CHARGED)).toBeNull()
+    await advance(5200)
+    expect(cancelButton()).toBeNull() // đơn đã sang CANCELLED
+    expect(screen.getByText(NOT_CHARGED)).toBeTruthy()
+    expect(paymentCalls()).toHaveLength(3)
+    await advance(30_000)
+    expect(paymentCalls()).toHaveLength(3) // payments đã CANCELLED, không còn lý do hỏi
+  })
+
+  it("CONFIRMATION_TIMEOUT sau khi đã trả: khối 'Hoàn tiền' hiện ngay khi đơn sang CANCELLED, không cần tải lại", async () => {
+    setup({
+      order: (nth) => (nth === 1 ? ok(waitingConfirm) : ok(confirmTimedOut)),
+      payment: ok(paidNoRefund), // payments chưa có lệnh hoàn: khối suy ra từ đơn CANCELLED + PAID
+    })
+    await advance(200)
+    expect(refundRegion()).toBeNull()
+    await advance(5200)
+    expect(within(refundRegion() as HTMLElement).getByText("Đang hoàn tiền")).toBeTruthy()
+    expect(screen.getByText("Hệ thống đang hoàn 105.000₫ về phương thức bạn đã thanh toán.")).toBeTruthy()
+  })
+
+  it("CONFIRMATION_TIMEOUT sau khi đã trả: hỏi lại payments một lần ngay khi đơn sang CANCELLED, 'Đã hoàn tiền' hiện không chờ nhịp sau", async () => {
+    setup({
+      order: (nth) => (nth === 1 ? ok(waitingConfirm) : ok(confirmTimedOut)),
+      payment: (nth) => (nth === 1 ? ok(paidNoRefund) : ok(refunded)),
+    })
+    await advance(200)
+    expect(paymentCalls()).toHaveLength(1) // đơn chờ quán xác nhận: payments chỉ hỏi một lần
+    await advance(5200)
+    expect(within(refundRegion() as HTMLElement).getByText("Đã hoàn tiền")).toBeTruthy()
+    expect(paymentCalls()).toHaveLength(2)
+    await advance(30_000)
+    expect(paymentCalls()).toHaveLength(2) // lệnh hoàn đã cuối
+  })
+
+  it("đơn COD tự sang CANCELLED khi đang xem: không gọi payment-service", async () => {
+    setup({
+      order: (nth) => (nth === 1 ? ok(orderBody("PENDING_CONFIRMATION", { paymentMethod: "COD", confirmRemainingSeconds: 500 })) : ok(orderBody("CANCELLED", { paymentMethod: "COD", cancelReason: "CONFIRMATION_TIMEOUT", cancelledAt: "2026-12-16T02:11:00Z" }))),
+    })
+    await advance(5200)
+    expect(cancelButton()).toBeNull()
+    expect(paymentCalls()).toHaveLength(0)
+  })
+
+  it("mở trang khi đơn đã ở trạng thái cuối: không hỏi thêm lần nào (chỉ lần tải đầu)", async () => {
+    setup({ order: ok(timedOut), payment: ok(paymentBody("CANCELLED", null)) })
+    await advance(200)
+    expect(screen.getByText(NOT_CHARGED)).toBeTruthy()
+    await advance(20_000)
+    expect(paymentCalls()).toHaveLength(1)
+  })
+})
