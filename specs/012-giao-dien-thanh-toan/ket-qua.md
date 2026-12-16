@@ -2,6 +2,18 @@
 
 Ngày bắt đầu: 2026-12-16. Nhánh: `012-giao-dien-thanh-toan`. Tệp này ghi số đo và kết quả theo từng task của `tasks.md`; mục nào chưa kiểm thì ghi "chưa kiểm".
 
+## Tóm tắt (hoàn thiện ở T077, 2026-12-17)
+
+Tính năng 012 thêm giao diện thanh toán VNPay cho khách hàng: chọn VNPay khi đặt hàng, cổng giả lập (Mock), trang kết quả, đơn chờ thanh toán trong "Đơn của tôi" và chi tiết đơn, khối hoàn tiền. Backend chỉ đổi đúng hai chỗ đã chốt (đường nhỏ của Mock ở payment-service và trường `paymentRemainingSeconds`); Gateway, order-service, database và các hợp đồng cũ không đổi, không thêm gói npm, không có migration mới.
+
+- **Số test**: frontend 542 → **921** (+379, 34 → 57 tệp), payment-service 560 → **623** (+63). Lint 0 cảnh báo, `tsc` sạch, build đạt (mục 16.1).
+- **Kiểm ở backend thật**: `smoke-011.ps1` 44/44 và 70/70, `smoke-012.ps1` 26/26 (Mock) và 12/12 (`-ExpectNoMock`); đột biến duy nhất M1 làm 28 trên 40 test đỏ và hoàn nguyên đúng mã băm (mục 16.2, 16.3).
+- **Tiêu chí thành công SC-001 đến SC-012**: **12 đạt, 0 chưa đạt, 0 chưa kiểm** (ở T077 SC-006 còn "chưa kiểm"; T081 đã chạy kiểm tĩnh chữ cấm, 0 vi phạm, xem mục 18). Bằng chứng từng tiêu chí ở mục 16.4.
+- **Ảnh chụp**: 33 ảnh 1280×800 ở `anh/`, đã mở xem từng ảnh, sinh viên đã duyệt (T074). Điểm lệch so với ảnh tham chiếu ở mục 16.6.
+- **Hạn chế đã biết**: tám điểm của D184 ở mục 16.5.
+- **Kiểm cuối** (T079 đến T081, mục 18): payment-service 623 test, frontend 921 test, lint 0, build đạt, `git diff` của `package.json` rỗng; `docs/tien-do-thiet-ke-csdl.md` đã có mục 22.
+- Mục 16.7 ghi các chỗ hai mục của tệp này không khớp nhau hoặc đã lỗi thời. Kết quả đối chiếu `speckit-converge` (T078) ở mục 17.
+
 ## 1. Mốc xanh trước khi làm
 
 ### 1.1 Frontend (T004, 2026-12-16)
@@ -525,3 +537,229 @@ docker compose exec -T postgres psql -U payment_svc -d payment_db -c "DELETE FRO
 ```
 
 Cấu hình dịch vụ lúc kết thúc: order-service `3m/10s/7m`; payment-service `mock` + `accept` (khóa của cửa sổ này, độ dài 32). Chưa commit, chưa `git add`. T074, T076 để sinh viên; T077 chưa làm.
+
+## 16. Tổng hợp cho Chương 4 (T077, 2026-12-17)
+
+Mục này gom số đo đã ghi ở các mục trên. Mọi con số lấy nguyên từ mục nguồn, không làm tròn lại; chỗ nào chưa kiểm hoặc chỉ có bằng chứng một phần thì nói rõ. Ở lượt T077 không chạy lại test, smoke, docker hay seed.
+
+### 16.1 Mốc xanh trước và sau, số test qua từng phase
+
+**Frontend** (lệnh ở `frontend/`: `npm test`, `npm run lint`, `npm run build`, `npx tsc -p tsconfig.app.json --noEmit`):
+
+| Mốc | Số test | Số tệp test | Lint | Build | Nguồn |
+|-----|---------|-------------|------|-------|-------|
+| Trước khi làm (T004) | **542** | 34 | 0 lỗi | đạt | mục 1.1 |
+| Sau Phase 2 (T034) | **697** (+155) | 43 | 0 lỗi, 0 cảnh báo | đạt | mục 2.1 |
+| Sau Phase 3 (T044) | **775** (+78) | 49 | 0 cảnh báo | đạt | mục 4 |
+| Sau Phase 4 (T056) | **861** (+86) | 56 | 0 cảnh báo | đạt | mục 7 |
+| Sau sửa nhỏ "payments tự khỏi sau lỗi đầu" | **878** (+17) | 56 | 0 cảnh báo | đạt | mục 9 |
+| Sau Phase 5 (T061) | **916** (+38) | 57 | 0 cảnh báo | đạt | mục 10 |
+| Sau sửa "chưa bị trừ tiền" (2026-12-17) | **921** (+5) | 57 | 0 cảnh báo | đạt | mục 14 |
+
+Tổng tăng 542 → 921 là 379 test. Ở mọi mốc `git diff --stat frontend/package.json frontend/package-lock.json` rỗng (không thêm gói npm; ghi ở T004 và T034). Ghi chú về độ ổn định: ba lần (mục 4, mục 9 điểm 6, mục 10 điểm 6) có ca hết thời gian chờ 5 giây của Vitest khi máy đang bận (ca của hook có chờ thử lại thật 1 giây cộng 2 giây); chạy riêng và chạy lại cả bộ đều xanh, ca duy nhất bị đặt trần 30 giây ở mục 10. Chưa tìm thấy ca nào của 012 là nguyên nhân.
+
+**Backend payment-service** (`.\mvnw.cmd -pl payment-service -am test`, Docker Desktop bật cho Testcontainers):
+
+| Mốc | Số test | Lỗi | Lỗi chạy | Bỏ qua | Nguồn |
+|-----|---------|-----|----------|--------|-------|
+| Trước (T005) | **560** (49 tệp báo cáo) | 0 | 0 | 3 | mục 1.2 |
+| Sau (T023) | **623** (+63) | 0 | 0 | 3 (cùng ba ca đã bỏ qua từ trước) | mục 2.2 |
+
+Tăng 63 = 13 (`PaymentRemainingSecondsTest`) + 4 (`findLatestPending`) + 37 (`MockPaymentControllerTest`) + 1 (`MockPaymentNotConfiguredTest`) + 4 (`MockPaymentServiceStructureTest`) + 3 (`MockEndpointAbsentWhenVnpayTest`) + 1 (`PaymentConfigDefaultsTest`). Con số 623 là của lần chạy ở T023; chưa chạy lại sau Phase 1 (việc của T081).
+
+### 16.2 Kết quả T024 (EXPLAIN) và T025 (đột biến M1)
+
+**T024 – `findLatestPending`** (Testcontainers PostgreSQL 16; 30.000 dòng `payment_transactions` của 2.000 thanh toán, mỗi thanh toán 15 giao dịch, một phần ba `PENDING`, đã `ANALYZE`): kế hoạch dùng `Index Scan using idx_payment_transactions_payment` với điều kiện `payment_id`, lọc `status = 'PENDING'`, rồi `Incremental Sort` theo `created_at DESC, id DESC` và `Limit 1`; thực thi **0,047 ms, 11 buffer**; không quét tuần tự. Kết luận: không cần chỉ mục mới, **không cần migration `V5`**. Test tạm đã xóa.
+
+**T025 – đột biến M1** (`ConditionalOnMockPayment.java`, dòng 20, `havingValue = "mock"` đổi thành `"vnpay"`; một đột biến duy nhất cho điều kiện "đường Mock chỉ tồn tại khi `PAYMENT_PROVIDER=mock`"):
+
+| Bước | Kết quả |
+|------|---------|
+| Mã băm trước | `7071628c11358aff8c3bebfe97b863f5ae6c99cf` |
+| Mã băm lúc đột biến | `0c1930eee298c992ab3b5b62294db01dfabf999d` |
+| Chạy `MockPaymentControllerTest` và `MockEndpointAbsentWhenVnpayTest` | 40 test, **28 đỏ** (26 ở `MockPaymentControllerTest`, 2 ở `MockEndpointAbsentWhenVnpayTest`); không ca nào sống sót |
+| Mã băm sau hoàn nguyên | `7071628c11358aff8c3bebfe97b863f5ae6c99cf` (bằng mã băm trước) |
+| Chạy lại | 40 test, 0 lỗi, `BUILD SUCCESS` |
+
+### 16.3 Smoke ở backend thật
+
+Cấu hình: các dịch vụ chạy bằng `docker compose --profile gateway`; order-service `ORDER_PAYMENT_TIMEOUT=3m`, `ORDER_PAYMENT_GRACE=10s`, `ORDER_CONFIRM_TIMEOUT=7m`; payment-service `PAYMENT_PROVIDER=mock`, `PAYMENT_MOCK_REFUND_MODE=accept` (chi tiết ở mục 12). Mọi lần chạy đều đạt, không bước nào trượt.
+
+| Script và chế độ | Lệnh (không kèm bí mật) | Kết quả | Thời gian | Số đo chính |
+|------------------|--------------------------|---------|-----------|-------------|
+| `smoke-011.ps1`, chế độ mock, lần 1 | `scripts/smoke-011.ps1` (V0 đến V8) | **44/44** | 32 giây | liên kết thanh toán lần đầu 2,7 giây; IPN thành công đến `PENDING_CONFIRMATION` 1,0 giây; IPN thất bại đến `CANCELLED` 1,1 giây; hoàn tiền sau khi quán từ chối 1,9 giây, sau tiền về muộn 1,1 giây |
+| `smoke-011.ps1`, chế độ mock, `-Expiry` | `scripts/smoke-011.ps1 -Expiry -PaymentTimeoutSeconds 180 -ConfirmTimeoutSeconds 420` (V0 đến V9) | **70/70** | 471 giây | V9a: hạn thanh toán đến `CANCELLED` **16,8 giây** (cận 35 giây); V9b: đã trả, quán không xác nhận đến `CANCELLED` 3,0 giây rồi hoàn tiền 1,0 giây (cận 25 và 20 giây); V9c: đơn COD quá hạn xác nhận 2,2 giây (cận 25 giây); V9d: quán xác nhận kịp, sau hạn 15,7 giây vẫn `CONFIRMED`, `PAID` |
+| `smoke-011.ps1`, chế độ container (T067) | không chạy riêng, dựa trên hai lần chạy ở trên | đạt theo T066 | không áp dụng | xem mục 16.7 điểm 2 |
+| `smoke-012.ps1`, `PAYMENT_PROVIDER=mock` | `scripts/smoke-012.ps1` (V0 đến V6) | **26/26** | 21 giây | `paymentRemainingSeconds` 178 giây (hạn 180 giây), sau 3 giây còn 174 giây; đơn COD có trường và bằng `null`; `mock-result SUCCESS` đến `PENDING_CONFIRMATION` 0,3 giây; `FAILED` đến `CANCELLED` 1,0 giây; lần hai trả 409 `PAYMENT_NOT_PENDING`; khách khác nhận 404 `PAYMENT_NOT_FOUND` |
+| `smoke-012.ps1`, `PAYMENT_PROVIDER=vnpay` (khóa và mã đơn vị giả, không gọi VNPay thật) | `scripts/smoke-012.ps1 -ExpectNoMock` (V0 và V7) | **12/12** | 10 giây | `mock-result` của chủ đơn trả 404 mã `NOT_FOUND`; payments vẫn `PENDING` |
+
+Kết quả `smoke-011.ps1` khớp `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md` (cùng bộ bước V0 đến V9, không chỗ nào lệch), tức hợp đồng cũ của 011 vẫn đúng sau thay đổi của 012. Ngoài hai smoke, `seed-payment-states.ps1` chạy hai lần (lần 1 với `PAYMENT_MOCK_REFUND_MODE=fail`, lần 2 với `accept`): mỗi lần 32 bước, 0 trượt, `PENDING_PAYMENT` 2, `PENDING_CONFIRMATION` 1, `CANCELLED` 4 (mục 13).
+
+### 16.4 Bảng tiêu chí thành công SC-001 đến SC-012
+
+Tiêu chí lấy đúng từ `spec.md` (mục "Measurable Outcomes"), rút gọn lời. Cột kết quả chỉ có ba giá trị: đạt, chưa đạt, chưa kiểm. "Mục" là mục của tệp này; "T..." là task của `tasks.md`.
+
+| SC | Tiêu chí | Kết quả | Bằng chứng |
+|----|----------|---------|------------|
+| SC-001 | Với dữ liệu mẫu và chế độ Mock, người dùng đã đăng nhập đi từ trang đặt hàng đến "Thanh toán thành công" kèm đúng mã đơn và số tiền trong **dưới 2 phút**, không cần hỏi ai | **đạt** | T045 (mục 6): sinh viên kiểm tay P1, đi hết luồng đặt VNPay, trang Mock, kết quả thành công, **dưới 1 phút** theo đo tay (chưa có số giây chính xác, cận là 2 phút). Phần backend: `smoke-012` V3, `mock-result SUCCESS` đến `PENDING_CONFIRMATION` 0,3 giây (mục 16.3). Mã đơn và số tiền đúng: ảnh `12-ket-qua-thanh-cong`, bảng T075 (mục 15) |
+| SC-002 | 100% số tiền ở trang đặt hàng, kết quả, Đơn của tôi, chi tiết đơn khớp con số server trả; giao diện không tự cộng, trừ, nhân tiền | **đạt** | T075 (mục 15): bắt thân JSON của server và so từng con số bằng chương trình, không dựa vào ảnh; **13 hàng, 0 chỗ lệch** (giỏ hàng, đặt hàng gồm nút "Thanh toán qua VNPay", trang Mock, kết quả đang xác nhận, thất bại và hai đơn đã hoàn, danh sách 10 hàng cùng nút "Thanh toán", chi tiết đơn chờ thanh toán, hoàn tiền "Đã hoàn tiền" và "Chưa hoàn được"). Giới hạn: trạng thái "Đang hoàn tiền" (ảnh 30, 31) không được đối chiếu bằng chương trình ở T075 vì lệnh hoàn đã sang trạng thái cuối; chỉ đối chiếu gián tiếp (cùng số tiền với đơn tương ứng) |
+| SC-003 | Trang kết quả hiển thị đúng cho bốn kết cục (thành công, thất bại, hết hạn, chờ quá giới hạn) và "không xác định được đơn"; đổi hay giả mạo tham số `vnp_` **không đổi** nội dung trong 100% lần thử | **đạt** | Test: `PaymentResultPage.test.tsx` (25 test; gồm "bỏ qua vnp_*: địa chỉ báo thành công nhưng payments trả FAILED vẫn 'Thanh toán không thành công'", các ca PAID, FAILED, hết hạn, hết 60 giây, không có mã đơn) và `resultView.test.ts`. Ảnh: 10 (đang xác nhận), 11 (chờ quá 60 giây), 12 (thành công), 13 (thất bại), 17 (hết hạn), 15 (không xác định được đơn), 14 (địa chỉ có `vnp_ResponseCode=00` mà nội dung giống hệt ảnh 13). T045: sinh viên sửa tay `vnp_*` trên địa chỉ, nội dung không đổi. Giới hạn: số lần thử giả mạo là ít (một test, một ảnh, kiểm tay của sinh viên), không có thử hàng loạt |
+| SC-004 | Sau khi backend ghi nhận thanh toán, trang kết quả đang mở hiện "Thanh toán thành công" trong **10 giây**; IPN trễ quá giới hạn thì có thông báo hết giới hạn, không quay vô hạn; tab ẩn không gửi yêu cầu nào | **đạt** | Backend ghi nhận nhanh: IPN thành công đến `PENDING_CONFIRMATION` 1,0 giây (`smoke-011`), 0,3 giây (`smoke-012`). Trang hỏi payments mỗi 2 giây (test "PENDING: hỏi payments mỗi 2 giây"). Ảnh `12b` chụp 3,5 giây sau khi bấm thanh toán đã hiện "Thanh toán thành công" (huy hiệu đơn còn "Chờ thanh toán" vì đơn làm mới 5 giây, đúng thiết kế). Hết giới hạn: test "hết 60 giây: 'Chưa xác nhận được thanh toán' + 'Kiểm tra lại', dừng hỏi định kỳ" và ảnh 11. Tab ẩn: test "tab ẩn: không gửi payments; tab hiện lại: hỏi ngay". Ngân sách: tối đa 0,7 yêu cầu mỗi giây ở trang kết quả (test). Giới hạn: không đo đầu cuối "10 giây" bằng đồng hồ trong trình duyệt; kết luận dựa trên các số thành phần ở trên |
+| SC-005 | Bấm "Thanh toán" hay nút đặt VNPay nhiều lần chỉ tạo **một** đơn và **một** yêu cầu lấy liên kết mỗi lần chờ; "Thử lại" không tạo đơn thứ hai | **đạt** | Test đếm số lời gọi: `CheckoutPage.test.tsx` "bấm nhiều lần chỉ tạo một đơn và một payment-link"; `PayButton.test.tsx` "bấm nhiều lần khi đang chờ vẫn một POST"; `PaymentStartPanel.test.tsx` "dưới StrictMode chỉ gửi đúng một POST payment-link" và "failed thử lại được (503): 'Thử lại' chỉ gọi lại payment-link, không đặt đơn mới"; `useStartPayment.test.tsx` "gọi start nhiều lần liên tiếp: chỉ một POST". Kiểm tay T076: `payment-link` trả liên kết đúng một lần (sinh viên báo đạt). Giới hạn: chưa đếm số đơn trong database sau khi bấm nhiều lần trên trình duyệt thật |
+| SC-006 | Rà soát toàn bộ chữ trên các trạng thái mới: 0 chỗ hứa "đặt lại từ giỏ hàng", 0 liên kết hay kênh hỗ trợ, 0 chỗ hứa thời gian hoàn tiền, 0 chỗ nêu cứng số phút của hạn; mỗi mã lỗi mới trong năm mã `PAYMENT_*` có câu tiếng Việt riêng | **đạt** (đổi từ "chưa kiểm" ở T077; xem mục 18.4) | Kiểm tĩnh T081 (a) chạy ở mục 18.3: `grep` chữ cấm ở `features/payments`, `features/orders`, `layouts` (không tính test) khớp 12 dòng, phân loại **4 chú thích mã, 8 chữ 009 của `CheckoutPage.tsx` (giỏ hàng, không thuộc luồng thanh toán), 0 vi phạm**. Test chữ cấm theo trạng thái: `PaymentResultPage.test.tsx` ("FAILED: … không chữ cấm (SC-006)" và "không trạng thái nào có nút thanh toán hay chữ cấm"), `OrderDetailPage.test.tsx` ("không có chữ cấm (SC-006) và không nêu cứng số phút"), `OrdersPage.test.tsx` ("không có chữ cấm ở hàng chờ (SC-006) …"). Năm mã `PAYMENT_*`: `lib/commerceErrors.test.ts`, test "năm mã PAYMENT_*: mỗi mã một câu riêng, khác nhau và khác câu chung". Ảnh 32 và 33: khối "Chưa hoàn được" không có liên kết, nút, `mailto:` hay `tel:` (mục 13). Giới hạn: `grep` chỉ phủ ba thư mục và các từ khóa đã liệt kê; câu sai nghĩa mà không chứa từ khóa thì chỉ các test theo trạng thái bắt được |
+| SC-007 | Đơn chờ thanh toán quá hạn không còn nút "Thanh toán" ngay khi đồng hồ về 0 và tự chuyển "Đã hủy" / "Quá hạn thanh toán" trong khoảng ân hạn cộng nhịp quét, khách không cần thao tác (đo bằng chế độ hạn ngắn của `smoke-011`) | **đạt** | Backend: `smoke-011 -Expiry` V9a, hạn thanh toán đến `CANCELLED` (`PAYMENT_TIMEOUT`) **16,8 giây**, cận 35 giây (ân hạn 10 giây cộng nhịp quét 10 giây cộng 10 giây cộng dung sai 5 giây), cấu hình 3 phút, 10 giây, 7 phút (mục 12, 16.3). Giao diện: test "đồng hồ về 0 khi đang xem: 'Thanh toán' biến mất" ở `OrdersPage.test.tsx` và `OrderDetailPage.test.tsx`, `PaymentCountdown.test.tsx`; ảnh 23 (đồng hồ về 0, nút "Thanh toán" ẩn, còn "Hủy đơn"); ảnh 24 sau sửa (mục 14): đơn tự hủy ngay trên trang, câu "chưa bị trừ tiền" hiện cùng lần quan sát với "Đã hủy" (chênh dưới 150 ms) |
+| SC-008 | Đơn VNPAY bị hủy sau khi đã trả (quán từ chối, khách hủy, quán không xác nhận kịp, thanh toán đến muộn): khối "Hoàn tiền" đúng ba trạng thái (đang hoàn, đã hoàn, chưa hoàn được) khớp lệnh hoàn thật ở backend trong 100% kịch bản kiểm; đơn COD và đơn chưa nhận thanh toán không có khối này | **đạt** (có giới hạn về kịch bản) | Dữ liệu thật qua Mock (`seed-payment-states.ps1`, `PAYMENT_MOCK_REFUND_MODE=fail` rồi `accept`): "Đang hoàn tiền" (ảnh 30 quán từ chối, 31 thanh toán đến muộn), "Chưa hoàn được" (ảnh 32, 33), "Đã hoàn tiền" (ảnh 34, 35); số tiền khớp `amount` ở mục 15. Test: `RefundCard.test.tsx` 17 ca (mục 10), `OrderDetailPage.test.tsx` cụm E 16 ca và cụm F 5 ca (mục 14, gồm `CONFIRMATION_TIMEOUT`); đơn COD không gọi payment-service (test); đơn chưa nhận thanh toán không có khối, chỉ có câu "chưa bị trừ tiền" (mục 10, bảng trạng thái). Giới hạn: kịch bản "quán không xác nhận kịp" (`CONFIRMATION_TIMEOUT`) kiểm bằng test của giao diện (mục 14) và `smoke-011` V9b ở backend, chưa có ảnh trình duyệt với dữ liệu thật; kịch bản "khách hủy sau khi đã trả" không có trong bộ seed (seed (d) là khách hủy khi chưa trả) nên chưa kiểm riêng |
+| SC-009 | Tìm trong mã giao diện, nhật ký chạy kiểm thử và tệp kiểm thử không thấy liên kết thanh toán thật; trình duyệt không lưu liên kết ở `localStorage` hay `sessionStorage` | **đạt theo kiểm tay của sinh viên (T076)**, cộng bằng chứng tự động | Kiểm tay T076 (sinh viên báo đạt): `sessionStorage` chỉ có khóa `giaodoan.payment.pendingOrder.v1`, `payment-link` trả liên kết đúng một lần, Console không in liên kết. Tự động: `frontend/src/features/payments/paymentUrlHygiene.test.ts` 9 test (T033; chèn tạm tệp vi phạm thì 3 test đỏ, xóa thì xanh), `NoSecretLeakTest` 5/5 (T021, T022; quét cả tệp Git theo dõi lẫn tệp mới, đủ bốn phương thức và ca "vòng đầy đủ"), ca (f) của `MockPaymentControllerTest` khẳng định khóa ký, `vnp_SecureHash` và `paymentUrl` không có trong phản hồi, nhật ký, cột văn bản của database. Ghi chú: công cụ Playwright dùng để chụp ảnh một vài lần hiện địa chỉ trang Mock (có tham số `vnp_*` của cổng giả lập, khóa giả) trong kết quả của công cụ; địa chỉ đó không được chép vào tệp nào (mục 13, 15) |
+| SC-010 | Mỗi trang và trạng thái mới có ảnh chụp thật ở khoảng 1280px, đã mở xem từng tấm, sinh viên duyệt | **đạt** | 33 tệp PNG 1280×800 ở `specs/012-giao-dien-thanh-toan/anh/` (mục 13, 14), phủ đủ danh sách của SC-010: đặt hàng chọn VNPay (01), đang chuẩn bị (02, 03), lỗi lấy liên kết (04, 05, 06), Mock (07, 08), kết quả đủ trạng thái (10 đến 17), Đơn của tôi (20), chi tiết đơn chờ thanh toán (21), hộp thoại hủy (22), đơn quá hạn (23, 24, 24b), thất bại (25), đã trả (26), hoàn tiền ba trạng thái (30 đến 35), trang dev (40). Mọi ảnh đã mở xem bằng công cụ đọc ảnh và ghi nhận xét (mục 13; ảnh 24 mới ở mục 14). Sinh viên duyệt: ô T074 đã tick `[X]`. Ảnh dùng phản hồi giả có `(phan-hoi-gia)` trong tên |
+| SC-011 | Khi `PAYMENT_PROVIDER=vnpay` đường Mock không tồn tại (kiểm bằng test và một đột biến thủ công); khi `mock`, hai kịch bản thành công và thất bại đều đi qua luồng IPN có chữ ký | **đạt** | Test: `MockEndpointAbsentWhenVnpayTest` 3 test (404 `NOT_FOUND`, ngữ cảnh không có controller và service Mock). Đột biến M1: 28 trên 40 test đỏ, hoàn nguyên đúng mã băm, chạy lại xanh (mục 16.2). Thật: `smoke-012 -ExpectNoMock` 12/12, `mock-result` trả 404 `NOT_FOUND`, payments vẫn `PENDING`. Chế độ mock: `MockPaymentControllerTest` 37 ca (các ca luồng và lỗi, kể cả ca (f) về bí mật; mục 2.2, 3), `smoke-012` V3 (SUCCESS đến `PENDING_CONFIRMATION` 0,3 giây) và V5 (FAILED đến `CANCELLED` 1,0 giây) trong 26/26; cùng kết quả với script giả lập IPN của `smoke-011` (44/44) |
+| SC-012 | Bộ kiểm thử, lint và build của giao diện vẫn xanh; logic mới (FR-573) có kiểm thử tự động | **đạt** | Mốc 542 test xanh trước khi làm; sau cùng **921 test, 57 tệp** xanh, `npm run lint` 0 cảnh báo, `tsc` sạch, `npm run build` đạt (lần chạy ở mục 14, 2026-12-17; mục 16.1). Logic mới có test: ánh xạ mã lỗi (`commerceErrors.test.ts`), quyết định trang kết quả (`resultView.test.ts`), giới hạn thử lại và chờ (`useStartPayment.test.tsx`, `usePayment.test.tsx`, `PaymentResultPage.test.tsx`), đếm ngược (`PaymentCountdown.test.tsx`), khối hoàn tiền (`refundView.test.ts`, `RefundCard.test.tsx`), nút "Thanh toán" và "Hủy đơn" (`PayButton.test.tsx`, `OrdersPage.test.tsx`, `OrderDetailPage.test.tsx`), không lưu liên kết (`paymentUrlHygiene.test.ts`). Giới hạn: lần chạy kiểm cuối của T081 chưa làm; 921 là số của lần chạy gần nhất đã ghi |
+
+**Đếm (cập nhật ở T081, mục 18.4): 12 đạt, 0 chưa đạt, 0 chưa kiểm.** Ở T077 là 11 đạt, 0 chưa đạt, 1 chưa kiểm (SC-006, chờ kiểm tĩnh của T081). SC-009 tính là đạt theo kiểm tay của sinh viên cùng bằng chứng tự động. Các giới hạn nêu ở cột bằng chứng (SC-002, SC-003, SC-004, SC-005, SC-008, SC-012) không làm đổi kết quả nhưng nên đọc khi trích số liệu.
+
+### 16.5 Hạn chế đã biết (D184 của `research.md`)
+
+1. **Trả hai lần ở hai liên kết**: mỗi lần bấm "Thanh toán" là một giao dịch mới (FR-121); VNPay có thể trừ tiền hai lần, hệ thống chỉ ghi nhận một và ghi cảnh báo, không tự hoàn (011). Giao diện chỉ giảm nhầm lẫn (khóa nút, không tự lấy liên kết, không mở tab mới). Đường Mock mô phỏng được (hai liên kết cùng `PENDING`, bấm `SUCCESS` hai lần thì lần hai trả `ipnRspCode` 02), nên minh họa được ở buổi demo.
+2. **Mã đơn chỉ ở `sessionStorage` của một tab**: mở trang kết quả ở tab hay trình duyệt khác thì thấy "Không xác định được đơn" (ảnh 15), kèm liên kết tới "Đơn của tôi".
+3. **Đồng hồ đếm ngược chỉ chính xác đến lần hỏi gần nhất** (tối đa 5 giây khi tab vừa hiện lại; neo vào đồng hồ đơn điệu); server vẫn là bên quyết định hủy.
+4. **Sau khi đơn hủy mà payments `CANCELLED` hoặc `FAILED`, giao diện ngừng hỏi**: nếu một khoản tiền về muộn sau đó, khối hoàn tiền chỉ hiện khi khách tải lại trang (D176).
+5. **Mock chọn giao dịch `PENDING` mới nhất**: nếu khách có hai liên kết, bấm ở trang Mock áp cho liên kết mới nhất, không phải liên kết đã mở (chỉ ở Mock; VNPay thật gắn theo `vnp_TxnRef`).
+6. **Bản phát hành chạy `vnpay` vẫn chứa trang Mock**: trang không hoạt động (backend trả 404, trang nói "Cổng thanh toán thử nghiệm không bật", ảnh 08).
+7. **Tám chip lọc đơn** (một "Tất cả" và bảy trạng thái) có thể xuống hàng ở cửa sổ hẹp hơn 1280px (ngoài phạm vi).
+8. **Hạn thanh toán, ân hạn và hạn quán xác nhận là cấu hình backend**; giao diện không biết giá trị và không nêu số phút cứng.
+
+Các hạn chế bổ sung phát sinh khi làm (ngoài D184): khóa ký ban đầu 64 ký tự của sinh viên chưa khôi phục, payment-service đang chạy bằng khóa 32 ký tự của cửa sổ làm việc (mục 12); hai câu "chưa bị trừ tiền" cùng tồn tại ở chi tiết đơn, không bao giờ hiện cả hai (mục 10, điểm 3); mặc định `PAYMENT_MOCK_PAY_URL` khác nhau giữa `docker-compose.yml` và `application.yml` (D185); chế độ `PAYMENT_PROVIDER=vnpay` chưa được sinh viên kiểm tay (mục 6), chỉ có test tự động và `smoke-012 -ExpectNoMock`.
+
+### 16.6 Điểm lệch so với ảnh tham chiếu
+
+**A. Lệch có chủ đích, đã ghi ở bảng "Khác với ảnh tham chiếu" của `spec.md`** (không nhắc lại lý do dài): ảnh 01 (biểu mẫu giao hàng là ô nhập, không có phí theo khoảng cách và khuyến mãi, hai ô phương thức với COD chọn sẵn và không nêu số phút, đường dẫn bước theo 009); ảnh 02 (đường dẫn trang Mock, không có "Quán" và đồng hồ chỉ khi lấy được từ server); ảnh 03 (đường `/thanh-toan/ket-qua` cố định, vòng quay theo `theme.css`); ảnh 04 (một đường cho mọi kết cục, định dạng `dd/MM/yyyy HH:mm`, thêm "Quán" và "Trạng thái" lấy từ `GET /orders`); ảnh 05 (bỏ câu "đặt lại từ giỏ hàng"); ảnh 06 (tám chip, "{n} món" thay cho dòng tóm tắt món); ảnh 07 (giữ cấu trúc chi tiết đơn của 009, nhãn theo `status.ts`, bỏ "Khuyến mãi" và địa chỉ quán); ảnh 08 và 09 (không hứa thời gian hoàn tiền, không "Liên hệ hỗ trợ", mọi mốc giờ lấy từ server).
+
+**B. Lệch phát hiện khi chụp ảnh và duyệt (mục 13, 14):**
+
+| Ảnh | Lệch | Xử lý |
+|-----|------|-------|
+| 07 (trang Mock) so với ảnh tham chiếu 02 | Thứ tự hai nút ngược ảnh tham chiếu (ảnh tham chiếu để "thất bại" trước; ở đây nút chính "Thanh toán thành công" đứng trước) | Chấp nhận: nút chính nên là hành động chính |
+| 10 (đang xác nhận) so với ảnh tham chiếu 03 | Còn câu "Vui lòng đợi trong giây lát, không đóng trang này." trong khi ghi chú ảnh 03 nói không cần vì đóng trang không làm mất đơn | Sinh viên quyết **giữ** câu này (mục 14, quyết định 2); `error-messages-delta.md` không đổi |
+| 12b | Huy hiệu đơn "Chờ thanh toán" cạnh "Thanh toán thành công" khi chụp 3,5 giây sau khi bấm | Đúng thiết kế (đơn làm mới 5 giây); giữ làm ảnh 12b, ảnh 12 chụp lại sau khi đơn cập nhật |
+| 16 (lỗi tải) | Khối lỗi không nằm trong thẻ viền như các trạng thái khác của trang, căn lề trái hơn 16px (dùng thành phần lỗi chung) | Chấp nhận, không sửa |
+| 20 (Đơn của tôi) so với ảnh tham chiếu 06 | Viền hàng nổi bật màu đỏ, ảnh tham chiếu màu cam; bộ chip theo trạng thái đơn của 009 | Giữ theo màu chủ đạo của `theme.css` |
+| 30 (đang hoàn tiền) so với ảnh tham chiếu 08 | Số tiền nằm trong câu, không đứng riêng một dòng | Chấp nhận |
+| 32, 33 ("Chưa hoàn được") so với ảnh tham chiếu 09 | Huy hiệu đỏ không có nền riêng vì trùng màu nền đỏ nhạt của thẻ, chỉ còn thấy chữ đỏ; ở trang dev, nơi huy hiệu đứng riêng (ảnh 40), vẫn thấy rõ | **Lệch đã biết**: sinh viên quyết **không đổi** nền thẻ (mục 14, quyết định 3); không sửa `lib/status.ts`, `theme.css` hay `RefundCard` |
+| 24 (đơn tự hủy ngay trên trang) | Ảnh cũ thiếu câu "Đơn đã bị hủy và bạn chưa bị trừ tiền." (lỗi hành vi, không phải bố cục) | Đã sửa ở mục 14; ảnh cũ giữ với tên `24-cu-don-tu-huy-qua-han-truoc-khi-sua`, ảnh mới `24-don-tu-huy-qua-han-thanh-toan` |
+
+### 16.7 Chỗ hai mục của tệp này không khớp nhau, hoặc đã lỗi thời
+
+Không tự chọn bên nào; ghi để người đọc biết khi trích dẫn. Không sửa các mục cũ (giữ nguyên làm nhật ký theo thời gian).
+
+1. **Đánh số SC của 011 và 012 trùng nhau.** Mục 12 và mục 16.3 ghi "(SC-001, cận 10 giây)" và "(SC-004, cận 20 giây)" ở số đo của `smoke-011.ps1`; đó là SC của spec **011** (thanh toán ghi nhận đến đơn đổi trạng thái, hoàn tiền), không phải SC-001 (dưới 2 phút) hay SC-004 (hiện kết quả trong 10 giây) của spec 012 ở bảng mục 16.4. Số 10 giây ở SC-004 của 012 là cận của trang kết quả; 1,0 giây ở mục 12 là cận 10 giây của SC-001 của 011.
+2. **"Hai chế độ" của `smoke-011.ps1` (T066 và T067) cùng chạy trên một hạ tầng.** T066 gọi là "chế độ mock", T067 là "chế độ container", nhưng cả hai dùng đúng một bộ container đang chạy (payment-service `mock`, mặc định mới của `PAYMENT_MOCK_PAY_URL`). T067 **không có lần chạy riêng**; sinh viên chọn dựa vào hai lần của T066 (mục 12). Vì vậy bằng chứng cho T067 là 44/44 và 70/70 của T066, không phải một kết quả độc lập.
+3. **Mục 8, điểm 9** viết ô T045 "vẫn là `[ ]`" trong tệp trên máy; hiện `tasks.md` có T045 `[X]` (sinh viên đã tick). Câu đó đúng lúc viết và nay lỗi thời.
+4. **Dòng cuối mục 15** viết "T074, T076 để sinh viên; T077 chưa làm"; hiện T074, T075, T076 đều `[X]` và T077 đang được làm ở mục này.
+5. **Mục 13, dòng ảnh 24** nói đơn tự hủy không có câu "chưa bị trừ tiền" (lỗi), còn mục 14 nói đã sửa và có câu. Không mâu thuẫn: mục 13 mô tả **ảnh cũ** (đã đổi tên `24-cu-...`), mục 14 mô tả ảnh mới.
+6. **Số ảnh**: mục 13 ghi 32 ảnh (lúc chụp xong T073); mục 14 thêm ảnh 24 mới và đổi tên ảnh 24 cũ, nên hiện có **33** tệp (đếm bằng `ls anh`, 33 dòng).
+7. **Hai câu "chưa bị trừ tiền"** (mục 10, điểm 3) cùng tồn tại: "Đơn đã bị hủy và bạn chưa bị trừ tiền." (T054, cho `PAYMENT_FAILED` và `PAYMENT_TIMEOUT`) và "Bạn chưa bị trừ tiền cho đơn này." (T059 và D176, cho lý do hủy khác). Không hiện cả hai cùng lúc; `research.md` D176 chỉ nhắc câu thứ hai.
+8. **Số đo kích thước gói** khác nhau giữa các mục (mục 1.1 ghi `index-*.js` 779,64 kB, mục 4 ghi 797 kB): hai thời điểm khác nhau, cùng là cảnh báo có từ trước, không phải mâu thuẫn.
+9. **Số test hết giờ khi máy bận** xuất hiện ở ba mục (mục 4, mục 9 điểm 6, mục 10 điểm 6) với cùng một nguyên nhân; số test cuối vẫn là 921 xanh.
+
+### 16.8 Việc còn lại sau T077
+
+T078 (gọi `speckit-converge`) ghi ở mục 17. T079, T080, T081 chưa làm. Chưa commit, chưa `git add`.
+
+## 17. T078 – đối chiếu mã với spec, plan, tasks bằng `speckit-converge` (2026-12-17)
+
+**Đã gọi skill `speckit-converge` bằng công cụ `Skill`** trong lượt này. Skill chạy theo hợp đồng của nó: chỉ được thêm một mục "Convergence" vào cuối `tasks.md`, không sửa `spec.md`, `plan.md`, mã hay task đã có; nếu không còn việc thì để `tasks.md` nguyên vẹn.
+
+**Kết quả: không có phát hiện cần thêm task mới (outcome `converged` cho phần mã). Skill không thêm task nào vào `tasks.md`.** Mã không lệch spec ở chỗ nào đo được trong phạm vi các tệp mà `plan.md` và `tasks.md` nêu tên.
+
+Phạm vi đã đối chiếu và cách làm (chỉ đọc mã, không chạy test, smoke, docker hay seed):
+
+| Hạng mục | Cách kiểm | Kết quả |
+|----------|-----------|---------|
+| Mọi đường dẫn tệp mà `plan.md` và `tasks.md` nêu tên | Duyệt từng đường dẫn `frontend/src`, `payment-service/src`, `scripts`, `docs`, `api-gateway/src` và kiểm tồn tại | Không thiếu tệp nào |
+| FR-513, SC-009 (liên kết thanh toán không bị lưu hay in) | `grep paymentUrl` ở mã không phải test của frontend; `grep localStorage sessionStorage` ở `features/payments` và `features/orders` | `paymentUrl` chỉ có ở `api/types.ts` (kiểu và chú thích) và `hooks/useStartPayment.ts` (một chỗ chuyển cổng `gatewayNavigator.go`); `sessionStorage` chỉ ở `pendingOrder.ts`; không có `localStorage` |
+| FR-504 (không dùng giờ máy khách) | `grep Date.now`, `new Date(`, `performance.now` ở hai thư mục | Chỉ `performance.now()` (đồng hồ đơn điệu) cho cửa sổ chờ 60 giây, tổng 15 giây thử lại và neo đếm ngược; `new Date(...)` ở `confirmCountdown.ts` chỉ dựng cặp mốc giả từ số giây của server; không có `Date.now()` |
+| FR-571 (không thêm gói npm) | `git diff --stat HEAD -- frontend/package.json frontend/package-lock.json` | Rỗng |
+| FR-571 (một lớp gọi API) | `grep fetch(`, `XMLHttpRequest`, `RestTemplate` ở mã không phải test | Không có |
+| FR-503 (một nguồn nhãn) | `grep` ba nhãn hoàn tiền ở mã không phải test | Nhãn thật ở `lib/status.ts` (các dòng 80 đến 82); ở `RefundCard.tsx` chỉ có chú thích; `DevComponentsPage.tsx` chỉ dùng làm tên mẫu của trang dev (không vào bản build) |
+| FR-507, SC-006 (chữ cấm) | `grep` các từ cấm ở `features/payments`, `features/orders`, `layouts`, không tính test | Các dòng khớp đều là chú thích hoặc chữ của luồng giỏ hàng 009 ở `CheckoutPage.tsx` ("Không tải được giỏ hàng", "Về giỏ hàng", "Quay lại giỏ hàng", "Sửa giỏ hàng"; không thuộc trạng thái thanh toán mới). Không có chữ của trạng thái thanh toán mới nào hứa "đặt lại từ giỏ hàng", nêu liên kết hỗ trợ hay nêu cứng số phút. Đây chỉ là đối chiếu của converge; bản kiểm tĩnh có phân loại chính thức vẫn là T081 (a), chưa làm |
+| FR-509, bảng trang của quy luật giao diện | Đối chiếu `router.tsx` và `docs/frontend-quy-luat-giao-dien.md` | Hai đường `thanh-toan/ket-qua` và `thanh-toan/cong-gia-lap` có ở nhóm khách hàng (`router.tsx` dòng 59 và 60) và ở bảng trang (dòng 79 và 80) |
+| FR-572 (đúng hai thay đổi backend) | Đối chiếu mã payment-service | `mock/ConditionalOnMockPayment.java`, `MockPaymentController.java`, `MockPaymentService.java` và trường `paymentRemainingSeconds` ở `PaymentStatusResponse.java`; không thấy tệp Gateway, order-service hay migration mới (đã kiểm ở T025 và trạng thái git) |
+| D185 (hai mặc định của `PAYMENT_MOCK_PAY_URL`) | Đối chiếu `docker-compose.yml`, `application.yml`, `.env.example` | `docker-compose.yml` mặc định `http://localhost:5173/thanh-toan/cong-gia-lap`; `application.yml` giữ `https://mock.vnpay.invalid/...`; `.env.example` ghi chú; đúng D185 |
+
+**Phần mã làm thêm ngoài danh sách task (gap type `unrequested`), đã có lý do ghi sẵn nên không thêm task xóa hay xem lại:** tùy chọn `pollUntilLoaded` và `alsoPollWhile` của `usePayment` (mục 9, mục 10), prop `onExpire` của `PaymentCountdown` (mục 8 điểm 2), prop `amount` của `PayButton` và hằng `PAYMENT_LINK_TIMED_OUT_MESSAGE` (mục 8 điểm 3), prop `loadError` của `RefundCard` (mục 10 điểm 2), và `useEffect` làm mới payments một lần khi đơn sang trạng thái cuối (mục 14). Tất cả phục vụ trực tiếp FR-532, FR-536, FR-537, FR-554 hoặc FR-506, có test và đã được sinh viên thấy trong báo cáo; mức độ LOW, không có việc cần làm.
+
+**Việc còn lại đã nằm sẵn trong `tasks.md`, nên converge không thêm bản sao:** T079 (cập nhật `docs/tien-do-thiet-ke-csdl.md`; các dòng 978, 1041 và 1049 của tệp đó vẫn ghi giao diện thanh toán chưa làm và "Trang giả lập Mock thuộc 012"), T080 (dòng 158 của `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md` vẫn là "Trang giả lập Mock thuộc 012."), T081 (kiểm cuối và hai kiểm tĩnh, gồm bản rà chữ cấm chính thức của SC-006).
+
+**Chỗ chưa có bằng chứng nhưng không phải thiếu mã** (không thêm task vì cần dữ liệu thật hoặc kiểm tay, đã ghi ở mục 16.4): số giây chính xác của SC-001, đếm số đơn trong database sau khi bấm nhiều lần (SC-005), ảnh trình duyệt của kịch bản "quán không xác nhận kịp" và "khách hủy sau khi đã trả" (SC-008).
+
+**Hook của tiện ích companion** (`before_converge`, `after_converge`, đều `optional: false`): **chưa chạy được**. Hai hook gọi `python3 .specify/extensions/companion/scripts/write-context.py`, mà máy này chỉ có bản giữ chỗ của Windows (`python3` không chạy). Việc ghi trạng thái cho Companion GUI vì vậy không được thực hiện; không ảnh hưởng tới kết quả đối chiếu.
+
+## 18. Kiểm cuối (T079 đến T081, 2026-12-17)
+
+Chạy ở lượt cuối của tính năng. Không chạy docker compose, seed, smoke hay `clean-test-data.ps1`; lệnh test backend không phải dừng hay bật container. Không in khóa, mật khẩu hay `paymentUrl`. Chưa commit, chưa `git add`.
+
+### 18.1 T079 – `docs/tien-do-thiet-ke-csdl.md`
+
+Thêm mục **22. Tính năng 012-giao-dien-thanh-toan** ở cuối tệp theo khuôn mục 20 và 21: 22.1 Đã làm (hai thay đổi backend, giao diện P1 đến P3, câu lỗi và hợp đồng, sửa nhỏ sau khi chụp ảnh, hai script, kiểm thử, đột biến M1, `EXPLAIN`, smoke, ảnh), 22.2 Quyết định mới (D161 đến D185, riêng D185 ghi đầy đủ: `application.yml` dùng `https://mock.vnpay.invalid/paymentv2/vpcpay.html`, `docker-compose.yml` dùng `http://localhost:5173/thanh-toan/cong-gia-lap`; chạy từ IDE phải tự đặt biến `PAYMENT_MOCK_PAY_URL` cùng `-Duser.timezone=UTC`), 22.3 Hạn chế đã biết, 22.4 Việc để lại. Số liệu lấy từ mục 16 của tệp này. Hai dòng cũ ở mục 21 chỉ được **nối thêm** một câu "Cập nhật 2026-12-17 ... xem mục 22", không xóa chữ cũ: dòng 1041 (mục 21.3, "Trang giả lập Mock thuộc 012; ...") và dòng 1049 (mục 21.4, "Giao diện thanh toán (012) và `notification-service`: chưa làm."). Dòng 978 ở mục 20 (nhật ký của 010) không sửa. Tệp giữ CRLF; diff theo `git diff --ignore-cr-at-eol` gồm 2 dòng đổi (hai dòng nối thêm) và phần mục 22 thêm mới.
+
+Ghi chú: mục 21.4 của tệp đó viết "payment-service ở `V3`" và coi ba việc củng cố là chưa làm; mã hiện tại có `payment-service/src/main/resources/db/migration/V4__payment_transactions_reconcile.sql`, gói `reconcile` và `order-service` có `V3__order_request_fingerprint.sql` (trong thư mục `target/classes`). Đây không thuộc 012, nên không sửa; mục 22 chỉ dẫn `research.md` D183 (kế tiếp là `V5`).
+
+### 18.2 T080 – `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md`
+
+Dòng 158 `- Trang giả lập Mock thuộc 012.` (đọc lại trước khi sửa, dòng 159 về `paymentDeadline` đúng như mô tả) đã đổi thành `- Trang giả lập Mock: đã xong ở 012, xem specs/012-giao-dien-thanh-toan/ket-qua.md.` Kiểm bằng `git diff --ignore-cr-at-eol --stat`: **1 insertion, 1 deletion**, đúng một dòng đổi; dòng 159 và mọi dòng khác không đổi; dấu xuống dòng CRLF của dòng được giữ.
+
+### 18.3 T081 – kiểm cuối
+
+**(1) Backend** – `.\mvnw.cmd -pl payment-service -am test` (chạy bằng Git Bash là `./mvnw.cmd`; Docker Desktop đang bật cho Testcontainers):
+
+| Mô-đun | Số test | Lỗi | Lỗi chạy | Bỏ qua |
+|--------|---------|-----|----------|--------|
+| `event-consumer-common` | 18 | 0 | 0 | 0 |
+| `payment-service` | **623** | 0 | 0 | 3 |
+
+`BUILD SUCCESS`, tổng 4 phút 58 giây (`payment-service` 4 phút 25 giây). So với mốc 623 của T023: **bằng nhau** (không tăng, không giảm; ba ca bỏ qua vẫn là ba ca đã bỏ qua từ mốc 560).
+
+**(2) Frontend** (chạy ở `frontend/`):
+
+| Lệnh | Kết quả |
+|------|---------|
+| `npm test` | **921 test đạt, 57 tệp, 0 trượt** (Vitest 5.1.0, 35,54 giây); bằng mốc 921 của mục 14 |
+| `npm run lint` | thoát `0`, không in cảnh báo nào (oxlint) |
+| `npx tsc -p tsconfig.app.json --noEmit` | sạch, không in gì |
+| `npm run build` | đạt (`built in 1.27s`); cảnh báo gói lớn hơn 500 kB có từ trước (`index-*.js` 807,43 kB, gzip 247,25 kB); `grep -rl thanh-phan dist` không có kết quả, tức trang dev `/dev/thanh-phan` không nằm trong bản build |
+
+**(3) `git status`** (từ gốc kho mã, đối chiếu các mục "Commit gợi ý" của Phase 0 đến 7):
+
+- **Tệp của 012 đang sửa, chưa commit:** `docs/tien-do-thiet-ke-csdl.md`, `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md`, `specs/012-giao-dien-thanh-toan/ket-qua.md`, `specs/012-giao-dien-thanh-toan/tasks.md`. Khớp danh sách "Commit gợi ý" của Phase 7 (`docs/tien-do-thiet-ke-csdl.md`, `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md`, `specs/012-giao-dien-thanh-toan/{tasks.md,ket-qua.md}`).
+- **Không có thay đổi** ở `frontend/`, `payment-service/`, `scripts/` (ngoài `scripts/seed/anh/`), `api-gateway/`, `order-service/`, `database/`.
+- **Tệp ngoài 012 đã sửa sẵn từ trước, không đụng, chỉ liệt kê:** `.claude/settings.json`, `.specify/extensions.yml`, `.specify/extensions/.registry`, `.specify/integrations/claude.manifest.json`, `docs/tham-chieu/anh-nguon.md`; 22 mục dưới `scripts/seed/anh/` (ảnh `.jpg` đã sửa và 4 ảnh mới chưa theo dõi); 22 mục `.claude/skills/speckit-companion-*` chưa theo dõi; chưa theo dõi: `.specify/events.py`, `.specify/extensions/companion/`, `dishes-tmp.json`, `prompt-antigravity-anh-mau.md`, `specs/011-vnpay-hoan-tien-qua-han/.gitignore`, `specs/012-giao-dien-thanh-toan/.gitignore`.
+
+**(4a) Kiểm tĩnh chữ cấm** (SC-006, FR-507, D172). Lệnh đã dùng (Git Bash, từ gốc kho mã, đúng như T081 (a) viết):
+
+```text
+grep -rniE "giỏ hàng|đặt lại|hỗ trợ|[0-9]+ phút|mười phút" --include="*.ts" --include="*.tsx" --exclude="*.test.ts" --exclude="*.test.tsx" frontend/src/features/payments frontend/src/features/orders frontend/src/layouts
+```
+
+Kết quả: **12 dòng khớp**. Đã xem từng dòng; `git blame` cho thấy cả tám dòng của `CheckoutPage.tsx` có từ commit `feat(009)` và chưa bị 012 đụng tới.
+
+| # | Vị trí | Chữ khớp | Phân loại | Lý do |
+|---|--------|----------|-----------|-------|
+| 1 | `features/payments/constants.ts:2` | `"10 phút"` | Chú thích mã, không hiển thị | Chú thích nói chính hằng số không nêu "10 phút"; hạn lấy từ server |
+| 2 | `features/payments/hooks/useStartPayment.ts:35` | `5 phút` | Chú thích mã, không hiển thị | Nói về thời gian giữ của bộ nhớ đệm mutation, lý do không dùng `useMutation` |
+| 3 | `features/payments/pages/PaymentResultPage.tsx:21` | `giỏ hàng`, `đặt lại`, `hỗ trợ` | Chú thích mã, không hiển thị | Chú thích khẳng định quy tắc SC-006 cho các câu của trang |
+| 4 | `features/orders/components/ConfirmCountdown.tsx:8` | `đặt lại` | Chú thích mã, không hiển thị | "đặt lại mốc" nghĩa là đặt lại giá trị của đồng hồ; mã của 009 |
+| 5 | `features/orders/pages/CheckoutPage.tsx:51` | `Không tải được giỏ hàng` | Chữ 009, không thuộc luồng thanh toán | Lỗi tải giỏ ở trang đặt hàng, trước khi có đơn |
+| 6 | `CheckoutPage.tsx:55` | `Không tải được giỏ hàng, vui lòng thử lại` | Chữ 009 | Như dòng 5 |
+| 7 | `CheckoutPage.tsx:150` | `Giỏ hàng trống hoặc đã hết hạn` / `Giỏ hàng trống` | Chữ 009 | Trạng thái giỏ trống; nằm **sau** nhánh `PaymentStartPanel` (dòng "Phải đứng TRƯỚC nhánh giỏ trống"), nên không hiện trong lúc chuẩn bị thanh toán |
+| 8 | `CheckoutPage.tsx:156` | `Về giỏ hàng` | Chữ 009 | Nút điều hướng ở trạng thái giỏ trống |
+| 9 | `CheckoutPage.tsx:187` | `Quay lại giỏ hàng` | Chữ 009 | Liên kết điều hướng khi giỏ chưa sẵn sàng |
+| 10 | `CheckoutPage.tsx:210` | `Sửa giỏ hàng` | Chữ 009 | Liên kết sửa giỏ ở thẻ "Đơn hàng" trước khi đặt |
+| 11 | `CheckoutPage.tsx:245` | `Về giỏ hàng` | Chữ 009 | Nút trong thông báo lỗi `CART_EMPTY` |
+| 12 | `CheckoutPage.tsx:286` | `Quay lại giỏ hàng` | Chữ 009 | Liên kết dưới nút đặt hàng |
+
+Phân loại: **4 chú thích mã, 8 chữ 009, 0 vi phạm.** Không có dòng nào là chữ của giao diện thanh toán hay của đơn chờ thanh toán; không có chỗ nào hứa "đặt lại từ giỏ hàng", nêu liên kết hay kênh hỗ trợ, hay nêu cứng số phút của hạn thanh toán. Lý do giữ tám dòng của `CheckoutPage.tsx`: đó là điều hướng về giỏ hàng trước khi đặt đơn (chức năng của 009), không phải lời hứa sau thất bại thanh toán.
+
+**(4b) Không thêm gói npm:** `git diff --stat frontend/package.json frontend/package-lock.json` **rỗng**.
+
+### 18.4 SC-006 sau T081
+
+Hàng SC-006 ở bảng mục 16.4 đã đổi từ "chưa kiểm" sang **đạt**. Lý do: bản kiểm tĩnh còn thiếu ở T077 nay đã chạy (12 dòng, 0 vi phạm, bảng 18.3 (4a)); cộng với bằng chứng test có sẵn: ba test chữ cấm theo trạng thái (`PaymentResultPage.test.tsx`, `OrderDetailPage.test.tsx`, `OrdersPage.test.tsx`) và test `năm mã PAYMENT_*: mỗi mã một câu riêng, khác nhau và khác câu chung` ở `lib/commerceErrors.test.ts`. Đếm cuối của bảng mục 16.4: **12 đạt, 0 chưa đạt, 0 chưa kiểm.** Giới hạn của bản kiểm: `grep` chỉ phủ ba thư mục của T081 (a) và chỉ bắt các từ khóa đã liệt kê; câu sai theo nghĩa nhưng không chứa từ khóa thì chỉ được các test theo trạng thái bắt.
