@@ -13,6 +13,7 @@ COPY order-service/pom.xml order-service/
 # của mọi module khác), nếu không build trong Docker báo thiếu module.
 COPY event-consumer-common/pom.xml event-consumer-common/
 COPY payment-service/pom.xml payment-service/
+COPY flashsale-service/pom.xml flashsale-service/
 # Migration Flyway nằm ngoài module (nguồn duy nhất của cấu trúc bảng); Maven chép vào db/migration lúc build
 # (payment-service/pom.xml, khối resources), nên phải có mặt trong tầng build.
 COPY database/payment-service database/payment-service

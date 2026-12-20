@@ -1,0 +1,89 @@
+# flashsale-service (tính năng 013). Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
+# (múi giờ Asia/Saigon bị PostgreSQL 16 từ chối). Trong Docker (Linux, UTC) không cần.
+spring:
+  application:
+    # Gateway định tuyến lb://flashsale-service (route có từ tính năng 001) và Eureka đăng ký theo tên này
+    name: flashsale-service
+  datasource:
+    # Cổng 5434 là cổng host của PostgreSQL trong Docker Compose; Compose đặt lại URL cho container
+    url: ${FLASHSALE_DB_URL:jdbc:postgresql://localhost:5434/flashsale_db}
+    username: flashsale_svc
+    # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
+    password: ${FLASHSALE_DB_PASSWORD:flashsale_dev_pwd}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  task:
+    scheduling:
+      pool:
+        # Hai luồng cho @Scheduled: chừa chỗ cho bộ phát outbox của tính năng 014 (research.md D204)
+        size: 2
+  # Redis giữ dữ liệu phiên (fs:session, fs:item, fs:stock; research.md D195). Cổng 6380 là cổng host của Redis trong
+  # Docker Compose; Compose đặt lại host và cổng cho container
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      timeout: 500ms
+      connect-timeout: 500ms
+      # Không dùng kho Redis (repository); tắt để Spring Data không quét cạnh JPA
+      repositories:
+        enabled: false
+
+# Log: lỗi gốc của PostgreSQL có thể chứa nội dung dòng bị từ chối. Dòng lỗi của chính service (GlobalExceptionHandler) chỉ
+# ghi tên lớp.
+logging:
+  level:
+    org.hibernate.orm.jdbc.error: "OFF"
+    # Dòng DEBUG "Resolved [...]" in ngoại lệ gốc; ghim INFO để dù ai bật DEBUG cho org.springframework.web cũng không in
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+
+server:
+  port: 8092
+
+# Cổng quản trị nội bộ (actuator): không publish ra ngoài Docker, dùng cho healthcheck của Compose
+management:
+  server:
+    port: 8093
+  endpoints:
+    web:
+      exposure:
+        include: health
+  # Redis dừng chỉ làm hỏng nạp suất và số suất ở đường công khai, không làm container bị đánh dấu unhealthy (D204)
+  health:
+    redis:
+      enabled: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Đăng ký bằng IP: chạy từ IDE trên Windows thì tên máy không phân giải được từ gateway/container
+    prefer-ip-address: true
+
+# Giá trị đã chốt (sinh viên duyệt 2026-12-20; research.md D186, D191, D194, D200, D204). Thêm khóa nào cũng phải khớp
+# FlashSaleProperties; giá trị sai làm service không khởi động.
+app:
+  flashsale:
+    lifecycle:
+      # Test tắt bộ lập lịch và gọi LifecycleService.runOnce(Instant) trực tiếp
+      enabled: true
+      interval: ${FLASHSALE_LIFECYCLE_INTERVAL:5s}
+      preload-window: ${FLASHSALE_PRELOAD_WINDOW:5m}
+      batch-size: 20
+      # Giới hạn 31 mã mỗi lời gọi order-lookup (32 trở lên bị trả 400)
+      lookup-batch-size: 31
+      key-ttl-after-end: 1d
+    public:
+      scheduled-limit: 10
+    paging:
+      default-size: 20
+      max-size: 100

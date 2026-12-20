@@ -26,4 +26,6 @@ app:
       - /api/restaurant-service/restaurants/{id:[0-9]+}/menu
       - /api/restaurant-service/restaurants/{id:[0-9]+}/logo
       - /api/restaurant-service/restaurants/{id:[0-9]+}/cover
+      # Tính năng 013: khách xem phiên Flash Sale (đường chính xác; giữ đồng bộ với application.yml)
+      - /api/flashsale-service/sessions
       - /api/public-limited/**

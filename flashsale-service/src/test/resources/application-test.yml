@@ -1,0 +1,11 @@
+# Profile test của flashsale-service. Datasource, Redis và địa chỉ của máy chủ giả restaurant-service do lớp nền
+# FlashSaleIntegrationTest đặt qua @DynamicPropertySource vì cổng chọn lúc chạy; không đặt ở đây.
+eureka:
+  client:
+    enabled: false
+
+app:
+  flashsale:
+    lifecycle:
+      # Test gọi LifecycleService.runOnce(Instant) trực tiếp với MutableClock; LifecycleSchedulerTest tự bật lại
+      enabled: false

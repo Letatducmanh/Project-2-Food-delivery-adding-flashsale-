@@ -211,6 +211,11 @@ app:
     # sáu đường công khai của restaurant-service (bốn của 006 và hai này) chỉ có GET và HEAD, phương thức khác trả 405
       - /api/restaurant-service/restaurants/{id:[0-9]+}/logo
       - /api/restaurant-service/restaurants/{id:[0-9]+}/cover
+    # Tính năng 013 (flashsale-service, research.md D187): khách xem phiên Flash Sale. Đường CHÍNH XÁC, không ký tự đại diện.
+    # CẢNH BÁO: mẫu công khai khớp MỌI PHƯƠNG THỨC, nên flashsale-service chỉ có GET và HEAD ở đường này (phương thức khác trả
+    # 405). KHÔNG BAO GIỜ đặt đường ghi dưới /sessions (ví dụ giữ suất ở tính năng 014 phải ở đường khác, không bắt đầu bằng
+    # /sessions) và không thêm /sessions/** công khai.
+      - /api/flashsale-service/sessions
     # Đường quản trị nội bộ: luôn 403, kiểm trước xác thực
     denied-paths:
       - /api/*/actuator
@@ -258,6 +263,16 @@ app:
         roles: [ADMIN]
       - pattern: /api/payment-service/admin/**
         roles: [ADMIN]
+      # Tính năng 013 (flashsale-service, D187): đường Admin chỉ ADMIN, đường chủ quán chỉ MERCHANT. Liệt kê cả đường gốc lẫn
+      # /**. flashsale-service tự kiểm lại vai trò. Đường công khai /sessions ở app.gateway.public-paths phía trên.
+      - pattern: /api/flashsale-service/admin
+        roles: [ADMIN]
+      - pattern: /api/flashsale-service/admin/**
+        roles: [ADMIN]
+      - pattern: /api/flashsale-service/merchant
+        roles: [MERCHANT]
+      - pattern: /api/flashsale-service/merchant/**
+        roles: [MERCHANT]
     cors:
       # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

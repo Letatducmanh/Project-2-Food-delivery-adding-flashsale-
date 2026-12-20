@@ -1,12 +1,12 @@
 # Hạ tầng dev của dự án: PostgreSQL 16, Redis, Kafka (KRaft), Kafka UI, discovery-server, api-gateway, identity-service,
-# restaurant-service, order-service, payment-service.
+# restaurant-service, order-service, payment-service, flashsale-service.
 #
 # Hai chế độ:
 #   Mặc định (phát triển): docker compose up -d --build
 #       dựng postgres, redis, kafka, kafka-ui, discovery-server; KHÔNG gồm api-gateway, identity-service, restaurant-service,
-#       order-service và payment-service (năm service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
+#       order-service, payment-service và flashsale-service (sáu service này chạy từ máy host bằng mvnw hoặc IDE, xem quickstart.md mục 6).
 #   Demo / kiểm thử tích hợp: docker compose --profile gateway up -d --build
-#       dựng thêm api-gateway, identity-service, restaurant-service, order-service và payment-service trong container
+#       dựng thêm api-gateway, identity-service, restaurant-service, order-service, payment-service và flashsale-service trong container
 #       (cùng nhóm service ứng dụng).
 # Dừng:       docker compose down         (giữ dữ liệu; thêm --profile gateway nếu đã bật gateway)
 # Xóa sạch:   docker compose down -v      (xóa cả dữ liệu; bắt buộc sau khi sửa database/postgres-init
@@ -15,7 +15,8 @@
 # Biến môi trường lấy từ tệp .env (mẫu: .env.example). Chỉ bind 127.0.0.1; các service nghiệp vụ
 # về sau KHÔNG mở cổng ra máy host (identity-service chỉ nối được qua Gateway trong mạng Docker). Cổng quản trị
 # 8081 của discovery-server và api-gateway, 8083 của identity-service, 8085 của restaurant-service, 8087 của
-# order-service không publish. payment-service (8090 ứng dụng, 8091 quản trị) không publish cổng nào.
+# order-service không publish. payment-service (8090 ứng dụng, 8091 quản trị) và flashsale-service (8092 ứng dụng, 8093 quản trị)
+# không publish cổng nào.
 # Chạy trước lần đầu: .\scripts\gen-dev-keys.ps1 (tạo secrets/jwt-public.pem cho api-gateway và
 # secrets/jwt-private.pem cho identity-service).
 
@@ -296,6 +297,37 @@ services:
       PAYMENT_MOCK_PAY_URL: ${PAYMENT_MOCK_PAY_URL:-http://localhost:5173/thanh-toan/cong-gia-lap}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  flashsale-service:
+    # Tính năng 013. Cùng nhóm service ứng dụng: chỉ dựng khi dùng --profile gateway. KHÔNG publish cổng:
+    # chỉ Gateway trong mạng Docker nối tới (8092 là API, 8093 là cổng quản trị cho healthcheck).
+    # Gọi restaurant-service qua Eureka (OpenFeign, lb://restaurant-service; không có biến riêng cho Feign) khi đăng ký món và
+    # nạp suất; không cần chờ nó lúc khởi động. Không phụ thuộc broker nhắn tin: 013 chỉ ghi outbox, chưa phát sự kiện.
+    profiles: ["gateway"]
+    build:
+      context: .
+      dockerfile: flashsale-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # Redis giữ dữ liệu phiên (fs:session, fs:item, fs:stock)
+      redis:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    environment:
+      FLASHSALE_DB_URL: jdbc:postgresql://postgres:5432/flashsale_db
+      # Mật khẩu dev mặc định (khớp database/postgres-init); phải đổi trước khi demo hoặc triển khai
+      FLASHSALE_DB_PASSWORD: ${FLASHSALE_DB_PASSWORD:-flashsale_dev_pwd}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      EUREKA_URL: http://discovery-server:8761/eureka
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8093/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 12
