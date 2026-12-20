@@ -50,7 +50,7 @@ Mọi đường khác của flashsale-service (không `/admin`, `/merchant`, `/s
 | F8 | `/api/flashsale-service/sessions/1`, `/api/flashsale-service/anything` không token | `401` (không công khai) |
 | F9 | `/api/flashsale-service/internal/x` mọi vai trò và không token | `403 FORBIDDEN` (đã có, kiểm lại cho flashsale) |
 | F10 | `/api/restaurant-service/restaurants`, `/api/order-service/cart` | như trước (không hồi quy) |
-| F11 | Biến dạng `/api/flashsale-service//admin/sessions`, `/api/flashsale-service/./admin/sessions`, `/api/flashsale-service/sessions/../admin/sessions` không token và với `CUSTOMER` | không bao giờ tới máy chủ giả với vai trò `ADMIN`; ca nào lọt thì ghi rõ trong `ket-qua.md`, không sửa Gateway ngoài phạm vi task |
+| F11 | Biến dạng `/api/flashsale-service//admin/sessions`, `/api/flashsale-service/./admin/sessions`, `/api/flashsale-service/sessions/../admin/sessions` không token và với `CUSTOMER` | không bao giờ tới máy chủ giả với vai trò `ADMIN`; ca nào lọt thì ghi rõ trong `tinh-nang-013-ket-qua.md`, không sửa Gateway ngoài phạm vi task |
 
 ## 5. Ghi chú
 

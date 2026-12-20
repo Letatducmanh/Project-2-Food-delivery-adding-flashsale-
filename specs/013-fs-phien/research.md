@@ -139,7 +139,7 @@ Bảng trên đã được sinh viên duyệt (2026-12-20). Đổi sau này (ví
 ## D196. "Phiên đã nạp", chuyển `ACTIVE`, duyệt muộn (A10, điều kiện 1, FR-304, 305, 210)
 
 **Quyết định (giữ nguyên A10, A11, A12):**
-- **Mở một phiên** (`openSession`): (1) `SessionLoader.load` chạy ngay trong lượt quét mở (A10); lỗi → dừng, phiên giữ `SCHEDULED`. (2) Mở trong **một** giao dịch database: `UPDATE flash_sale_sessions SET status='ACTIVE', version=version+1, updated_at=:now WHERE id=:id AND status='SCHEDULED' AND version=:v AND start_at <= :now AND end_at > :now`; `0` dòng → thoát im lặng (D192). (3) Cùng giao dịch, **sau khi đã giữ khóa dòng phiên bằng chính câu `UPDATE`**, `SELECT id FROM flash_sale_items WHERE session_id = ? AND status = 'APPROVED'` và so với `loadedItemIds ∪ skippedItemIds` của lượt nạp: có đăng ký `APPROVED` mới ngoài hai tập đó thì **rollback** (ném `StaleLoadException`, ghi INFO) và để lượt sau nạp tiếp. (4) Cùng giao dịch, `INSERT` dòng outbox `FlashSaleSessionStarted` (D199). Ghi Redis nào sau commit: **không có** (không có `status` ở Redis).
+- **Mở một phiên** (`openSession`): (1) `SessionLoader.load` chạy ngay trong lượt quét mở (A10); lỗi → dừng, phiên giữ `SCHEDULED`. (2) Mở trong **một** giao dịch database: `UPDATE flash_sale_sessions SET status='ACTIVE', version=version+1, updated_at=:now WHERE id=:id AND status='SCHEDULED' AND version=:v AND start_at <= :now AND end_at > :now`; `0` dòng → thoát im lặng (D192). (3) Cùng giao dịch, **sau khi đã giữ khóa dòng phiên bằng chính câu `UPDATE`**, `INSERT` dòng outbox `FlashSaleSessionStarted` (D199) bằng `FlashSaleEventWriter`. (4) Cùng giao dịch, **sau khi đã ghi outbox**, `SELECT id FROM flash_sale_items WHERE session_id = ? AND status = 'APPROVED'` và so với `loadedItemIds ∪ skippedItemIds` của lượt nạp: có đăng ký `APPROVED` mới ngoài hai tập đó thì ném `StaleLoadException` và **rollback cả `UPDATE` lẫn dòng outbox** (ghi INFO), để lượt sau nạp tiếp. Thứ tự này (outbox trước bước kiểm lại) làm cho rollback do `StaleLoadException` thu hồi cả dòng outbox, nên test và đột biến M6 (`MANDATORY` thành `REQUIRES_NEW`) lộ được dòng outbox mồ côi. Ghi Redis nào sau commit: **không có** (không có `status` ở Redis).
 - **Duyệt muộn (điều kiện 1): nạp bổ sung, không chặn.** Đăng ký `PENDING → APPROVED` khi phiên còn `SCHEDULED` bất kể phiên đã nạp hay chưa; ở lượt quét kế tiếp trong cửa sổ nạp, bước 3 của D194 thấy món mới thiếu khóa và nạp nó (bước "nạp trước" chạy lặp), và bước mở luôn nạp lại trước khi mở. Không có trạng thái "chặn duyệt".
 - **Chốt chặn đua duyệt với mở:** mọi ghi đăng ký giữ `FOR SHARE` hàng phiên (D190) nên *hoặc* việc duyệt commit trước khi `UPDATE` mở lấy được khóa dòng (bước 3 thấy nó, rollback, nạp lượt sau), *hoặc* `UPDATE` mở lấy khóa trước và việc duyệt chờ rồi thấy phiên `ACTIVE` và bị từ chối `409 SESSION_NOT_SCHEDULED`. Không có đường nào để một đăng ký `APPROVED` nằm trong phiên `ACTIVE` mà không có khóa Redis (trừ món bị bỏ qua vì không đủ điều kiện, D194 bước 5).
 
@@ -182,6 +182,8 @@ Bảng trên đã được sinh viên duyệt (2026-12-20). Đổi sau này (ví
   "itemCount": 2 }
 ```
 
+**Thứ tự trong giao dịch mở (D196):** (1) `UPDATE` chuyển `ACTIVE`, (2) ghi dòng outbox này, (3) kiểm lại tập đăng ký `APPROVED` (có mã mới thì `StaleLoadException` và rollback cả `UPDATE` lẫn dòng outbox). Writer dùng `Propagation.MANDATORY` nên gọi ngoài giao dịch mở thì ném lỗi, và mọi đường đều nằm trong giao dịch của bước mở.
+
 `itemCount` là kích thước `loadedItemIds` của lượt nạp dẫn tới việc mở (số món có đủ khóa), `0` với phiên rỗng. `eventId` là `outbox_events.id` (như 008). `V1` đủ cột (id UUID mặc định, `payload` JSONB, các `CHECK` chấp nhận `PENDING`); **không cần `V2`** (D203). 013 **không có** bộ phát và không có `spring-kafka`: các dòng giữ `PENDING` cho tới spec 014 (A12). Khóa thông điệp Kafka sẽ là `aggregate_id`, partition và nhóm bên nhận do 014 chốt; hợp đồng ghi rõ.
 
 **Lý do:** `eventId` + `occurredAt` + tên và giờ đủ cho một thông báo khách ("phiên đã mở") mà không phải gọi lại service; `itemCount` giúp bên nhận phân biệt phiên rỗng. Theo mẫu `order-events.md` (010) ở cách đóng gói.
@@ -219,18 +221,18 @@ Bảng trên đã được sinh viên duyệt (2026-12-20). Đổi sau này (ví
 - **Tầng:** (a) thuần: kiểm dữ liệu, tính `discountPercent`, so khớp luật vai trò, phân loại món đủ điều kiện; (b) tích hợp **PostgreSQL 16 và Redis 8 thật** (Testcontainers, như `OrderIntegrationTest`), máy chủ giả restaurant-service bằng `com.sun.net.httpserver` (`FakeRestaurantServer` sao chép từ order-service, bổ sung đếm số lời gọi và cấu hình trả lỗi/chậm); (c) Gateway: `FlashSaleRoutesTest` theo mẫu `OrderRoutesTest`.
 - **Thời gian:** bean `Clock` ở `ClockConfig` (UTC), `MutableClock` sao chép vào test như order-service; `LifecycleService.runOnce(Instant)` gọi trực tiếp, scheduler tắt (`app.flashsale.lifecycle.enabled=false` ở profile test); một test riêng bật scheduler thật để kiểm nhịp.
 - **Hai bản service:** hai đối tượng `LifecycleService` riêng (cùng datasource và Redis) gọi `runOnce` song song trên hai luồng (`CountDownLatch`), như `OrderExpiryParallelTest`; kiểm `status`, số dòng outbox và số lần gọi script.
-- **Redis lỗi:** tạm dừng/dừng container Redis trong test (như `CartStoreRedisDownTest`) hoặc trỏ một `StringRedisTemplate` tới cổng đóng.
+- **Redis lỗi:** pause/unpause container Redis trong test (giữ cổng ánh xạ; không stop/start vì cổng đổi và Lettuce không nối lại) (như `CartStoreRedisDownTest`) hoặc trỏ một `StringRedisTemplate` tới cổng đóng.
 - **Nhóm test bắt buộc (khớp SC):** session CRUD + chồng giờ + đồng thời (SC-001, lặp 50 lần); đăng ký hợp lệ/không hợp lệ + không để lại bản ghi (SC-002); duyệt/từ chối hai Admin (SC-003, 50 lần); nạp không ghi đè (SC-004: nạp 20 lần, "khởi động lại" bằng đối tượng `SessionLoader` mới, tồn kho sau cùng bằng trước); ngưỡng giờ mở/đóng đúng ngưỡng ±1 ms và hai bản (SC-005, 20 phiên); Redis hoặc lookup chết (SC-006); đường công khai không lộ trường, `405`, Redis lỗi, món bị bỏ qua (SC-007, SC-010); lỡ giờ (SC-011); outbox đúng một dòng, 0 thông điệp Kafka (SC-012); `PENDING` giữ nguyên (SC-013); số lời gọi `order-lookup` bằng 0 khi mọi món đã nạp (điểm 2).
 - **Đột biến thủ công (bốn điểm lõi, SC-008):**
 
 | # | Điểm | Đột biến | Test phải đỏ |
 |---|---|---|---|
-| M1 | nạp lặp | `LOAD_ITEM` ghi `SET fs:stock` vô điều kiện | `LoadIsIdempotentTest` (tồn kho bị đặt lại) |
+| M1 | nạp lặp | `LOAD_ITEM` ghi `SET fs:stock` vô điều kiện | `LuaScriptsTest` và `LoadPartialTest` (tồn kho bị đặt lại); `LoadIsIdempotentTest` **không đỏ** vì `SessionLoader` bước 3 (D194) không gọi script cho món đã nạp |
 | M2 | nạp lặp | bỏ bước 3 của D194 (luôn gọi `order-lookup`) | `LoadSkipsLoadedItemsTest` (đếm lời gọi khác 0) |
 | M3 | mở đúng giờ | `start_at <= :now` đổi thành `start_at < :now` hoặc `+ 1 ms` | `OpenThresholdTest` (đúng ngưỡng) |
 | M4 | đóng đúng giờ | `end_at <= :now` đổi thành `end_at < :now` | `CloseThresholdTest` |
-| M5 | hai bản | bỏ `AND status = 'SCHEDULED'` hoặc bỏ `AND version = :v` ở câu mở | `OpenTwoInstancesTest` (hai dòng outbox) hoặc `OpenVersusAdminEditTest` |
-| M6 | hai bản | ghi outbox ngoài giao dịch mở | `OutboxSameTransactionTest` (outbox còn dù mở rollback) |
+| M5 | hai bản | bắt buộc: bỏ **cả hai** `AND status = 'SCHEDULED'` và `AND version = :v` ở câu mở; tùy chọn, phòng thủ: chỉ bỏ `AND version = :v` | (a) `OpenTwoInstancesTest` (hai dòng outbox); (b) phương thức (1) của `OpenVersusAdminEditTest` (tăng `version` bằng JDBC trong seam `LifecycleHook`; `version` thừa với đường hợp lệ) |
+| M6 | hai bản | đổi `Propagation.MANDATORY` thành `REQUIRES_NEW` ở `FlashSaleEventWriter` (outbox ghi trước bước kiểm lại nên rollback để lại dòng mồ côi) | `OutboxSameTransactionTest` (outbox còn dù mở rollback) |
 | M7 | không chồng | pre-check dùng `<=`/`>=` (chạm đầu mút bị coi là chồng) | `SessionOverlapTest` (chạm đầu mút phải được phép) |
 | M8 | không chồng | bỏ bắt `23P01` (đổi thành 500) | `SessionOverlapConcurrentTest` (lỗi hệ thống thay vì `409`) |
 
@@ -266,7 +268,7 @@ Cổng: `server.port 8092`, `management.server.port 8093`; `spring.datasource` `
 
 **Cố ý không làm ở 013:** gỡ món khỏi phiên (UC35.3); đăng ký lại sau khi bị từ chối; sửa giá/số suất sau khi đăng ký; phát Kafka và `spring-kafka`; xóa khóa lúc đóng, đối soát (015); giữ suất, Lua giữ suất, rate limit mua (014); giao diện; `notification-service`; đệm cho đường công khai; cờ "đã nạp"; thư viện khóa phân tán.
 
-**Hạn chế đã biết (ghi vào `ket-qua.md` khi xong):** (1) ảnh món là đường công khai hiện tại, không phải bản chụp thật (A4); (2) khóa Redis bị mất khi phiên `ACTIVE` đang chạy không được nạp lại (A11), 014 phải coi đó là lỗi vận hành; (3) khóa mồ côi của phiên đã hủy tồn tại tối đa một nhịp quét; (4) dòng outbox `FlashSaleSessionStarted` tích lại tới 014 (A12); (5) mạch `order-lookup` dùng chung nên đăng ký của Merchant có thể bị từ chối `503` khi bộ nạp làm mạch mở; (6) `fs:session` không có `status` (D195): 014 quyết trạng thái phiên bằng thời gian và/hoặc database.
+**Hạn chế đã biết (ghi vào `tinh-nang-013-ket-qua.md` khi xong):** (1) ảnh món là đường công khai hiện tại, không phải bản chụp thật (A4); (2) khóa Redis bị mất khi phiên `ACTIVE` đang chạy không được nạp lại (A11), 014 phải coi đó là lỗi vận hành; (3) khóa mồ côi của phiên đã hủy tồn tại tối đa một nhịp quét; (4) dòng outbox `FlashSaleSessionStarted` tích lại tới 014 (A12); (5) mạch `order-lookup` dùng chung nên đăng ký của Merchant có thể bị từ chối `503` khi bộ nạp làm mạch mở; (6) `fs:session` không có `status` (D195): 014 quyết trạng thái phiên bằng thời gian và/hoặc database.
 
 ---
 

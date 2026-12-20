@@ -27,7 +27,7 @@ Kỳ vọng: toàn bộ xanh; các bộ test theo SC (research D202):
 | Nạp (UC39) | nạp lặp ×2 không ghi đè `fs:stock`, bỏ qua món đã nạp (0 lời gọi `order-lookup`), chia lô 31, nạp dở dang được vá, restaurant-service lỗi thì chưa ghi |
 | Mở, đóng (UC39.1) | mở đúng giờ, mở muộn, phiên rỗng, đóng đúng giờ, đóng bù, hai bản service chạy song song chỉ một sự kiện |
 | Công khai (UC05) | `ACTIVE` chỉ món đã nạp, `SCHEDULED` từ DB, Redis lỗi thì `itemsAvailable:false`, trường cấm lộ, `405` ngoài `GET`/`HEAD` |
-| Đột biến M1–M8 | mỗi đột biến làm đúng một test đỏ (chạy thủ công một lần, ghi vào `ket-qua.md`) |
+| Đột biến M1–M8 | mỗi đột biến làm đúng một test đỏ (chạy thủ công một lần, ghi vào `tinh-nang-013-ket-qua.md`) |
 
 ## 3. Chạy service từ IDE (Windows)
 

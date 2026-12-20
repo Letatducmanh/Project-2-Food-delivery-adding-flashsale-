@@ -40,12 +40,12 @@ Không đổi frontend, không đổi `V1`, không cần `V2`, không có Kafka 
 
 | # | Nguyên tắc | Đánh giá | Chứng cứ |
 |---|---|---|---|
-| I | Ranh giới service, DB riêng | **Đạt** | chỉ đọc `flashsale_db`; thông tin món/quán qua `order-lookup` (Feign); `restaurant_id`, `merchant_id`, `dish_id` là tham chiếu logic ([data-model.md](data-model.md) mục 7) |
-| II | Sự kiện liên service qua Kafka, Outbox, Idempotent Consumer; REST chỉ đọc | **Đạt, có ghi chú** | `FlashSaleSessionStarted` ghi outbox cùng giao dịch; **bộ phát để 014** (A12); không consumer ở 013; REST (Feign) chỉ đọc `order-lookup` |
-| III | Gateway giải mã JWT, service đọc header | **Đạt** | `RoleInterceptor` đọc `X-User-Id`, `X-User-Roles`; luật vai trò và đường công khai ở [gateway-delta.md](contracts/gateway-delta.md); cổng không publish ra ngoài Docker (D186) |
-| IV | Schema bằng Flyway, không sửa V1/V2, kiểu dữ liệu chuẩn | **Đạt** | không `V2` (D203); `BIGINT` tiền, `TIMESTAMPTZ`, `VARCHAR + CHECK` có sẵn trong `V1` |
-| V | Công nghệ và phiên bản cố định, chỉ OpenFeign | **Đạt** | dependency theo D189; không `RestTemplate`/`WebClient`; không thêm công nghệ cấm |
-| VI | Quy trình Spec Kit, tiếng Việt, không đoán điểm treo | **Đạt, có ghi chú** | các giá trị do sinh viên chọn (D186, D187, D191, D204) đã được duyệt ngày 2026-12-20, ghi "ĐÃ CHỐT (sinh viên duyệt)" |
+| I | Ranh giới service và dữ liệu riêng | **Đạt** | chỉ đọc `flashsale_db`; thông tin món/quán qua `order-lookup` (Feign); `restaurant_id`, `merchant_id`, `dish_id` là tham chiếu logic, không khóa ngoại sang database khác ([data-model.md](data-model.md) mục 7) |
+| II | Giao tiếp: sự kiện cho ghi, REST cho đọc; chỉ OpenFeign | **Đạt, có ghi chú** | `FlashSaleSessionStarted` ghi outbox cùng giao dịch mở phiên; **bộ phát để 014** (A12); không consumer ở 013; REST (Feign) chỉ đọc `order-lookup`; không `RestTemplate`/`WebClient` (test dùng MockMvc và `com.sun.net.httpserver`) |
+| III | Xác thực tập trung tại Gateway; bí mật không vào Git | **Đạt** | `RoleInterceptor` đọc `X-User-Id`, `X-User-Roles`, không giải mã JWT; luật vai trò và đường công khai ở [gateway-delta.md](contracts/gateway-delta.md); cổng 8092/8093 không publish ra ngoài Docker (D186); mật khẩu chỉ qua biến môi trường (`FLASHSALE_DB_PASSWORD`, mặc định dev như các service khác), không thêm bí mật mới |
+| IV | Schema do Flyway quản lý | **Đạt** | không `V2` (D203), không sửa `V1`; `ddl-auto=validate`; `BIGINT` tiền, `TIMESTAMPTZ`, `VARCHAR + CHECK` có sẵn trong `V1` |
+| V | Spec-Driven, từng bước có duyệt | **Đạt** | đi qua specify, clarify, plan, tasks; dừng sau mỗi bước để sinh viên duyệt; không viết mã ngoài `tasks.md`; không chạy implement khi chưa được yêu cầu; không làm tính năng Should, Could, Won't (UC35.3 và đăng ký lại ngoài phạm vi) |
+| VI | Hỏi, không đoán | **Đạt, có ghi chú** | các giá trị do sinh viên chọn (D186, D187, D191, D204) đã được duyệt ngày 2026-12-20, ghi "ĐÃ CHỐT (sinh viên duyệt)"; phiên bản dependency lấy từ BOM đã chốt ở `docs/phien-ban-cong-nghe.md` mục 10–12 và ghi lại ở mục 13 (task T003), không đoán; Java 21, Spring Boot 4.1.2, Spring Cloud 2025.1.4 theo ràng buộc kỹ thuật; chạy IDE thêm `-Duser.timezone=UTC` |
 
 **Kiểm lại sau Phase 1**: không phát sinh vi phạm; không có mục nào cần Complexity Tracking.
 
@@ -87,13 +87,13 @@ flashsale-service/
     │   │   ├── FlashSaleServiceApplication.java
     │   │   ├── config/        # ClockConfig, RedisClientConfig, FlashSaleProperties, WebConfig
     │   │   ├── security/      # CurrentUser, RoleInterceptor
-    │   │   ├── web/           # ErrorCode, ApiException, GlobalExceptionHandler, PageResponse
+    │   │   ├── web/           # ErrorCode, ApiError, ApiException, FieldError, GlobalExceptionHandler, PageResponse, PageParams
     │   │   ├── session/       # FlashSaleSession, SessionStatus, repository, SessionService, AdminSessionController
     │   │   ├── item/          # FlashSaleItem, ItemStatus, repository, ItemRegistrationService, ItemReviewService,
     │   │   │                  # AdminItemController, MerchantController
     │   │   ├── restaurant/    # RestaurantLookup (Feign), RestaurantLookupClient, OrderLookupResult, RestaurantUnavailableException
-    │   │   ├── redis/         # FlashSaleScripts (LOAD_SESSION, LOAD_ITEM), FlashSaleRedisLoader, FlashSaleRedisReader
-    │   │   ├── lifecycle/     # SessionLifecycleService (runOnce), SessionLifecycleScheduler, LifecycleProperties, LoadResult
+    │   │   ├── redis/         # FlashSaleScripts (LOAD_SESSION, LOAD_ITEM), FlashSaleRedisLoader, FlashSaleRedisReader, FlashSaleKeys, SessionKeyInvalidator
+    │   │   ├── lifecycle/     # LifecycleService (runOnce), LifecycleScheduler, SessionLoader, LoadResult, LoadFailedException, StaleLoadException, LifecycleSummary, LifecycleHook, NoOpLifecycleHook (cấu hình dùng FlashSaleProperties, không có LifecycleProperties)
     │   │   ├── outbox/        # OutboxEvent, OutboxEventRepository, FlashSaleEventWriter
     │   │   └── publicview/    # PublicSessionService, PublicSessionController
     │   └── resources/
@@ -114,7 +114,7 @@ specs/008-order-service/contracts/restaurant-internal-api.md  # cập nhật the
 scripts/smoke-013.ps1                        # viết lúc implement, không chạy khi chưa được yêu cầu
 ```
 
-**Structure Decision**: một module Maven mới ngang hàng các service khác, tổ chức theo miền (`session`, `item`, `lifecycle`, `redis`, `publicview`) giống cách order-service chia (`cart`, `order`, `expiry`, `outbox`). Cách này giữ `SessionLifecycleService.runOnce(Instant)` gọi được trực tiếp từ test với `MutableClock` mà không cần chờ bộ lập lịch thật.
+**Structure Decision**: một module Maven mới ngang hàng các service khác, tổ chức theo miền (`session`, `item`, `lifecycle`, `redis`, `publicview`) giống cách order-service chia (`cart`, `order`, `expiry`, `outbox`). Cách này giữ `LifecycleService.runOnce(Instant)` gọi được trực tiếp từ test với `MutableClock` mà không cần chờ bộ lập lịch thật.
 
 ## Lệch so với spec và điểm cần sinh viên xem
 
@@ -130,9 +130,9 @@ scripts/smoke-013.ps1                        # viết lúc implement, không ch�
 
 | Pha | Nội dung | Ngưỡng tách |
 |---|---|---|
-| **P1** | module, Dockerfile ×7, Compose, pom gốc, Gateway delta, khung lỗi, danh tính, entity phiên, API Admin phiên, test phiên | xong khi SC-001–SC-003 có test xanh; có thể ngừng ở đây và vẫn có service chạy được |
-| **P2** | `RestaurantLookup` + Circuit Breaker, đăng ký món, duyệt/từ chối, danh sách Admin/Merchant, cập nhật `restaurant-internal-api.md` | xong khi SC-004–SC-006 xanh |
-| **P3** | script Lua và loader, `runOnce` (5 bước), outbox, đường công khai, đột biến M1–M8, `smoke-013.ps1` | xong khi SC-007–SC-013 xanh |
+| **P1** | module, Dockerfile ×7, Compose, pom gốc, Gateway delta, khung lỗi, danh tính, entity phiên, API Admin phiên, test phiên, đột biến M7, M8 (tasks.md Phase 1 và 2) | xong khi SC-001 có test xanh; có thể ngừng ở đây và vẫn có service chạy được |
+| **P2** | `RestaurantLookup` + Circuit Breaker, đăng ký món, duyệt/từ chối, danh sách Admin/Merchant, cập nhật `restaurant-internal-api.md` | xong khi SC-002 và SC-003 xanh (tasks.md Phase 3) |
+| **P3** | script Lua và loader, `runOnce` (5 bước), outbox, đường công khai, đột biến M1–M6, `smoke-013.ps1` (tasks.md Phase 4 và 5) | xong khi SC-004–SC-013 xanh |
 
 ## Đối chiếu 12 điều kiện cho plan
 

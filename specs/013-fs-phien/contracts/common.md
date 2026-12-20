@@ -40,7 +40,7 @@ Thiếu hoặc sai `X-User-Id` ở đường có đòi vai trò → `401 UNAUTHE
 | 409 | `VERSION_CONFLICT` | `version` của yêu cầu cũ, hoặc phiên vừa bị đổi bởi Admin khác/bộ lập lịch | — |
 | 409 | `ITEM_ALREADY_REGISTERED` | món đã có đăng ký trong phiên (mọi trạng thái, kể cả `REJECTED`) | — |
 | 409 | `ITEM_ALREADY_REVIEWED` | duyệt/từ chối đăng ký không còn `PENDING` | `currentStatus` |
-| 415 | `VALIDATION_ERROR` | sai `Content-Type` |  — |
+| 415 | `VALIDATION_ERROR` | sai `Content-Type` (giữ mã HTTP 415, không có mã lỗi riêng, như `specs/008-order-service/contracts/common.md`) | — |
 | 503 | `RESTAURANT_SERVICE_UNAVAILABLE` | `order-lookup` lỗi, hết giờ, mạch mở, bulkhead đầy (chỉ đường đăng ký) | — |
 | 500 | `INTERNAL_ERROR` | lỗi không dự kiến (kể cả `order-lookup` trả 4xx: lỗi hợp đồng); thông báo chung | — |
 
@@ -67,7 +67,7 @@ Thứ tự kiểm khi nhiều lỗi: danh tính/vai trò → dạng dữ liệu 
   "status": "SCHEDULED", "cancelReason": null, "version": 0, "createdAt": "…", "updatedAt": "…" }
 ```
 
-(Merchant **không** nhận `cancelReason`, `createdBy` là không có ở cả hai; `version` chỉ có ở Admin.)
+Quy tắc trường của `SessionView`: `createdBy` **không** có ở cả hai bản; `cancelReason` và `version` **chỉ** có ở bản Admin (Merchant không nhận).
 
 **`ItemView`**:
 
