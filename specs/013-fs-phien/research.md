@@ -1,22 +1,22 @@
 # Research: flashsale-service, phiên Flash Sale, đăng ký và duyệt món, tự mở và đóng phiên (013)
 
-Đánh số tiếp từ D185 của spec 012. Mỗi điều kiện cho plan ở mục Assumptions của [spec.md](spec.md) có một quyết định; bảng đối chiếu ở cuối. Mục có nhãn **ĐỀ XUẤT** là giá trị sinh viên cần chọn: plan ghi phương án khuyến nghị, **chưa coi là đã chốt**; mặc định trong cấu hình dùng đúng phương án này để chạy được, đổi bằng biến môi trường không cần sửa mã.
+Đánh số tiếp từ D185 của spec 012. Mỗi điều kiện cho plan ở mục Assumptions của [spec.md](spec.md) có một quyết định; bảng đối chiếu ở cuối. Các mục D186, D187, D191, D204 từng có nhãn ĐỀ XUẤT; sinh viên đã duyệt toàn bộ phương án khuyến nghị (2026-12-20) nên nay mang nhãn **ĐÃ CHỐT (sinh viên duyệt)**. Mặc định trong cấu hình là đúng các giá trị đã chốt; đổi bằng biến môi trường không cần sửa mã.
 
 Nguồn đã đọc: `spec.md` (Clarifications, A1–A12, 12 điều kiện), `docs/thiet-ke-csdl.md` mục 5, `database/flashsale-service/V1__init_schema.sql`, `database/postgres-init/00-create-databases.sql`, `order-service` (pom, `application.yml`, `RestaurantLookup`, `OrderExpiryService`, `OrderEventWriter`, `RoleInterceptor`, `CartScripts`, `ClockConfig`, test `MutableClock`), `specs/008-order-service/contracts/` (`common.md`, `restaurant-internal-api.md`, `gateway-delta.md`), `specs/010` và `specs/011` (outbox, `SKIP LOCKED`, bộ hủy quá hạn), `api-gateway` (`application.yml`, `application-test.yml`, `OrderRoutesTest`), `docker-compose.yml`, 6 Dockerfile, `scripts/verify-infra.ps1`, `docs/phien-ban-cong-nghe.md` mục 10–12.
 
 ---
 
-## D186. Cổng ứng dụng và cổng quản trị (điều kiện 6) — ĐỀ XUẤT
+## D186. Cổng ứng dụng và cổng quản trị (điều kiện 6) — ĐÃ CHỐT (sinh viên duyệt)
 
-**Quyết định (đề xuất):** ứng dụng **8092**, quản trị (actuator, healthcheck) **8093**; không publish ra máy host; Gateway nối qua Eureka `lb://flashsale-service` (route đã có từ 001).
+**Quyết định (đã chốt):** ứng dụng **8092**, quản trị (actuator, healthcheck) **8093**; không publish ra máy host; Gateway nối qua Eureka `lb://flashsale-service` (route đã có từ 001).
 
 **Lý do:** các cổng đã dùng trong repo: 8080 Gateway, 8081 quản trị Gateway/Eureka, 8761 Eureka, 8082–8083 identity, 8084–8085 restaurant, 8086–8087 order, 8090–8091 payment; 8088 (bộ `exp-*` ngoài dự án) và 8089 (Kafka UI) bị tránh theo yêu cầu. 8092–8093 là cặp liền kề tự do đầu tiên, giữ quy ước "cổng chẵn ứng dụng, cổng lẻ quản trị" của order (8086/8087) và restaurant (8084/8085). Đã `grep` toàn bộ `application*.yml`, `docker-compose.yml` và `docs/`: không nơi nào dùng 8092 hay 8093.
 
 **Phương án đã loại:** 8088–8091 (cấm hoặc đã dùng); 8094+ (không có lý do bỏ 8092); cổng trùng giữa ứng dụng và quản trị (không dùng một cổng cho cả hai vì healthcheck của Compose không được bị rate limit hay chặn bởi luật nghiệp vụ, như các service khác).
 
-## D187. Đường dẫn ba nhóm API, luật vai trò ở Gateway (điều kiện 6, FR-003, FR-004) — ĐỀ XUẤT
+## D187. Đường dẫn ba nhóm API, luật vai trò ở Gateway (điều kiện 6, FR-003, FR-004) — ĐÃ CHỐT (sinh viên duyệt)
 
-**Quyết định (đề xuất):** đường **phía service** (Gateway bỏ `/api/flashsale-service`):
+**Quyết định (đã chốt):** đường **phía service** (Gateway bỏ `/api/flashsale-service`):
 
 | Nhóm | Đường | Vai trò |
 |---|---|---|
@@ -59,7 +59,7 @@ Gateway: `role-rules` thêm `/api/flashsale-service/admin`, `/admin/**` → `[AD
 
 **Phương án đã loại:** khóa bi quan `SELECT ... FOR UPDATE` quanh việc nạp (giữ khóa suốt lời gọi Feign và Redis, chặn Admin sửa phiên); gửi `version` cho cả duyệt/từ chối (không thêm an toàn, chỉ thêm lỗi vô ích cho Admin thứ hai); bỏ `FOR SHARE` (cho phép đăng ký lọt vào phiên vừa mở, D196).
 
-## D191. Bộ lập lịch: một lượt, thứ tự bước, cửa sổ nạp, nhịp, lô (điều kiện 3, FR-301, 306, 307) — ĐỀ XUẤT giá trị
+## D191. Bộ lập lịch: một lượt, thứ tự bước, cửa sổ nạp, nhịp, lô (điều kiện 3, FR-301, 306, 307) — ĐÃ CHỐT (sinh viên duyệt)
 
 **Quyết định:** `LifecycleScheduler` (`@Scheduled(fixedDelayString = "${app.flashsale.lifecycle.interval}")`, `@ConditionalOnProperty("app.flashsale.lifecycle.enabled")` mặc định bật, test tắt) gọi `LifecycleService.runOnce(Instant now)` với `now` từ bean `Clock` (không `now()` của PostgreSQL). Một lượt chạy **năm bước theo thứ tự**, mỗi bước chọn tối đa `batch-size` phiên (`ORDER BY start_at`), mỗi phiên xử lý trong try riêng, lỗi một phiên không dừng lượt (FR-306):
 1. **Đóng:** `ACTIVE` có `end_at <= now` → `ENDED` (D198).
@@ -69,16 +69,16 @@ Gateway: `role-rules` thêm `/api/flashsale-service/admin`, `/admin/**` → `[AD
 5. **Dọn khóa mồ côi:** `CANCELLED` có `end_at > now` → xóa khóa Redis của phiên (D197).
 Mỗi lượt ghi một dòng INFO tóm tắt (số phiên đã nạp, mở, đóng, đóng bù, lỗi kèm mã phiên) chỉ khi có việc, DEBUG khi không (FR-306).
 
-**Giá trị đề xuất (cấu hình `app.flashsale.lifecycle.*`):**
+**Giá trị đã chốt (cấu hình `app.flashsale.lifecycle.*`):**
 
-| Khóa | Đề xuất | Lý do |
+| Khóa | Giá trị chốt | Lý do |
 |---|---|---|
 | `interval` | `5s` (fixedDelay) | SC-005 cho phép trễ tới nhịp + 10 giây; 5 giây cho demo mở "đúng giờ" mà mỗi lượt chỉ vài truy vấn nhỏ (số phiên rất ít vì không chồng giờ). 011 dùng 10s cho đơn quá hạn (chịu được trễ hơn) |
 | `preload-window` | `5m` | đủ ≥ 60 lượt thử lại khi Redis hoặc restaurant-service lỗi tạm thời trước giờ mở, ngắn để khóa Redis không nằm lâu trước giờ bán; Admin vẫn sửa/hủy được (D197) |
 | `batch-size` | `20` | số phiên tối đa mỗi bước mỗi lượt; thực tế ≤ vài phiên |
 | `key-ttl-after-end` | `1d` | đúng spec ("giờ kết thúc cộng một ngày") nhưng đưa vào cấu hình theo FR-301 |
 
-Bảng trên là phương án khuyến nghị, không phải "đã chốt": nếu sinh viên chọn khác (ví dụ `interval: 10s`, `preload-window: 10m`) chỉ đổi mặc định.
+Bảng trên đã được sinh viên duyệt (2026-12-20). Đổi sau này (ví dụ `interval: 10s`, `preload-window: 10m`) chỉ đổi mặc định hoặc biến môi trường.
 
 **Lý do thứ tự:** đóng trước mở: phiên cũ đã hết hạn không còn giữ khung giờ cho phiên sau; "mở" trước "nạp trước" để phiên đã đến giờ không phải chờ lượt sau.
 
@@ -247,11 +247,11 @@ Không đột biến cho CRUD thuần, cấu hình, Gateway (mục 6 `cat-giam-p
 
 **Phương án đã loại:** thêm cột `loaded_at`/`status` của Redis (A10 đã loại cờ); thêm chỉ mục `merchant_id` ngay (chưa có dữ liệu cho thấy cần).
 
-## D204. Cấu hình, biến môi trường, và những việc cố ý không làm (FR-301, FR-401; yêu cầu 6)
+## D204. Cấu hình, biến môi trường, và những việc cố ý không làm (FR-301, FR-401; yêu cầu 6) — ĐÃ CHỐT (sinh viên duyệt)
 
 **Cấu hình** (`application.yml`, `app.flashsale.*`; sai giá trị thì service không khởi động, `@ConfigurationProperties` + `@Validated`, như `ExpiryProperties`):
 
-| Khóa | Biến | Mặc định (đề xuất) | Ghi chú |
+| Khóa | Biến | Mặc định (đã chốt) | Ghi chú |
 |---|---|---|---|
 | `lifecycle.enabled` | | `true` | test tắt |
 | `lifecycle.interval` | `FLASHSALE_LIFECYCLE_INTERVAL` | `5s` | D191, phải dương |
@@ -276,7 +276,7 @@ Cổng: `server.port 8092`, `management.server.port 8093`; `spring.datasource` `
 |---|---|
 | 1. Duyệt sau khi đã nạp Redis | D196 (nạp bổ sung, `FOR SHARE`, kiểm lại lúc mở) |
 | 2. Sửa hoặc hủy phiên đã nạp | D197 |
-| 3. Cửa sổ nạp, nhịp quét, lô | D191 (ĐỀ XUẤT) |
+| 3. Cửa sổ nạp, nhịp quét, lô | D191 (ĐÃ CHỐT) |
 | 4. Nạp không ghi đè nguyên tử, nạp dở dang | D195, D194 |
 | 5. Đường công khai khi Redis lỗi | D200 |
 | 6. Cổng, route, luật vai trò, biến môi trường, Compose | D186, D187, D188, D204 |

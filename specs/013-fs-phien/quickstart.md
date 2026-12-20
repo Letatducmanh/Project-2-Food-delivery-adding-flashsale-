@@ -31,7 +31,7 @@ Kỳ vọng: toàn bộ xanh; các bộ test theo SC (research D202):
 
 ## 3. Chạy service từ IDE (Windows)
 
-Thêm `-Duser.timezone=UTC` vào VM options. Biến môi trường tối thiểu: `FLASHSALE_DB_URL` (mặc định `jdbc:postgresql://localhost:5432/flashsale_db`), `REDIS_HOST`, `REDIS_PORT`, `EUREKA_URL`. Cổng: 8092 (ứng dụng), 8093 (quản trị) (đề xuất, D186).
+Thêm `-Duser.timezone=UTC` vào VM options. Biến môi trường tối thiểu: `FLASHSALE_DB_URL` (mặc định `jdbc:postgresql://localhost:5434/flashsale_db`), `REDIS_HOST`, `REDIS_PORT`, `EUREKA_URL`. Cổng: 8092 (ứng dụng), 8093 (quản trị) (đã chốt, D186).
 
 Kiểm sức khỏe: `GET http://localhost:8093/actuator/health` → `UP` (Redis không nằm trong health, D204).
 
@@ -43,7 +43,7 @@ Kiểm sức khỏe: `GET http://localhost:8093/actuator/health` → `UP` (Redis
 2. Gọi lại với khung giờ chồng → `409 SESSION_OVERLAP` kèm `details.overlapping`.
 3. Merchant `GET /api/flashsale-service/merchant/sessions` thấy phiên; `POST /merchant/items` với món của quán mình → `201 PENDING`; món quán khác → `404 DISH_NOT_FOUND`.
 4. Admin `POST /admin/items/{id}/approve` → `200 APPROVED`.
-5. Trong cửa sổ nạp (≤ 5 phút trước `startAt`, mặc định đề xuất): `redis-cli KEYS "fs:*"` thấy `fs:session:{id}`, `fs:item:{itemId}`, `fs:stock:{itemId}`; `TTL` ≈ đến `end_at + 1 ngày`.
+5. Trong cửa sổ nạp (≤ 5 phút trước `startAt`, mặc định đã chốt): `redis-cli KEYS "fs:*"` thấy `fs:session:{id}`, `fs:item:{itemId}`, `fs:stock:{itemId}`; `TTL` ≈ đến `end_at + 1 ngày`.
 6. Tới `startAt` (trễ tối đa một nhịp quét): `GET /api/flashsale-service/sessions` (không token) → phiên `ACTIVE`, `remaining` = số suất; bảng `outbox_events` có đúng một dòng `FlashSaleSessionStarted`.
 7. Tới `endAt`: phiên `ENDED`, biến khỏi `GET /sessions`; khóa Redis **còn** (xóa theo TTL).
 8. Dừng Redis giữa phiên `ACTIVE`: `GET /sessions` vẫn `200`, phiên `ACTIVE` có `itemsAvailable:false`, `items:[]`.

@@ -28,7 +28,7 @@ Không đổi frontend, không đổi `V1`, không cần `V2`, không có Kafka 
 
 **Project Type**: web-service (microservice backend); không có frontend ở 013
 
-**Performance Goals**: lượt quét `runOnce` xong trong một nhịp với phiên ≤ 100 món; `GET /sessions` đọc Redis bằng một `MGET` cho mọi món `ACTIVE`; mở đúng giờ trong ≤ một nhịp quét (đề xuất 5 giây)
+**Performance Goals**: lượt quét `runOnce` xong trong một nhịp với phiên ≤ 100 món; `GET /sessions` đọc Redis bằng một `MGET` cho mọi món `ACTIVE`; mở đúng giờ trong ≤ một nhịp quét (đã chốt 5 giây)
 
 **Constraints**: không giữ khóa DB qua lời gọi Feign hoặc Redis; Redis chậm không kéo đường công khai quá 500 ms; hai bản service chạy song song vẫn chỉ ghi một sự kiện mỗi lần mở; nạp lặp không ghi đè `fs:stock`
 
@@ -45,7 +45,7 @@ Không đổi frontend, không đổi `V1`, không cần `V2`, không có Kafka 
 | III | Gateway giải mã JWT, service đọc header | **Đạt** | `RoleInterceptor` đọc `X-User-Id`, `X-User-Roles`; luật vai trò và đường công khai ở [gateway-delta.md](contracts/gateway-delta.md); cổng không publish ra ngoài Docker (D186) |
 | IV | Schema bằng Flyway, không sửa V1/V2, kiểu dữ liệu chuẩn | **Đạt** | không `V2` (D203); `BIGINT` tiền, `TIMESTAMPTZ`, `VARCHAR + CHECK` có sẵn trong `V1` |
 | V | Công nghệ và phiên bản cố định, chỉ OpenFeign | **Đạt** | dependency theo D189; không `RestTemplate`/`WebClient`; không thêm công nghệ cấm |
-| VI | Quy trình Spec Kit, tiếng Việt, không đoán điểm treo | **Đạt, có ghi chú** | các giá trị cần sinh viên chọn ghi "ĐỀ XUẤT" (D186, D187, D191, D200), chưa coi là đã chốt |
+| VI | Quy trình Spec Kit, tiếng Việt, không đoán điểm treo | **Đạt, có ghi chú** | các giá trị do sinh viên chọn (D186, D187, D191, D204) đã được duyệt ngày 2026-12-20, ghi "ĐÃ CHỐT (sinh viên duyệt)" |
 
 **Kiểm lại sau Phase 1**: không phát sinh vi phạm; không có mục nào cần Complexity Tracking.
 
