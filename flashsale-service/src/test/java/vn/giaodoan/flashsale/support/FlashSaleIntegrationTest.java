@@ -5,6 +5,9 @@ import java.util.List;
 
 import com.github.dockerjava.api.DockerClient;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,13 +21,17 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Lớp cơ sở cho test tích hợp của flashsale-service (tasks.md T011; research.md D202): khởi động service thật
@@ -40,8 +47,8 @@ import org.testcontainers.utility.DockerImageName;
  * cổng ánh xạ). KHÔNG stop/start: cổng ánh xạ đổi nên Lettuce không nối lại. {@code @AfterEach} luôn gọi
  * {@link #unpauseRedis()}.
  *
- * <p>Lớp này chỉ nêu điểm gắn chung (PostgreSQL, Redis, đồng hồ, dọn trạng thái) và KHÔNG tham chiếu lớp của Phase sau: máy
- * chủ giả restaurant-service được nối ở tasks.md T035 (thêm vào lớp này hoặc một lớp con).
+ * <p>restaurant-service là {@link FakeRestaurantServer} (tasks.md T035, research.md D202), nối qua
+ * {@code spring.cloud.discovery.client.simple.instances} như {@code OrderIntegrationTest}; Eureka tắt ở profile test.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "management.server.port=0")
@@ -57,6 +64,9 @@ public abstract class FlashSaleIntegrationTest {
     private static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:8")).withExposedPorts(6379);
 
+    /** restaurant-service giả (T035), dùng chung cả JVM test; nối qua {@code spring.cloud.discovery.client.simple.instances}. */
+    protected static final FakeRestaurantServer RESTAURANT = FakeRestaurantServer.shared();
+
     static {
         POSTGRES.start();
         REDIS.start();
@@ -69,6 +79,7 @@ public abstract class FlashSaleIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("spring.cloud.discovery.client.simple.instances.restaurant-service[0].uri", RESTAURANT::baseUrl);
     }
 
     /** Đồng hồ đổi được dùng chung cho service và test. */
@@ -88,6 +99,12 @@ public abstract class FlashSaleIntegrationTest {
     @LocalManagementPort
     protected int managementPort;
 
+    /** Phân tích và dựng JSON trong test (Jackson 3, gói {@code tools.jackson}). */
+    protected static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Autowired
+    protected MockMvc mvc;
+
     @Autowired
     protected JdbcTemplate jdbc;
 
@@ -97,8 +114,18 @@ public abstract class FlashSaleIntegrationTest {
     @Autowired
     protected MutableClock clock;
 
+    /** Mạch của lời gọi order-lookup dùng chung cả ngữ cảnh: đặt lại trước mỗi test để lỗi giả không làm mạch mở lây sang test khác. */
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakers;
+
+    /** Dữ liệu mẫu ghi thẳng bằng JDBC; tạo lại sau mỗi lần {@link #resetState()}. */
+    protected FlashSaleFixtures fixtures;
+
     @BeforeEach
     protected void resetState() {
+        fixtures = new FlashSaleFixtures(jdbc);
+        RESTAURANT.reset();
+        circuitBreakers.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
         unpauseRedis();
         jdbc.update("DELETE FROM flash_sale_reconciliations");
         jdbc.update("DELETE FROM flash_sale_reservations");
@@ -113,6 +140,31 @@ public abstract class FlashSaleIntegrationTest {
     @AfterEach
     protected void alwaysUnpauseRedis() {
         unpauseRedis();
+    }
+
+    // ---------------------------------------------------------------- danh tính và thân yêu cầu
+
+    /** Gắn danh tính Admin như Gateway ({@code X-User-Id}, {@code X-User-Roles}). */
+    protected static MockHttpServletRequestBuilder asAdmin(MockHttpServletRequestBuilder request) {
+        return request.header("X-User-Id", "1").header("X-User-Roles", "ADMIN");
+    }
+
+    /** Gắn danh tính Merchant {@code userId}. */
+    protected static MockHttpServletRequestBuilder asMerchant(long userId, MockHttpServletRequestBuilder request) {
+        return request.header("X-User-Id", Long.toString(userId)).header("X-User-Roles", "MERCHANT");
+    }
+
+    /** Thân JSON từ các cặp tên, giá trị (giá trị {@code null} được ghi là {@code null}). */
+    protected static String body(Object... pairs) {
+        java.util.Map<String, Object> map = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put((String) pairs[i], pairs[i + 1]);
+        }
+        return JSON.writeValueAsString(map);
+    }
+
+    protected static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String content) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(content);
     }
 
     // ---------------------------------------------------------------- Redis chết

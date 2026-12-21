@@ -10,6 +10,12 @@ spring:
     username: flashsale_svc
     # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
     password: ${FLASHSALE_DB_PASSWORD:flashsale_dev_pwd}
+  jackson:
+    deserialization:
+      # Trường số nguyên (version, giá sale, số suất, hạn mức) KHÔNG chấp nhận số thực: 1.5 là 400 VALIDATION_ERROR, không bị
+      # cắt thành 1 (mặc định của Jackson). Tên đã tra từ mã nguồn thư viện: JacksonProperties (tiền tố spring.jackson) có
+      # Map<DeserializationFeature, Boolean> deserialization; Jackson 3.1.7 có DeserializationFeature.ACCEPT_FLOAT_AS_INT.
+      accept-float-as-int: false
   jpa:
     hibernate:
       ddl-auto: validate
@@ -25,6 +31,23 @@ spring:
       pool:
         # Hai luồng cho @Scheduled: chừa chỗ cho bộ phát outbox của tính năng 014 (research.md D204)
         size: 2
+  cloud:
+    openfeign:
+      # Bọc mọi lời gọi Feign bằng Spring Cloud CircuitBreaker (Resilience4j); tên mạch chỉ gồm chữ và số
+      circuitbreaker:
+        enabled: true
+        alphanumeric-ids:
+          enabled: true
+      client:
+        config:
+          # Ngưỡng của research.md D193 (như order-service): nối 1 giây, đọc 2 giây
+          restaurant-service:
+            connectTimeout: 1000
+            readTimeout: 2000
+    circuitbreaker:
+      resilience4j:
+        # Bulkhead dạng semaphore thay cho thread pool mặc định
+        enableSemaphoreDefaultBulkhead: true
   # Redis giữ dữ liệu phiên (fs:session, fs:item, fs:stock; research.md D195). Cổng 6380 là cổng host của Redis trong
   # Docker Compose; Compose đặt lại host và cổng cho container
   data:
@@ -36,6 +59,33 @@ spring:
       # Không dùng kho Redis (repository); tắt để Spring Data không quét cạnh JPA
       repositories:
         enabled: false
+
+# Resilience4j (research.md D193; cùng giá trị với order-service). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do
+# Feign báo. Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500. Một mạch
+# dùng chung cho đường đăng ký và bộ nạp.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 2s
+        slowCallRateThreshold: 100
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+        ignoreExceptions:
+          - feign.FeignException$FeignClientException
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 3s
+  bulkhead:
+    configs:
+      default:
+        maxConcurrentCalls: 20
+        maxWaitDuration: 100ms
 
 # Log: lỗi gốc của PostgreSQL có thể chứa nội dung dòng bị từ chối. Dòng lỗi của chính service (GlobalExceptionHandler) chỉ
 # ghi tên lớp.

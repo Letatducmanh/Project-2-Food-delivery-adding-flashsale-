@@ -18,8 +18,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import vn.giaodoan.flashsale.restaurant.RestaurantUnavailableException;
 
 /**
  * Đổi mọi lỗi thành thân lỗi chung của contracts/common.md mục 2 (research.md D201; cùng khung với order-service). Không bao giờ đưa thân yêu cầu hay
@@ -42,6 +44,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApi(ApiException ex, HttpServletRequest request) {
         return respond(ex.status(), ex.code(), ex.getMessage(), ex.errors(), ex.details(), request);
+    }
+
+    /** restaurant-service không dùng được (đường đăng ký): {@code 503}; thông điệp chung, không chi tiết nội bộ. */
+    @ExceptionHandler(RestaurantUnavailableException.class)
+    public ResponseEntity<ApiError> handleRestaurantUnavailable(RestaurantUnavailableException ex,
+            HttpServletRequest request) {
+        return respond(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.RESTAURANT_SERVICE_UNAVAILABLE, ex.getMessage(),
+                List.of(), null, request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -70,11 +80,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
             HttpServletRequest request) {
-        if (SESSION_ID_VARIABLE.equals(ex.getName())) {
+        boolean pathVariable = ex.getParameter().hasParameterAnnotation(PathVariable.class);
+        if (pathVariable && SESSION_ID_VARIABLE.equals(ex.getName())) {
             return respond(HttpStatus.NOT_FOUND, ErrorCode.SESSION_NOT_FOUND, "Không tìm thấy phiên", List.of(), null,
                     request);
         }
-        if (ITEM_ID_VARIABLE.equals(ex.getName())) {
+        if (pathVariable && ITEM_ID_VARIABLE.equals(ex.getName())) {
             return respond(HttpStatus.NOT_FOUND, ErrorCode.ITEM_NOT_FOUND, "Không tìm thấy đăng ký", List.of(), null,
                     request);
         }
