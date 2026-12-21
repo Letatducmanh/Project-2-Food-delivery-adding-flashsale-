@@ -14,6 +14,12 @@ public interface FlashSaleSessionRepository extends JpaRepository<FlashSaleSessi
 
     Page<FlashSaleSession> findByStatus(SessionStatus status, Pageable pageable);
 
+    /** Đường công khai (D200): mọi phiên ở một trạng thái, theo giờ bắt đầu tăng dần (dùng idx_flash_sale_sessions_status_start). */
+    List<FlashSaleSession> findByStatusOrderByStartAtAscIdAsc(SessionStatus status);
+
+    /** Như trên nhưng chỉ {@code pageable.getPageSize()} phiên đầu, KHÔNG đếm tổng (kiểu trả về là danh sách). */
+    List<FlashSaleSession> findByStatusOrderByStartAtAscIdAsc(SessionStatus status, Pageable pageable);
+
     /** Phiên chưa hủy có khung giờ giao với {@code [start, end)}; phiên đầu tiên theo giờ bắt đầu đứng đầu. */
     @Query("""
             select s from FlashSaleSession s
