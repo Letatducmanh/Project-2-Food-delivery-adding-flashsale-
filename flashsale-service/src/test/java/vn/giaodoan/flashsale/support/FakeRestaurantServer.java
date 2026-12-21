@@ -49,6 +49,7 @@ public final class FakeRestaurantServer {
     private final AtomicInteger forcedStatus = new AtomicInteger();
     private final AtomicInteger failFromRequest = new AtomicInteger();
     private final AtomicInteger failFromStatus = new AtomicInteger();
+    private final AtomicInteger failOnlyRequest = new AtomicInteger();
     private final AtomicLong delayMillis = new AtomicLong();
     private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "fake-restaurant");
@@ -138,6 +139,12 @@ public final class FakeRestaurantServer {
         failFromRequest.set(requestNumber);
     }
 
+    /** CHỈ yêu cầu thứ {@code requestNumber} (đếm từ 1 kể từ {@link #reset}) trả mã {@code status}; các yêu cầu khác bình thường. */
+    public void respondWithStatusOnRequest(int requestNumber, int status) {
+        failFromStatus.set(status);
+        failOnlyRequest.set(requestNumber);
+    }
+
     /** Chờ {@code millis} mili giây trước khi trả lời mỗi yêu cầu. */
     public void delayMillis(long millis) {
         delayMillis.set(millis);
@@ -168,6 +175,7 @@ public final class FakeRestaurantServer {
         forcedStatus.set(0);
         failFromRequest.set(0);
         failFromStatus.set(0);
+        failOnlyRequest.set(0);
         delayMillis.set(0);
         if (server == null) {
             restart();
@@ -223,6 +231,9 @@ public final class FakeRestaurantServer {
             }
             int status = forcedStatus.get();
             if (status == 0 && failFromRequest.get() > 0 && number >= failFromRequest.get()) {
+                status = failFromStatus.get();
+            }
+            if (status == 0 && failOnlyRequest.get() > 0 && number == failOnlyRequest.get()) {
                 status = failFromStatus.get();
             }
             if (status != 0) {

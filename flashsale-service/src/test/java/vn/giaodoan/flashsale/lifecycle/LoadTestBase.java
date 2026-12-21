@@ -19,7 +19,7 @@ import vn.giaodoan.flashsale.support.FlashSaleIntegrationTest;
  * {@code [2030-01-03T05:00Z, 06:00Z)}, đồng hồ ghim {@code 2030-01-01T00:00Z} (ngày xa để hạn tuyệt đối của khóa Redis, tính theo đồng hồ THẬT của Redis, luôn ở tương lai), restaurant-service giả. Tạo món đã duyệt kèm
  * món và quán tương ứng ở máy chủ giả. Hạn tuyệt đối của khóa Redis là giờ kết thúc cộng {@code key-ttl-after-end}.
  */
-abstract class LoadTestBase extends FlashSaleIntegrationTest {
+public abstract class LoadTestBase extends FlashSaleIntegrationTest {
 
     protected static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
     protected static final Instant START = Instant.parse("2030-01-03T05:00:00Z");
@@ -29,6 +29,10 @@ abstract class LoadTestBase extends FlashSaleIntegrationTest {
 
     @Autowired
     protected SessionLoader loader;
+
+    /** Bộ lập lịch (bean thật; scheduler tắt ở profile test nên test gọi {@code runOnce} trực tiếp). Dùng ở dải 4b. */
+    @Autowired
+    protected LifecycleService lifecycle;
 
     @Autowired
     protected FlashSaleSessionRepository sessionRepository;

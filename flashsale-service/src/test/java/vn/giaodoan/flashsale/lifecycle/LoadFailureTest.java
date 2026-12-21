@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 
+import java.time.Instant;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -13,10 +15,10 @@ import org.springframework.beans.factory.annotation.Autowired;
  * Nạp khi restaurant-service hoặc Redis lỗi (tasks.md T053, dải 4a: chỉ dùng {@code SessionLoader}; FR-304, SC-006;
  * research.md D194). Lookup xong mới ghi nên lỗi ở bất kỳ lô nào là {@code LoadFailedException} và CHƯA ghi gì vào Redis
  * (kể cả {@code fs:session}). Redis chết dùng {@code pauseRedis()} (không stop/start). Các ca cần
- * {@code LifecycleService.runOnce} (phiên giữ {@code SCHEDULED}, mở muộn sau khi Redis hồi phục) là phương thức dải 4b của
- * lớp này, thêm sau T074.
+ * {@code LifecycleService.runOnce} (phiên giữ {@code SCHEDULED}, mở muộn sau khi Redis hồi phục) là các phương thức dải 4b ở
+ * cuối lớp này.
  */
-class LoadFailureTest extends LoadTestBase {
+class LoadFailureTest extends LifecycleTestBase {
 
     @Test
     void aServerErrorFromRestaurantServiceFailsTheLoadAndWritesNothing() {
@@ -108,5 +110,62 @@ class LoadFailureTest extends LoadTestBase {
         assertThat(result.loadedItemIds()).containsExactlyInAnyOrder(item1, item2);
         assertThat(fsKeys()).contains("fs:session:" + sessionId, "fs:item:" + item1, "fs:stock:" + item1,
                 "fs:item:" + item2, "fs:stock:" + item2);
+    }
+
+    // ================================================================ dải 4b: dùng LifecycleService.runOnce
+
+    @Test
+    void aFailedLoadKeepsTheSessionScheduledAndRunOnceDoesNotThrow() {
+        approvedItem(901, 10);
+        RESTAURANT.respondWithStatus(500);
+
+        LifecycleSummary summary = lifecycle.runOnce(START);
+
+        assertThat(fixtures.sessionStatus(sessionId)).isEqualTo("SCHEDULED");
+        assertThat(summary.opened()).isZero();
+        assertThat(summary.failedSessionIds()).containsExactly(sessionId);
+        assertThat(fixtures.outboxCount()).isZero();
+        assertThat(fsKeys()).isEmpty();
+    }
+
+    @Test
+    void whenRestaurantServiceRecoversTheNextRunOpensTheSessionLate() {
+        approvedItem(901, 10);
+        RESTAURANT.respondWithStatus(500);
+        lifecycle.runOnce(START);
+        RESTAURANT.reset();
+        RESTAURANT.putOpenRestaurant(RESTAURANT_ID, "Bún Chả Hàng Mành", MERCHANT, 15_000)
+                .putSellableDish(901, RESTAURANT_ID, "Món 901", 50_000);
+        circuitReset();
+        Instant later = START.plusSeconds(45);
+
+        LifecycleSummary summary = lifecycle.runOnce(later);
+
+        assertThat(fixtures.sessionStatus(sessionId)).isEqualTo("ACTIVE");
+        assertThat(summary.opened()).isEqualTo(1);
+        assertThat(Instant.parse(payloadOf(onlyOutboxRow()).get("occurredAt").asString())).isEqualTo(later);
+    }
+
+    @Test
+    void whenRedisIsPausedAtTheStartTheSessionStaysScheduledAndIsOpenedLateAfterRecovery() {
+        approvedItem(901, 10);
+        approvedItem(902, 10);
+        pauseRedis();
+
+        LifecycleSummary failed = lifecycle.runOnce(START);
+
+        assertThat(fixtures.sessionStatus(sessionId)).isEqualTo("SCHEDULED");
+        assertThat(failed.failedSessionIds()).containsExactly(sessionId);
+        assertThat(fixtures.outboxCount()).isZero();
+
+        unpauseRedis();
+        Instant later = START.plusSeconds(90);
+        LifecycleSummary recovered = lifecycle.runOnce(later);
+
+        assertThat(fixtures.sessionStatus(sessionId)).isEqualTo("ACTIVE");
+        assertThat(recovered.opened()).isEqualTo(1);
+        assertThat(recovered.failedSessionIds()).isEmpty();
+        assertThat(Instant.parse(payloadOf(onlyOutboxRow()).get("occurredAt").asString())).isEqualTo(later);
+        assertThat(payloadOf(onlyOutboxRow()).get("itemCount").asInt()).isEqualTo(2);
     }
 }

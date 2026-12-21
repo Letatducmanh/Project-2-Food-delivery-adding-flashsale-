@@ -29,8 +29,8 @@ public class SessionKeyInvalidator {
         this.jdbc = jdbc;
     }
 
-    /** Xóa mọi khóa của phiên; không bao giờ ném ngoại lệ. */
-    public void invalidate(long sessionId) {
+    /** Xóa mọi khóa của phiên; không bao giờ ném ngoại lệ. Trả số khóa đã xóa thật (0 nếu không có khóa nào hoặc Redis lỗi). */
+    public long invalidate(long sessionId) {
         try {
             List<String> keys = new ArrayList<>();
             keys.add(FlashSaleKeys.session(sessionId));
@@ -41,11 +41,13 @@ public class SessionKeyInvalidator {
                 keys.add(FlashSaleKeys.stock(itemId));
                 keys.add(FlashSaleKeys.buyers(itemId));
             }
-            redis.delete(keys);
+            Long deleted = redis.delete(keys);
+            return deleted == null ? 0 : deleted;
         } catch (RuntimeException ex) {
             // Chỉ tên lớp ngoại lệ: không đưa thông điệp của Redis hay database ra nhật ký
             log.warn("Không xóa được khóa Redis của phiên {} ({}); lượt quét của bộ lập lịch sẽ sửa chỗ lệch", sessionId,
                     ex.getClass().getSimpleName());
+            return 0;
         }
     }
 }

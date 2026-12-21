@@ -21,9 +21,9 @@ import org.slf4j.LoggerFactory;
  * Lọc món đủ điều kiện khi nạp (tasks.md T054, dải 4a: chỉ dùng {@code SessionLoader}; FR-312, FR-213, SC-010; research.md
  * D194): kiểm lại qua order-lookup món còn {@code APPROVED}, chưa xóa mềm, và quán còn {@code APPROVED}; không đạt thì BỎ QUA
  * món (không nạp, KHÔNG đổi database). Món {@code available=false} và quán {@code PAUSED} vẫn được nạp. Các ca cần
- * {@code runOnce} (phiên vẫn mở, không nạp thêm sau {@code ACTIVE}) là phương thức dải 4b của lớp này.
+ * {@code runOnce} (phiên vẫn mở, không nạp thêm sau {@code ACTIVE}) là các phương thức dải 4b ở cuối lớp này.
  */
-class LoadFilterTest extends LoadTestBase {
+class LoadFilterTest extends LifecycleTestBase {
 
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private Logger loaderLogger;
@@ -155,5 +155,40 @@ class LoadFilterTest extends LoadTestBase {
         assertThat(result.skippedItemIds()).isEmpty();
         assertThat(fsKeys()).containsExactly("fs:session:" + sessionId);
         assertThat(RESTAURANT.requestCount()).isZero();
+    }
+
+    // ================================================================ dải 4b: dùng LifecycleService.runOnce
+
+    @Test
+    void aSessionWithASkippedItemStillOpensAndTheEventCountsOnlyTheLoadedItems() {
+        long[] items = threeItemsWithTheThirdBroken("dish removed from restaurant-service");
+
+        LifecycleSummary summary = lifecycle.runOnce(START);
+
+        assertThat(fixtures.sessionStatus(sessionId)).isEqualTo("ACTIVE");
+        assertThat(summary.opened()).isEqualTo(1);
+        assertThat(payloadOf(onlyOutboxRow()).get("itemCount").asInt()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT status FROM flash_sale_items WHERE id = ?", String.class, items[2]))
+                .isEqualTo("APPROVED");
+    }
+
+    @Test
+    void afterTheSessionIsActiveNothingNewIsLoadedNeitherANewApprovalNorARecoveredSkippedItem() {
+        long[] items = threeItemsWithTheThirdBroken("dish removed from restaurant-service");
+        lifecycle.runOnce(START);
+        // món bị bỏ qua hồi phục và một đăng ký APPROVED mới xuất hiện SAU khi phiên đã ACTIVE
+        RESTAURANT.putSellableDish(903, RESTAURANT_ID, "Món 903", 50_000).putSellableDish(950, RESTAURANT_ID,
+                "Món 950", 50_000);
+        long late = fixtures.insertItem(sessionId, 950, RESTAURANT_ID, MERCHANT, 10, "APPROVED");
+        int before = RESTAURANT.requestCount();
+
+        lifecycle.runOnce(START.plusSeconds(30));
+        lifecycle.runOnce(START.plusSeconds(60));
+
+        assertThat(redis.hasKey("fs:item:" + items[2])).as("món bị bỏ qua không được nạp sau ACTIVE").isFalse();
+        assertThat(redis.hasKey("fs:stock:" + items[2])).isFalse();
+        assertThat(redis.hasKey("fs:item:" + late)).as("đăng ký mới không được nạp sau ACTIVE").isFalse();
+        assertThat(redis.hasKey("fs:stock:" + late)).isFalse();
+        assertThat(RESTAURANT.requestCount()).as("sau ACTIVE không gọi order-lookup").isEqualTo(before);
     }
 }

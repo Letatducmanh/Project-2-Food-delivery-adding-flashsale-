@@ -69,43 +69,56 @@ public class SessionLoader {
     public LoadResult load(FlashSaleSession session, Instant now) {
         long sessionId = session.getId();
         long expireAt = FlashSaleKeys.expireAtMillis(session.getEndAt(), properties.lifecycle().keyTtlAfterEnd());
+
+        refreshIfStale(session);
+
+        // Lỗi database ở các lệnh đọc sau KHÔNG bị đổi thành LoadFailedException: nổi lên như lỗi thường (runOnce bắt theo từng phiên)
+        List<FlashSaleItem> approved = items.findBySessionIdAndStatusOrderByIdAsc(sessionId, ItemStatus.APPROVED);
+        Set<Long> loaded = new LinkedHashSet<>(
+                redis(sessionId, () -> redisLoader.fullyLoaded(approved.stream().map(FlashSaleItem::getId).toList())));
+        List<FlashSaleItem> toLoad = approved.stream().filter(item -> !loaded.contains(item.getId())).toList();
+
+        LookupData lookup = lookupInBatches(toLoad);
+
+        Set<Long> skipped = new LinkedHashSet<>();
+        List<FlashSaleItem> eligible = new ArrayList<>();
+        for (FlashSaleItem item : toLoad) {
+            String reason = skipReason(item, lookup);
+            if (reason == null) {
+                eligible.add(item);
+            } else {
+                skipped.add(item.getId());
+                log.info("Bỏ qua đăng ký {} của phiên {} khi nạp: {}", item.getId(), sessionId, reason);
+            }
+        }
+
+        if (expireAt <= now.toEpochMilli()) {
+            // Quá hạn sống của khóa (giờ kết thúc cộng thời hạn): không nạp nữa (D195)
+            return new LoadResult(loaded, skipped, 0);
+        }
+        int written = redis(sessionId, () -> redisLoader.loadSession(sessionId, sessionFields(session), expireAt)) ? 1 : 0;
+        for (FlashSaleItem item : eligible) {
+            int made = redis(sessionId, () -> redisLoader.loadItem(item.getId(), itemFields(item),
+                    item.getTotalQuantity() - item.getSoldQuantity(), expireAt));
+            if (made == 1 || made == 2) {
+                log.warn("Nạp vá khóa Redis dở dang của đăng ký {} (phiên {}): thiếu {}", item.getId(), sessionId,
+                        made == 1 ? "fs:item" : "fs:stock");
+            }
+            if (made > 0) {
+                written++;
+            }
+            loaded.add(item.getId());
+        }
+        return new LoadResult(loaded, skipped, written);
+    }
+
+    /**
+     * Chạy một lệnh Redis: lỗi của Redis (hết giờ, mất kết nối, lệnh lỗi) là {@link LoadFailedException}; chỉ bọc đúng lệnh
+     * Redis nên lỗi database không bị nuốt vào đây.
+     */
+    private static <T> T redis(long sessionId, java.util.function.Supplier<T> command) {
         try {
-            refreshIfStale(session);
-
-            List<FlashSaleItem> approved = items.findBySessionIdAndStatusOrderByIdAsc(sessionId, ItemStatus.APPROVED);
-            Set<Long> loaded = new LinkedHashSet<>(
-                    redisLoader.fullyLoaded(approved.stream().map(FlashSaleItem::getId).toList()));
-            List<FlashSaleItem> toLoad = approved.stream().filter(item -> !loaded.contains(item.getId())).toList();
-
-            LookupData lookup = lookupInBatches(toLoad);
-
-            Set<Long> skipped = new LinkedHashSet<>();
-            List<FlashSaleItem> eligible = new ArrayList<>();
-            for (FlashSaleItem item : toLoad) {
-                String reason = skipReason(item, lookup);
-                if (reason == null) {
-                    eligible.add(item);
-                } else {
-                    skipped.add(item.getId());
-                    log.info("Bỏ qua đăng ký {} của phiên {} khi nạp: {}", item.getId(), sessionId, reason);
-                }
-            }
-
-            if (expireAt <= now.toEpochMilli()) {
-                // Quá hạn sống của khóa (giờ kết thúc cộng thời hạn): không nạp nữa (D195)
-                return new LoadResult(loaded, skipped);
-            }
-            redisLoader.loadSession(sessionId, sessionFields(session), expireAt);
-            for (FlashSaleItem item : eligible) {
-                int made = redisLoader.loadItem(item.getId(), itemFields(item), item.getTotalQuantity()
-                        - item.getSoldQuantity(), expireAt);
-                if (made == 1 || made == 2) {
-                    log.warn("Nạp vá khóa Redis dở dang của đăng ký {} (phiên {}): thiếu {}", item.getId(), sessionId,
-                            made == 1 ? "fs:item" : "fs:stock");
-                }
-                loaded.add(item.getId());
-            }
-            return new LoadResult(loaded, skipped);
+            return command.get();
         } catch (DataAccessException ex) {
             // Chỉ tên lớp ngoại lệ: không đưa thông điệp của Redis ra nhật ký hay ngoại lệ
             throw new LoadFailedException("Redis lỗi khi nạp phiên " + sessionId + " (" + ex.getClass().getSimpleName()
@@ -121,7 +134,7 @@ public class SessionLoader {
      * {@code SCHEDULED} chưa bán được suất nào nên xóa không mất thông tin (D197).
      */
     private void refreshIfStale(FlashSaleSession session) {
-        List<String> cached = redisLoader.readSession(session.getId());
+        List<String> cached = redis(session.getId(), () -> redisLoader.readSession(session.getId()));
         if (cached == null) {
             return;
         }
@@ -139,7 +152,10 @@ public class SessionLoader {
             keys.add(FlashSaleKeys.stock(itemId));
             keys.add(FlashSaleKeys.buyers(itemId));
         }
-        redisLoader.delete(keys);
+        redis(session.getId(), () -> {
+            redisLoader.delete(keys);
+            return null;
+        });
         log.info("Làm mới khóa Redis của phiên {}: fs:session lệch database", session.getId());
     }
 
