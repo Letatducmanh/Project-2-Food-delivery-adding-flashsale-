@@ -189,6 +189,13 @@ public abstract class FlashSaleIntegrationTest {
         return Boolean.TRUE.equals(docker.inspectContainerCmd(REDIS.getContainerId()).exec().getState().getPaused());
     }
 
+    /** Thời điểm hết hạn TUYỆT ĐỐI của khóa (lệnh {@code PEXPIRETIME}, mili giây epoch); {@code -1} nếu không hết hạn, {@code -2} nếu không có khóa. */
+    protected Long expireTimeMillis(String key) {
+        // Lettuce không có lệnh PEXPIRETIME trong CommandType nên gọi qua EVAL
+        return redis.execute(new org.springframework.data.redis.core.script.DefaultRedisScript<>(
+                "return redis.call('PEXPIRETIME', KEYS[1])", Long.class), java.util.List.of(key));
+    }
+
     /** Mã các khóa {@code fs:*} hiện có trong Redis (sắp tăng dần), để khẳng định "chưa ghi gì". */
     protected List<String> fsKeys() {
         List<String> keys = new ArrayList<>(redis.keys("fs:*"));

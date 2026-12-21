@@ -47,6 +47,8 @@ public final class FakeRestaurantServer {
     private final List<List<Long>> receivedDishIds = new CopyOnWriteArrayList<>();
     private final AtomicInteger requestCount = new AtomicInteger();
     private final AtomicInteger forcedStatus = new AtomicInteger();
+    private final AtomicInteger failFromRequest = new AtomicInteger();
+    private final AtomicInteger failFromStatus = new AtomicInteger();
     private final AtomicLong delayMillis = new AtomicLong();
     private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "fake-restaurant");
@@ -112,6 +114,12 @@ public final class FakeRestaurantServer {
         return this;
     }
 
+    /** Gỡ hẳn một món khỏi máy chủ giả (restaurant-service không còn trả món đó). */
+    public FakeRestaurantServer removeDish(long id) {
+        dishes.remove(id);
+        return this;
+    }
+
     /** Món đã duyệt, chưa xóa, còn bán, có ảnh. */
     public FakeRestaurantServer putSellableDish(long id, long restaurantId, String name, long price) {
         return putDish(id, restaurantId, name, price, "APPROVED", false, true, true);
@@ -122,6 +130,12 @@ public final class FakeRestaurantServer {
     /** Ép mọi yêu cầu trả mã {@code status} (thân JSON nhỏ); {@code 0} là trả dữ liệu bình thường. */
     public void respondWithStatus(int status) {
         forcedStatus.set(status);
+    }
+
+    /** Từ yêu cầu thứ {@code requestNumber} trở đi (đếm từ 1 kể từ {@link #reset}) trả mã {@code status}; các yêu cầu trước vẫn bình thường. */
+    public void respondWithStatusFromRequest(int requestNumber, int status) {
+        failFromStatus.set(status);
+        failFromRequest.set(requestNumber);
     }
 
     /** Chờ {@code millis} mili giây trước khi trả lời mỗi yêu cầu. */
@@ -152,6 +166,8 @@ public final class FakeRestaurantServer {
         receivedDishIds.clear();
         requestCount.set(0);
         forcedStatus.set(0);
+        failFromRequest.set(0);
+        failFromStatus.set(0);
         delayMillis.set(0);
         if (server == null) {
             restart();
@@ -193,7 +209,7 @@ public final class FakeRestaurantServer {
                 write(exchange, 404, Map.of("code", "NOT_FOUND"));
                 return;
             }
-            requestCount.incrementAndGet();
+            int number = requestCount.incrementAndGet();
             String query = exchange.getRequestURI().getRawQuery();
             receivedQueries.add(query == null ? "" : query);
             long delay = delayMillis.get();
@@ -206,6 +222,9 @@ public final class FakeRestaurantServer {
                 }
             }
             int status = forcedStatus.get();
+            if (status == 0 && failFromRequest.get() > 0 && number >= failFromRequest.get()) {
+                status = failFromStatus.get();
+            }
             if (status != 0) {
                 write(exchange, status, Map.of("code", "FORCED", "status", status));
                 return;
