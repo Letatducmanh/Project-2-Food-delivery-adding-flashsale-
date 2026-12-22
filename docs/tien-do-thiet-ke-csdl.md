@@ -1,6 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
-> **Cập nhật 2026-12-22:** tính năng `013-fs-phien` (flashsale-service: quản lý phiên Flash Sale, đăng ký và duyệt món, nạp suất vào Redis, tự mở và đóng phiên, danh sách phiên công khai cho khách; chỉ backend) đã làm xong phần cài đặt, kiểm thử và tài liệu (432 test của `flashsale-service`, toàn repo 4936 test, 0 lỗi); còn các việc sinh viên chạy tay (đột biến M7 và M8, smoke) và hội tụ. Kết quả, quyết định D186–D204, quy ước cho 014 và hạn chế đã biết ở **mục 23**.
+> **Cập nhật 2026-12-22:** tính năng `013-fs-phien` (flashsale-service: quản lý phiên Flash Sale, đăng ký và duyệt món, nạp suất vào Redis, tự mở và đóng phiên, danh sách phiên công khai cho khách; chỉ backend) đã làm xong phần cài đặt, kiểm thử và tài liệu (432 test của `flashsale-service`, toàn repo 4936 test, 0 lỗi); các việc sinh viên chạy tay đã xong (đột biến M1 đến M8; smoke 34/34 đạt ngày 2026-12-23) và đã chạy một vòng hội tụ. Kết quả, quyết định D186–D204, quy ước cho 014 và hạn chế đã biết ở **mục 23**.
 > **Cập nhật 2026-12-15:** tính năng `011-vnpay-hoan-tien-qua-han` (thanh toán VNPay và IPN, hoàn tiền kể cả nhánh `LATE_PAYMENT`, sự kiện `payment-events`, bên nhận ở order-service, bộ hủy đơn quá hạn; `payment_db` thêm `V2` và `V3`) đã làm xong phần cài đặt, kiểm thử và smoke hai chế độ (host và container, 85/85); chỉ còn thử VNPay sandbox thật (T126, do sinh viên làm) và hội tụ. Kết quả, quyết định D145–D160, hạn chế và việc để lại ở **mục 21**.
 > **Cập nhật 2026-12-09:** tính năng `010-kafka-thanh-toan-nen` (phát outbox của order-service lên Kafka, thư viện Idempotent Consumer `event-consumer-common`, `payment-service` nền cho COD) đã làm xong phần cài đặt, kiểm thử, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định D130–D144 và hạn chế đã biết ở **mục 20**.
 > **Cập nhật 2026-12-08:** tính năng `009-giao-dien-dat-hang-cod` (giao diện khách: xem quán, giỏ hàng, đặt hàng COD, đơn của tôi) đã làm xong phần cài đặt, ảnh duyệt và tài liệu; kết quả, quyết định D98–D127 và hạn chế ở **mục 19**.
@@ -1145,7 +1145,7 @@ Ghi đầy đủ ở `specs/012-giao-dien-thanh-toan/ket-qua.md` mục 16.5 (D18
 - Bộ lập lịch mở, đóng, đóng bù và dọn khóa mồ côi; mở phiên ghi dòng outbox `FlashSaleSessionStarted` cùng giao dịch (UC39, UC39.1).
 - Đường công khai `GET /sessions` cho khách, không đăng nhập (UC05).
 - Gateway thêm hai luật vai trò (`/admin` cho ADMIN, `/merchant` cho MERCHANT) và một đường công khai; `specs/008-order-service/contracts/restaurant-internal-api.md` cập nhật hai thao tác theo FR-402.
-- Script `scripts/smoke-013.ps1` (đã viết, **chưa chạy**); `docker-compose.yml` thêm hai biến `FLASHSALE_LIFECYCLE_INTERVAL` và `FLASHSALE_PRELOAD_WINDOW`.
+- Script `scripts/smoke-013.ps1` (đã viết và đã chạy một lần ở chế độ Docker ngày 2026-12-23: 34 bước kiểm, 34 đạt, 0 trượt); `docker-compose.yml` thêm hai biến `FLASHSALE_LIFECYCLE_INTERVAL` và `FLASHSALE_PRELOAD_WINDOW`.
 
 ### 23.2 Quyết định đã chốt
 
@@ -1165,8 +1165,8 @@ Ghi đầy đủ ở `specs/012-giao-dien-thanh-toan/ket-qua.md` mục 16.5 (D18
 
 ### 23.4 Việc sinh viên chạy tay (trạng thái hiện tại)
 
-- Đột biến M1 đến M6: đã chạy và ghi kết quả (2026-12-22). **M7 và M8: chưa chạy.**
-- `scripts/smoke-013.ps1`: **chưa chạy.**
+- Đột biến M1 đến M8: đã chạy và ghi kết quả (2026-12-22; M5 chỉ biến thể (a) bắt buộc, biến thể (b) tùy chọn chưa làm).
+- `scripts/smoke-013.ps1`: đã chạy một lần (2026-12-23), 34 bước kiểm, 34 đạt, 0 trượt; dữ liệu thử còn giữ lại (phiên 1, đăng ký 1 và 2).
 
 ### 23.5 Hạn chế đã biết và việc để lại
 

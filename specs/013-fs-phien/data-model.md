@@ -101,8 +101,8 @@ Database là nguồn gốc; Redis là bản sao nạp trước giờ bán. Quan 
 
 ## 6. Bản ghi giá trị (record) không lưu
 
-- `LoadResult(loadedItemIds, skippedItemIds)`: kết quả một lượt nạp (D194), dùng để kiểm lúc mở (D196).
-- `LifecycleSummary(loaded, opened, closed, lapsed, cleaned, failedSessionIds)`: kết quả `runOnce`, để ghi nhật ký và để test khẳng định.
+- `LoadResult(loadedItemIds, skippedItemIds, written)`: kết quả một lượt nạp (D194), dùng để kiểm lúc mở (D196); `written` là số khóa Redis mới được tạo hoặc vá ở lượt đó (0 nghĩa là không có gì mới, dùng để đếm số phiên "nạp trước" trong `LifecycleSummary`).
+- `LifecycleSummary(loaded, opened, closed, lapsed, cleaned, stale, failedSessionIds)`: kết quả `runOnce`, để ghi nhật ký và để test khẳng định; `stale` là số lần mở bị rollback vì có đăng ký `APPROVED` mới lọt vào giữa nạp và mở (D196).
 - `PublicSession`, `PublicItem`: dạng trả về của đường công khai (contracts/public-api.md).
 
 ## 7. Xác nhận ranh giới (Nguyên tắc I)
