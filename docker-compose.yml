@@ -326,6 +326,10 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       EUREKA_URL: http://discovery-server:8761/eureka
+      # Nhịp quét và cửa sổ nạp của bộ lập lịch (D191, D204). Mặc định là giá trị đã chốt; scripts/smoke-013.ps1 hay người chạy tay
+      # có thể đặt ngắn hơn qua .env mà không sửa mặc định của service
+      FLASHSALE_LIFECYCLE_INTERVAL: ${FLASHSALE_LIFECYCLE_INTERVAL:-5s}
+      FLASHSALE_PRELOAD_WINDOW: ${FLASHSALE_PRELOAD_WINDOW:-5m}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8093/actuator/health"]
       interval: 10s
