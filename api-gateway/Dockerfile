@@ -12,6 +12,7 @@ COPY restaurant-service/pom.xml restaurant-service/
 COPY order-service/pom.xml order-service/
 COPY event-consumer-common/pom.xml event-consumer-common/
 COPY payment-service/pom.xml payment-service/
+COPY flashsale-service/pom.xml flashsale-service/
 COPY api-gateway/src api-gateway/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -pl api-gateway -am package -DskipTests

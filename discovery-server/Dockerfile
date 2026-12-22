@@ -12,6 +12,7 @@ COPY restaurant-service/pom.xml restaurant-service/
 COPY order-service/pom.xml order-service/
 COPY event-consumer-common/pom.xml event-consumer-common/
 COPY payment-service/pom.xml payment-service/
+COPY flashsale-service/pom.xml flashsale-service/
 COPY discovery-server/src discovery-server/src
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -pl discovery-server -am package -DskipTests

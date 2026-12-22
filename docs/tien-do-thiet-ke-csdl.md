@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-22:** tính năng `013-fs-phien` (flashsale-service: quản lý phiên Flash Sale, đăng ký và duyệt món, nạp suất vào Redis, tự mở và đóng phiên, danh sách phiên công khai cho khách; chỉ backend) đã làm xong phần cài đặt, kiểm thử và tài liệu (432 test của `flashsale-service`, toàn repo 4936 test, 0 lỗi); các việc sinh viên chạy tay đã xong (đột biến M1 đến M8; smoke 34/34 đạt ngày 2026-12-23) và đã chạy một vòng hội tụ. Kết quả, quyết định D186–D204, quy ước cho 014 và hạn chế đã biết ở **mục 23**.
 > **Cập nhật 2026-12-15:** tính năng `011-vnpay-hoan-tien-qua-han` (thanh toán VNPay và IPN, hoàn tiền kể cả nhánh `LATE_PAYMENT`, sự kiện `payment-events`, bên nhận ở order-service, bộ hủy đơn quá hạn; `payment_db` thêm `V2` và `V3`) đã làm xong phần cài đặt, kiểm thử và smoke hai chế độ (host và container, 85/85); chỉ còn thử VNPay sandbox thật (T126, do sinh viên làm) và hội tụ. Kết quả, quyết định D145–D160, hạn chế và việc để lại ở **mục 21**.
 > **Cập nhật 2026-12-09:** tính năng `010-kafka-thanh-toan-nen` (phát outbox của order-service lên Kafka, thư viện Idempotent Consumer `event-consumer-common`, `payment-service` nền cho COD) đã làm xong phần cài đặt, kiểm thử, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định D130–D144 và hạn chế đã biết ở **mục 20**.
 > **Cập nhật 2026-12-08:** tính năng `009-giao-dien-dat-hang-cod` (giao diện khách: xem quán, giỏ hàng, đặt hàng COD, đơn của tôi) đã làm xong phần cài đặt, ảnh duyệt và tài liệu; kết quả, quyết định D98–D127 và hạn chế ở **mục 19**.
@@ -1131,3 +1132,42 @@ Ghi đầy đủ ở `specs/012-giao-dien-thanh-toan/ket-qua.md` mục 16.5 (D18
 - `notification-service`: chưa làm.
 - **Số migration kế tiếp:** 012 không thêm migration; `research.md` D183 ghi payment-service kế tiếp là `V5`.
 - Sinh viên kiểm tay chế độ `PAYMENT_PROVIDER=vnpay` và thử VNPay sandbox thật (T126 của 011) khi có điều kiện.
+
+## 23. Tính năng 013-fs-phien: đã xong phần cài đặt, kiểm thử và tài liệu (2026-12-22)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/013-fs-phien/` (`spec.md`, `plan.md`, `research.md` D186–D204, `data-model.md`, `contracts/`, `quickstart.md`, `tasks.md`). Số liệu thật, đối chiếu FR/SC, đột biến và hạn chế đã biết: `specs/013-fs-phien/tinh-nang-013-ket-qua.md`; cách kiểm thử và bảng truy vết SC: `specs/013-fs-phien/giai-thich-kiem-thu.md`.
+
+### 23.1 Đã làm
+
+- Module mới `flashsale-service` (cổng ứng dụng 8092, cổng quản trị 8093 không publish ra ngoài Docker; `flashsale_db` do Flyway `V1` tạo sẵn từ trước).
+- Admin: tạo, sửa, hủy, xem phiên, kèm chống chồng khung giờ ở hai tầng (UC34); duyệt và từ chối đăng ký (UC35.1, UC35.2). Merchant: xem phiên mở đăng ký, đăng ký món, xem đăng ký của mình (UC27).
+- Nạp suất vào Redis bằng hai script Lua chỉ tạo khóa còn thiếu (`fs:session`, `fs:item`, `fs:stock`), không bao giờ ghi đè tồn kho; bỏ qua món đã nạp; kiểm lại qua `order-lookup` theo lô tối đa 31 mã (UC39).
+- Bộ lập lịch mở, đóng, đóng bù và dọn khóa mồ côi; mở phiên ghi dòng outbox `FlashSaleSessionStarted` cùng giao dịch (UC39, UC39.1).
+- Đường công khai `GET /sessions` cho khách, không đăng nhập (UC05).
+- Gateway thêm hai luật vai trò (`/admin` cho ADMIN, `/merchant` cho MERCHANT) và một đường công khai; `specs/008-order-service/contracts/restaurant-internal-api.md` cập nhật hai thao tác theo FR-402.
+- Script `scripts/smoke-013.ps1` (đã viết và đã chạy một lần ở chế độ Docker ngày 2026-12-23: 34 bước kiểm, 34 đạt, 0 trượt); `docker-compose.yml` thêm hai biến `FLASHSALE_LIFECYCLE_INTERVAL` và `FLASHSALE_PRELOAD_WINDOW`.
+
+### 23.2 Quyết định đã chốt
+
+- Cổng 8092 và 8093; `interval` 5 giây, `preload-window` 5 phút, `batch-size` 20, `lookup-batch-size` 31, `scheduled-limit` 10 (D186, D187, D191, D204: sinh viên đã duyệt).
+- **Không `V2`** và không sửa `V1` (D203). Các truy vấn nóng dùng chỉ mục có sẵn (đã kiểm bằng `EXPLAIN`).
+- Đường công khai chỉ `GET /sessions` (đúng một mẫu ở Gateway, không ký tự đại diện); các phương thức khác trả `405`.
+- Quyết định kỹ thuật chính: cập nhật có điều kiện thay cho khóa dòng khi hai bản service cùng chạy (D190, D192); giao dịch mở theo thứ tự cập nhật có điều kiện, ghi outbox, kiểm lại tập đăng ký `APPROVED` (D196); khi Redis lỗi, phiên `ACTIVE` trả `itemsAvailable: false` và `items: []` (D200).
+- Không Kafka ở 013: không `spring-kafka`, không bộ phát outbox.
+
+### 23.3 Quy ước cho spec 014 (chép từ `contracts/redis-keys.md` mục 4)
+
+1. `fs:session` **không có `status`**: 014 quyết trạng thái phiên bằng thời gian (`startAt <= now < endAt`) và/hoặc database; không giả định `fs:session` của phiên đã hủy đã bị xóa (có thể tồn tại tối đa một nhịp quét).
+2. **Không tin `fs:item` đứng một mình**: kiểm phiên của món còn trong khung giờ trước khi trừ suất.
+3. `fs:stock` ≥ 0; 014 không để về âm; khóa vẫn tồn tại khi về `0` (013 coi `"0"` là đã nạp).
+4. Đường mua của 014 **không được** nằm dưới `/sessions` hay trùng mẫu công khai của Gateway.
+5. Khóa mất giữa phiên `ACTIVE` là **sự cố vận hành** (013 không nạp lại sau khi phiên mở): 014 phải từ chối mua, không tự tạo lại khóa.
+
+### 23.4 Việc sinh viên chạy tay (trạng thái hiện tại)
+
+- Đột biến M1 đến M8: đã chạy và ghi kết quả (2026-12-22; M5 chỉ biến thể (a) bắt buộc, biến thể (b) tùy chọn chưa làm).
+- `scripts/smoke-013.ps1`: đã chạy một lần (2026-12-23), 34 bước kiểm, 34 đạt, 0 trượt; dữ liệu thử còn giữ lại (phiên 1, đăng ký 1 và 2).
+
+### 23.5 Hạn chế đã biết và việc để lại
+
+Hạn chế đã biết (ảnh món không phải bản chụp, món đã nạp không bị rút khỏi Redis nếu sau đó bị gỡ, khóa mồ côi tối đa một nhịp quét, dòng outbox tích lại tới 014, mạch `order-lookup` dùng chung, `fs:session` không có `status`, nạp trước có thể bỏ đói phiên xa hơn khi có hơn `batch-size` phiên trong cửa sổ) nằm ở mục 9 của `specs/013-fs-phien/tinh-nang-013-ket-qua.md`. Việc để cho 014: bộ phát outbox lên topic `flashsale-events`, xử lý các dòng `FlashSaleSessionStarted` đã tích lại, giữ suất và đường mua. **Số migration kế tiếp của flashsale-service:** `V2` (013 không thêm migration).

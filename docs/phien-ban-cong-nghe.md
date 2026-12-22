@@ -279,3 +279,23 @@ Ngày tra cứu: **2026-12-15**. Lệnh: `.\mvnw.cmd -pl payment-service,order-s
 Cấu hình kiểm thử: `payment-service/pom.xml` đặt thuộc tính surefire `app.outbox.publisher.enabled=false`, để job phát outbox không chạy trong test.
 
 **Xác nhận: 011 không thêm phiên bản nào ngoài BOM đã dùng.** Mọi dòng mới trong cây đều nằm trong BOM Spring Cloud 2025.1.4 hoặc Spring Boot 4.1.2, và trùng bản đã ghi ở mục 10 và 11. Cây của `payment-service` có `spring-security-crypto` 7.1.2 kéo theo từ `spring-cloud-commons` (qua `spring-cloud-starter-openfeign`), như đã ghi ở mục 7 và 10. Hai cây không có `spring-webflux` nên không có WebClient; `RestTemplate` không dùng trong mã.
+
+## 13. Tính năng 013 (flashsale-service)
+
+Ngày tra cứu: **2026-12-20**. Lệnh: `.\mvnw.cmd -B -q -pl flashsale-service dependency:tree` (ghi cây ra tệp tạm), BUILD SUCCESS, cây **241 dòng**. Nền tảng không đổi: Java 21, Spring Boot 4.1.2, Spring Cloud 2025.1.4. Nguồn phiên bản là BOM đã chốt ở mục 10–12 (pom của module không ghi phiên bản nào), đúng D189 của `specs/013-fs-phien/research.md`.
+
+| Thành phần | Phiên bản trong cây thật | Phạm vi |
+|------------|--------------------------|---------|
+| `spring-boot-starter-webmvc`, `-data-jpa`, `-validation`, `-flyway`, `-actuator`, `-data-redis` | 4.1.2 | `compile` |
+| `flyway-database-postgresql` | 12.4.0 | `compile` |
+| `postgresql` | 42.7.14 | `runtime` |
+| `lettuce-core` (qua `starter-data-redis`) | 7.5.2.RELEASE | `compile` |
+| `spring-cloud-starter-netflix-eureka-client` / `spring-cloud-netflix-eureka-client` | 5.0.3 | `compile` |
+| `spring-cloud-starter-openfeign` / `spring-cloud-openfeign-core` / `spring-cloud-commons` | 5.0.4 | `compile` |
+| `feign-core` | 13.6.1 | `compile` |
+| `spring-cloud-starter-circuitbreaker-resilience4j` / `spring-cloud-circuitbreaker-resilience4j` | 5.0.3 | `compile` |
+| `resilience4j-circuitbreaker`, `resilience4j-timelimiter`, `resilience4j-bulkhead` | 2.3.0 | `compile` (bulkhead khai báo riêng vì optional) |
+| `spring-boot-testcontainers` | 4.1.2 | `test` |
+| `testcontainers-junit-jupiter`, `testcontainers-postgresql` | 2.0.5 | `test` |
+
+**Xác nhận:** cây **không có** `spring-kafka`, `spring-boot-starter-kafka`, `kafka-clients`, `spring-boot-starter-security`, `spring-webflux`, Redisson, ShedLock, WireMock (tìm bằng `grep -ciE` trên tệp cây, kết quả 0). So với `order-service` đã bỏ `spring-boot-starter-kafka`, `event-consumer-common` và `testcontainers-kafka`. Redis trong test dùng `GenericContainer("redis:8")` (không thêm thư viện). 013 không thêm phiên bản nào ngoài BOM đã dùng.
