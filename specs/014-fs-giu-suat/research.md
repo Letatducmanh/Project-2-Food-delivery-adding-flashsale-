@@ -293,7 +293,7 @@ Cùng lúc *(ĐÃ DUYỆT)*: `spring.datasource.hikari.maximum-pool-size` = `${F
 
   C7 dừng Redis giữa chừng nên lệnh đang bay có thể vẫn chạy sau khi Redis trở lại (A10): C7 chỉ đòi `fs:stock` + tổng số lượng lượt giữ **≤** tổng suất, còn các bất biến khác giữ nguyên.
 
-  Sau mỗi lần lặp kiểm 6 bất biến của FR-204: không bán vượt, mỗi khách tối đa một lượt, `fs:stock` ≥ 0, `fs:stock` + tổng số lượng lượt giữ = tổng suất, `sold_quantity` = tổng số lượng lượt giữ, số dòng `FlashSaleReserved` = số lượt giữ. (Thời gian là **ước lượng** theo 013 và 010; đo thật ở implement.)
+  Sau mỗi lần lặp kiểm 6 bất biến của FR-204: không bán vượt, mỗi khách tối đa một lượt, `fs:stock` ≥ 0, `fs:stock` + tổng số lượng lượt giữ = tổng suất, `sold_quantity` = tổng số lượng lượt giữ, số dòng `FlashSaleReserved` = số lượt giữ. **C1, C2, C3 và C4 còn kiểm `ROLLBACK` không chạy lần nào** (đếm bằng lớp bọc `StringRedisTemplate` trong mã test, không thêm bộ đếm vào mã chính). Lý do: ràng buộc `ck_flash_sale_items_no_oversell` và `uq_flash_sale_reservations_one_per_customer` **che lỗi của Redis** nếu chỉ kiểm kết quả cuối: khi Lua trừ lố hoặc cho một khách qua hai lần, cơ sở dữ liệu từ chối, `ROLLBACK` trả suất về và các bất biến cuối có thể vẫn đúng. Không có lỗi nào được chèn vào C1–C4 nên Lua đúng thì không có gì phải hoàn tác; `ROLLBACK` chạy dù một lần nghĩa là Redis đã cho qua sai. Không áp cho C5 (lỗi cơ sở dữ liệu cố ý chèn, phải hoàn tác) và C7 (Redis dừng giữa chừng). (Thời gian là **ước lượng** theo 013 và 010; đo thật ở implement.)
 
 *Đột biến thủ công (SC-005):* mỗi dòng phải làm đỏ test có tên ghi sẵn, ghi vào `tinh-nang-014-ket-qua.md`. Claude chạy theo quy trình sáu bước ở đầu tasks.md, ghi đủ ba mã băm và tên test đỏ; riêng **L6, R1, S2, S5** do sinh viên tự chạy.
 
@@ -303,10 +303,10 @@ Cùng lúc *(ĐÃ DUYỆT)*: `spring.datasource.hikari.maximum-pool-size` = `${F
 | L2 | `now < startAt` → `<=`; `now >= endAt` → `>` | ca biên giờ |
 | L3 | bỏ kiểm `status` | ca `WITHDRAWN` |
 | L4 | `>` → `>=` ở hạn mức | ca `quantity == max` |
-| L5 | bỏ `SISMEMBER` | ca `ALREADY` **và** C3 (lớp cơ sở dữ liệu vẫn chặn nhưng test thấy hoàn tác bất thường) |
+| L5 | bỏ `SISMEMBER` | ca `ALREADY` **và** C3 (lớp cơ sở dữ liệu vẫn chặn, nhưng khẳng định `ROLLBACK` không chạy lần nào sẽ đỏ) |
 | L6 | `<` → `<=` ở kiểm kho, hoặc bỏ kiểm | ca `stock == quantity`; C1, C2 |
 | L7 | bỏ `PEXPIREAT` hoặc dùng hạn khác | ca hạn của `fs:buyers` |
-| L8 | tách `GET` rồi `DECRBY` thành hai lệnh (không nguyên tử) | C1, C2 **và** C4, cả ba; có test không đỏ thì dừng và báo sinh viên, không hạ yêu cầu |
+| L8 | tách `GET` rồi `DECRBY` thành hai lệnh (không nguyên tử) | C1, C2 **và** C4, cả ba, nhờ khẳng định `ROLLBACK` không chạy lần nào; có test không đỏ thì dừng và báo sinh viên, không hạ yêu cầu |
 | R1 | `ROLLBACK` bỏ điều kiện "khách còn trong tập" | `RollbackScriptTest` ca khách không còn trong tập và ca chạy hai lần |
 | R2 | `ROLLBACK` tạo lại `fs:stock` đã mất | ca `fs:stock` mất |
 | S1 | không hoàn tác khi ABSENT | ca lỗi cơ sở dữ liệu chắc chắn; C5 |
