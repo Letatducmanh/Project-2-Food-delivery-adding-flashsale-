@@ -137,3 +137,11 @@ app:
     paging:
       default-size: 20
       max-size: 100
+    # Đường mua (tính năng 014; research.md D218, D219). Giá trị sai làm service không khởi động.
+    purchase:
+      hold: ${FLASHSALE_RESERVATION_HOLD:5m}
+      max-concurrent: ${FLASHSALE_PURCHASE_MAX_CONCURRENT:20}
+      readback:
+        lock-timeout: ${FLASHSALE_READBACK_LOCK_TIMEOUT:1s}
+        attempts: 2
+        backoff: 100ms

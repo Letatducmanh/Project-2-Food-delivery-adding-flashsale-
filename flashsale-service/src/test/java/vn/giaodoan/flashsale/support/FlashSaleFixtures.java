@@ -41,6 +41,33 @@ public final class FlashSaleFixtures {
                 "Quán " + restaurantId, merchantId, dishId, "Món " + dishId, totalQuantity, status, reviewNote);
     }
 
+    /**
+     * Đăng ký {@code APPROVED} cho đường mua (tính năng 014): giá gốc 50000, giá sale 30000, hạn mức tùy chọn,
+     * {@code dishImageUrl} có thể {@code null}. Trả mã đăng ký.
+     */
+    public long insertApprovedItem(long sessionId, long dishId, int totalQuantity, int maxPerCustomer,
+            String dishImageUrl) {
+        return jdbc.queryForObject("""
+                INSERT INTO flash_sale_items (session_id, restaurant_id, restaurant_name, merchant_id, dish_id, dish_name,
+                    dish_image_url, original_price, sale_price, total_quantity, max_per_customer, status)
+                VALUES (?, 144, 'Quán 144', 77, ?, ?, ?, 50000, 30000, ?, ?, 'APPROVED') RETURNING id""", Long.class,
+                sessionId, dishId, "Món " + dishId, dishImageUrl, totalQuantity, maxPerCustomer);
+    }
+
+    /** Số lượt giữ (mọi trạng thái) của một đăng ký. */
+    public int reservationCount(long itemId) {
+        return jdbc.queryForObject("SELECT count(*) FROM flash_sale_reservations WHERE item_id = ?", Integer.class,
+                itemId);
+    }
+
+    public int soldQuantity(long itemId) {
+        return jdbc.queryForObject("SELECT sold_quantity FROM flash_sale_items WHERE id = ?", Integer.class, itemId);
+    }
+
+    public int itemVersion(long itemId) {
+        return jdbc.queryForObject("SELECT version FROM flash_sale_items WHERE id = ?", Integer.class, itemId);
+    }
+
     /** Các dòng outbox theo thứ tự tạo (cột chính, không gồm payload). */
     public List<Map<String, Object>> outboxRows() {
         return jdbc.queryForList("""

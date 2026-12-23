@@ -316,14 +316,17 @@ class ErrorEnvelopeTest {
         assertThat(page.totalPages()).isEqualTo(1);
     }
 
-    // ----- danh sách mã lỗi khớp contracts/common.md mục 3 -----
+    // ----- danh sách mã lỗi khớp hợp đồng: 013 contracts/common.md mục 3 và 014 contracts/purchase-api.md (FR-405) -----
 
     @Test
     void errorCodesAreExactlyThoseOfTheContract() {
         Set<String> contract = Set.of("VALIDATION_ERROR", "UNAUTHENTICATED", "FORBIDDEN", "SESSION_NOT_FOUND",
                 "ITEM_NOT_FOUND", "DISH_NOT_FOUND", "NOT_FOUND", "METHOD_NOT_ALLOWED", "SESSION_OVERLAP",
                 "SESSION_NOT_SCHEDULED", "VERSION_CONFLICT", "ITEM_ALREADY_REGISTERED", "ITEM_ALREADY_REVIEWED",
-                "RESTAURANT_SERVICE_UNAVAILABLE", "INTERNAL_ERROR");
+                "RESTAURANT_SERVICE_UNAVAILABLE", "INTERNAL_ERROR",
+                // đường mua (tính năng 014)
+                "SESSION_NOT_STARTED", "SESSION_ENDED", "ITEM_WITHDRAWN", "LIMIT_EXCEEDED", "ALREADY_RESERVED",
+                "SOLD_OUT", "PURCHASE_BUSY", "RESERVATION_UNAVAILABLE");
 
         Set<String> actual = Arrays.stream(ErrorCode.values()).map(Enum::name).collect(Collectors.toSet());
 

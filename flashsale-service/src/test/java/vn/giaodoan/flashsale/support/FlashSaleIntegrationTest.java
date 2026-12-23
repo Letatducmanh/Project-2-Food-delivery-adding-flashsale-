@@ -1,7 +1,13 @@
 package vn.giaodoan.flashsale.support;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.github.dockerjava.api.DockerClient;
 
@@ -32,6 +38,8 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
+import vn.giaodoan.flashsale.redis.FlashSaleKeys;
+import vn.giaodoan.flashsale.redis.FlashSaleRedisLoader;
 
 /**
  * Lớp cơ sở cho test tích hợp của flashsale-service (tasks.md T011; research.md D202): khởi động service thật
@@ -149,6 +157,11 @@ public abstract class FlashSaleIntegrationTest {
         return request.header("X-User-Id", "1").header("X-User-Roles", "ADMIN");
     }
 
+    /** Gắn danh tính khách {@code userId}. */
+    protected static MockHttpServletRequestBuilder asCustomer(long userId, MockHttpServletRequestBuilder request) {
+        return request.header("X-User-Id", Long.toString(userId)).header("X-User-Roles", "CUSTOMER");
+    }
+
     /** Gắn danh tính Merchant {@code userId}. */
     protected static MockHttpServletRequestBuilder asMerchant(long userId, MockHttpServletRequestBuilder request) {
         return request.header("X-User-Id", Long.toString(userId)).header("X-User-Roles", "MERCHANT");
@@ -165,6 +178,61 @@ public abstract class FlashSaleIntegrationTest {
 
     protected static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String content) {
         return request.contentType(MediaType.APPLICATION_JSON).content(content);
+    }
+
+    // ---------------------------------------------------------------- phiên đang bán (tính năng 014)
+
+    /** Hạn sống khóa sau giờ kết thúc, đúng mặc định {@code app.flashsale.lifecycle.key-ttl-after-end}. */
+    private static final Duration KEY_TTL_AFTER_END = Duration.ofDays(1);
+
+    @Autowired
+    protected FlashSaleRedisLoader redisLoader;
+
+    /** Phiên {@code ACTIVE} đang trong khung giờ, đã nạp {@code fs:session} bằng script nạp thật của 013. */
+    protected record ActiveSession(long id, Instant startAt, Instant endAt) {
+    }
+
+    /** Tạo phiên {@code ACTIVE} (bắt đầu một giờ trước, kết thúc một giờ sau) và nạp khóa phiên. Mỗi test tối đa một. */
+    protected ActiveSession activeSession() {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        Instant startAt = now.minus(Duration.ofHours(1));
+        Instant endAt = now.plus(Duration.ofHours(1));
+        long id = fixtures.insertSession("Flash Sale trưa", startAt, endAt, "ACTIVE");
+        redisLoader.loadSession(id, Map.of("name", "Flash Sale trưa", "startAt", Long.toString(startAt.toEpochMilli()),
+                "endAt", Long.toString(endAt.toEpochMilli())), FlashSaleKeys.expireAtMillis(endAt, KEY_TTL_AFTER_END));
+        return new ActiveSession(id, startAt, endAt);
+    }
+
+    /** Thêm món {@code APPROVED} vào phiên và nạp {@code fs:item}, {@code fs:stock} bằng script nạp thật của 013. */
+    protected long loadedItem(ActiveSession session, long dishId, int totalQuantity, int maxPerCustomer,
+            String dishImageUrl) {
+        long itemId = fixtures.insertApprovedItem(session.id(), dishId, totalQuantity, maxPerCustomer, dishImageUrl);
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("sessionId", Long.toString(session.id()));
+        fields.put("dishId", Long.toString(dishId));
+        fields.put("dishName", "Món " + dishId);
+        fields.put("restaurantId", "144");
+        fields.put("salePrice", "30000");
+        fields.put("originalPrice", "50000");
+        fields.put("totalQuantity", Integer.toString(totalQuantity));
+        fields.put("maxPerCustomer", Integer.toString(maxPerCustomer));
+        fields.put("status", "APPROVED");
+        redisLoader.loadItem(itemId, fields, totalQuantity,
+                FlashSaleKeys.expireAtMillis(session.endAt(), KEY_TTL_AFTER_END));
+        return itemId;
+    }
+
+    /** Ảnh chụp mọi thứ đường mua được phép đổi của một món, để so trước và sau. */
+    protected record SaleState(String stock, Set<String> buyers, Long itemExpireAt, Long stockExpireAt,
+            Long buyersExpireAt, int soldQuantity, int reservations, int outboxRows) {
+    }
+
+    protected SaleState saleState(long itemId) {
+        return new SaleState(redis.opsForValue().get(FlashSaleKeys.stock(itemId)),
+                redis.opsForSet().members(FlashSaleKeys.buyers(itemId)),
+                expireTimeMillis(FlashSaleKeys.item(itemId)), expireTimeMillis(FlashSaleKeys.stock(itemId)),
+                expireTimeMillis(FlashSaleKeys.buyers(itemId)), fixtures.soldQuantity(itemId),
+                fixtures.reservationCount(itemId), fixtures.outboxCount());
     }
 
     // ---------------------------------------------------------------- Redis chết

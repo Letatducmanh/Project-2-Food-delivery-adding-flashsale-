@@ -140,6 +140,26 @@ spring:
                 - StripPrefix=2
                 - *size
                 - *limit
+            # Đường mua Flash Sale (tính năng 014, specs/014-fs-giu-suat/contracts/gateway-delta.md, research.md D217) đứng
+            # TRƯỚC route chung của flashsale-service để khớp trước: chỉ POST, đúng đường này. Giới hạn chặt hơn (mặc định 2
+            # yêu cầu/giây, dồn 5, theo khách) và thân tối đa 16KB. Khóa đếm mang mã route nên không chung với route chung.
+            - id: flashsale-service-purchase
+              uri: lb://flashsale-service
+              predicates:
+                - Path=/api/flashsale-service/reservations
+                - Method=POST
+              filters:
+                - StripPrefix=2
+                - name: RequestSize
+                  args:
+                    maxSize: 16KB
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${FLASHSALE_PURCHASE_RATE:2}
+                    redis-rate-limiter.burstCapacity: ${FLASHSALE_PURCHASE_BURST:5}
+                    redis-rate-limiter.requestedTokens: 1
+                    key-resolver: "#{@principalOrIpKeyResolver}"
+                    status-code: TOO_MANY_REQUESTS
             - id: flashsale-service
               uri: lb://flashsale-service
               predicates:
@@ -273,6 +293,12 @@ app:
         roles: [MERCHANT]
       - pattern: /api/flashsale-service/merchant/**
         roles: [MERCHANT]
+      # Tính năng 014 (giữ suất): chỉ CUSTOMER. Liệt kê cả đường gốc lẫn /**. flashsale-service tự kiểm lại vai trò. Đường
+      # này KHÔNG công khai và không nằm dưới /sessions.
+      - pattern: /api/flashsale-service/reservations
+        roles: [CUSTOMER]
+      - pattern: /api/flashsale-service/reservations/**
+        roles: [CUSTOMER]
     cors:
       # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

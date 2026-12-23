@@ -221,6 +221,47 @@ class FlashSaleRoutesTest extends GatewayIntegrationTest {
         as("7", "CUSTOMER").get().uri("/api/order-service/cart").exchange().expectStatus().isOk();
     }
 
+    // ----- tính năng 014: đường mua POST /reservations (FR-102; contracts/gateway-delta.md) -----
+
+    @Test
+    void aCustomerReachesThePurchasePathWithItsIdentityThroughItsOwnRoute() {
+        call(as("501", "CUSTOMER"), HttpMethod.POST, BASE + "/reservations")
+                .expectStatus().isOk()
+                // mức giới hạn riêng của route mua, không phải 20 của route chung
+                .expectHeader().valueEquals("X-RateLimit-Burst-Capacity", "5")
+                .expectHeader().valueEquals("X-RateLimit-Replenish-Rate", "2")
+                .expectBody()
+                .jsonPath("$.method").isEqualTo("POST")
+                .jsonPath("$.path").isEqualTo("/reservations")
+                .jsonPath("$.headers['x-user-id'][0]").isEqualTo("501")
+                .jsonPath("$.headers['x-user-roles'][0]").isEqualTo("CUSTOMER");
+    }
+
+    static Stream<Arguments> otherRolesOnReservationPaths() {
+        return Stream.of("MERCHANT", "ADMIN").flatMap(role -> Stream.of(
+                Arguments.of(role, HttpMethod.POST, "/reservations"),
+                Arguments.of(role, HttpMethod.GET, "/reservations"),
+                Arguments.of(role, HttpMethod.GET, "/reservations/1")));
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} → 403 FORBIDDEN")
+    @MethodSource("otherRolesOnReservationPaths")
+    void aMerchantOrAnAdminOnTheReservationPathsIs403AndNothingIsForwarded(String role, HttpMethod method,
+            String path) {
+        assertStandardError(call(as("7", role), method, BASE + path), 403, "FORBIDDEN");
+        assertThat(mock().requests().rawPaths()).as("đường service giả đã nhận")
+                .noneMatch(p -> p.contains("reservations"));
+    }
+
+    @ParameterizedTest(name = "không token {0} /reservations → 401 UNAUTHENTICATED")
+    @ValueSource(strings = {"GET", "POST", "PUT", "DELETE", "PATCH"})
+    void withoutATokenThePurchasePathIs401ForEveryMethod(String method) {
+        assertStandardError(call(anonymous(), HttpMethod.valueOf(method), BASE + "/reservations"), 401,
+                "UNAUTHENTICATED");
+        assertThat(mock().requests().rawPaths()).as("đường service giả đã nhận")
+                .noneMatch(p -> p.contains("reservations"));
+    }
+
     // ----- F11: biến dạng đường dẫn không bao giờ lọt tới đường Admin -----
 
     static Stream<String> variants() {

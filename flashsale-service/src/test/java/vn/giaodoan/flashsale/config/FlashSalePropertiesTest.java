@@ -146,4 +146,71 @@ class FlashSalePropertiesTest {
         assertThat(bind(Map.of("app.flashsale.lifecycle.lookup-batch-size", "1")).lifecycle().lookupBatchSize())
                 .isEqualTo(1);
     }
+
+    // ----- nhóm purchase (tính năng 014, T002; FR-108, FR-401; contracts/config-delta.md mục 1) -----
+
+    private static void assertPurchaseDefaults(FlashSaleProperties.Purchase purchase) {
+        assertThat(purchase.hold()).isEqualTo(Duration.ofMinutes(5));
+        assertThat(purchase.maxConcurrent()).isEqualTo(20);
+        assertThat(purchase.readback().lockTimeout()).isEqualTo(Duration.ofSeconds(1));
+        assertThat(purchase.readback().attempts()).isEqualTo(2);
+        assertThat(purchase.readback().backoff()).isEqualTo(Duration.ofMillis(100));
+    }
+
+    @Test
+    void purchaseHardCodedDefaultsAreTheValuesTheStudentApproved() {
+        assertPurchaseDefaults(bind(Map.of()).purchase());
+    }
+
+    @Test
+    void applicationYmlCarriesTheSamePurchaseDefaults() throws IOException {
+        assertPurchaseDefaults(bindApplicationYml(Map.of()).purchase());
+    }
+
+    @Test
+    void environmentVariablesOverrideThePurchaseValues() throws IOException {
+        FlashSaleProperties.Purchase purchase = bindApplicationYml(Map.of(
+                "FLASHSALE_RESERVATION_HOLD", "1m",
+                "FLASHSALE_PURCHASE_MAX_CONCURRENT", "7",
+                "FLASHSALE_READBACK_LOCK_TIMEOUT", "3s")).purchase();
+
+        assertThat(purchase.hold()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(purchase.maxConcurrent()).isEqualTo(7);
+        assertThat(purchase.readback().lockTimeout()).isEqualTo(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void configuredPurchaseValuesAreBoundIncludingAZeroBackoff() {
+        FlashSaleProperties.Purchase purchase = bind(Map.of(
+                "app.flashsale.purchase.hold", "90s",
+                "app.flashsale.purchase.max-concurrent", "1",
+                "app.flashsale.purchase.readback.lock-timeout", "200ms",
+                "app.flashsale.purchase.readback.attempts", "1",
+                "app.flashsale.purchase.readback.backoff", "0ms")).purchase();
+
+        assertThat(purchase.hold()).isEqualTo(Duration.ofSeconds(90));
+        assertThat(purchase.maxConcurrent()).isEqualTo(1);
+        assertThat(purchase.readback().lockTimeout()).isEqualTo(Duration.ofMillis(200));
+        assertThat(purchase.readback().attempts()).isEqualTo(1);
+        assertThat(purchase.readback().backoff()).isEqualTo(Duration.ZERO);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "app.flashsale.purchase.hold, 0s",
+            "app.flashsale.purchase.hold, -1m",
+            "app.flashsale.purchase.max-concurrent, 0",
+            "app.flashsale.purchase.max-concurrent, -1",
+            "app.flashsale.purchase.readback.lock-timeout, 0s",
+            "app.flashsale.purchase.readback.lock-timeout, -1s",
+            "app.flashsale.purchase.readback.attempts, 0",
+            "app.flashsale.purchase.readback.backoff, -1ms",
+    })
+    void anInvalidPurchaseValueStopsTheBinding(String key, String value) {
+        assertThatThrownBy(() -> bind(Map.of(key, value)))
+                .isInstanceOf(BindException.class)
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(key.substring("app.flashsale.".length()));
+    }
 }

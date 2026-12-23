@@ -134,6 +134,9 @@ services:
       EUREKA_URL: http://discovery-server:8761/eureka
       JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt-public.pem
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      # Giới hạn riêng của đường mua Flash Sale (014): số yêu cầu mỗi giây và số dồn tối đa của mỗi khách
+      FLASHSALE_PURCHASE_RATE: ${FLASHSALE_PURCHASE_RATE:-2}
+      FLASHSALE_PURCHASE_BURST: ${FLASHSALE_PURCHASE_BURST:-5}
     secrets:
       - source: jwt_public_key
         target: jwt-public.pem

@@ -46,65 +46,208 @@
 
 ### Nền
 
-- [ ] T001 Ghi trạng thái nền: chạy test `flashsale-service` và `api-gateway`, ghi số test xanh vào dòng "Kết quả" dưới task này trong `specs/014-fs-giu-suat/tasks.md`; lưu `git status --porcelain` vào thư mục scratch (ngoài repo) để so sánh ở T093.
-- [ ] T002 [P] Thêm test vào `<ftest>/config/FlashSalePropertiesTest.java` cho nhóm `purchase`: mặc định `hold` 5 phút, `max-concurrent` 20, `readback.lock-timeout` 1 giây, `readback.attempts` 2, `readback.backoff` 100 ms; đổi được bằng biến môi trường; `hold` ≤ 0, `max-concurrent` < 1, `lock-timeout` ≤ 0, `attempts` < 1, `backoff` < 0 thì không khởi động. FR-108, FR-401.
-- [ ] T003 Thêm record `Purchase` vào `<fmain>/config/FlashSaleProperties.java` và khối `app.flashsale.purchase` vào `<fres>/application.yml` theo contracts/config-delta.md mục 1. T002 xanh.
-- [ ] T004 Sửa khẳng định đã duyệt trong `<ftest>/web/ErrorEnvelopeTest.java` (`errorCodesAreExactlyThoseOfTheContract`): tập 15 mã cũ cộng `SESSION_NOT_STARTED`, `SESSION_ENDED`, `ITEM_WITHDRAWN`, `LIMIT_EXCEEDED`, `ALREADY_RESERVED`, `SOLD_OUT`, `PURCHASE_BUSY`, `RESERVATION_UNAVAILABLE` = 23 mã, vẫn `isEqualTo`; cập nhật chú thích trỏ hợp đồng 014. Thấy đỏ. FR-405.
-- [ ] T005 Thêm 8 mã vào `<fmain>/web/ErrorCode.java`; dùng lại `details` đã có từ 013 ở `ApiException` và `<fmain>/web/GlobalExceptionHandler.java`, không sửa hai lớp này. T004 xanh.
-- [ ] T006 [P] Thêm ca vào `<ftest>/security/RoleInterceptorTest.java`: `/reservations` và `/reservations/1` với `CUSTOMER` thì qua; `MERCHANT`, `ADMIN` thì 403; thiếu hoặc sai `X-User-Id` thì 401 (401 trước 403). Không đổi ca cũ. FR-102.
-- [ ] T007 Thêm hai luật `/reservations`, `/reservations/**` đòi `CUSTOMER` vào `<fmain>/security/RoleInterceptor.java`. T006 xanh.
-- [ ] T008 [P] Thêm hỗ trợ test vào `<ftest>/support/FlashSaleFixtures.java` và `<ftest>/support/FlashSaleIntegrationTest.java`: `asCustomer(userId, request)`; tạo phiên `ACTIVE` với món (tổng suất, hạn mức tùy chọn) và nạp khóa Redis bằng script nạp thật của 013; ảnh chụp trạng thái (`fs:stock`, `fs:buyers`, hạn khóa, `sold_quantity`, số lượt giữ, số dòng outbox) để so trước và sau.
+- [X] T001 Ghi trạng thái nền: chạy test `flashsale-service` và `api-gateway`, ghi số test xanh vào dòng "Kết quả" dưới task này trong `specs/014-fs-giu-suat/tasks.md`; lưu `git status --porcelain` vào thư mục scratch (ngoài repo) để so sánh ở T093.
+  - Kết quả (2026-12-23): `flashsale-service` 432 test, 0 trượt, 0 lỗi (tổng thời gian lớp 216 s); `api-gateway` 642 test, 0 trượt, 0 lỗi, 1 bỏ qua (185 s; cả lệnh 229 s). `git status --porcelain` lưu ở thư mục scratch (61 dòng).
+- [X] T002 [P] Thêm test vào `<ftest>/config/FlashSalePropertiesTest.java` cho nhóm `purchase`: mặc định `hold` 5 phút, `max-concurrent` 20, `readback.lock-timeout` 1 giây, `readback.attempts` 2, `readback.backoff` 100 ms; đổi được bằng biến môi trường; `hold` ≤ 0, `max-concurrent` < 1, `lock-timeout` ≤ 0, `attempts` < 1, `backoff` < 0 thì không khởi động. FR-108, FR-401.
+- [X] T003 Thêm record `Purchase` vào `<fmain>/config/FlashSaleProperties.java` và khối `app.flashsale.purchase` vào `<fres>/application.yml` theo contracts/config-delta.md mục 1. T002 xanh.
+- [X] T004 Sửa khẳng định đã duyệt trong `<ftest>/web/ErrorEnvelopeTest.java` (`errorCodesAreExactlyThoseOfTheContract`): tập 15 mã cũ cộng `SESSION_NOT_STARTED`, `SESSION_ENDED`, `ITEM_WITHDRAWN`, `LIMIT_EXCEEDED`, `ALREADY_RESERVED`, `SOLD_OUT`, `PURCHASE_BUSY`, `RESERVATION_UNAVAILABLE` = 23 mã, vẫn `isEqualTo`; cập nhật chú thích trỏ hợp đồng 014. Thấy đỏ. FR-405.
+- [X] T005 Thêm 8 mã vào `<fmain>/web/ErrorCode.java`; dùng lại `details` đã có từ 013 ở `ApiException` và `<fmain>/web/GlobalExceptionHandler.java`, không sửa hai lớp này. T004 xanh.
+- [X] T006 [P] Thêm ca vào `<ftest>/security/RoleInterceptorTest.java`: `/reservations` và `/reservations/1` với `CUSTOMER` thì qua; `MERCHANT`, `ADMIN` thì 403; thiếu hoặc sai `X-User-Id` thì 401 (401 trước 403). Không đổi ca cũ. FR-102.
+- [X] T007 Thêm hai luật `/reservations`, `/reservations/**` đòi `CUSTOMER` vào `<fmain>/security/RoleInterceptor.java`. T006 xanh.
+- [X] T008 [P] Thêm hỗ trợ test vào `<ftest>/support/FlashSaleFixtures.java` và `<ftest>/support/FlashSaleIntegrationTest.java`: `asCustomer(userId, request)`; tạo phiên `ACTIVE` với món (tổng suất, hạn mức tùy chọn) và nạp khóa Redis bằng script nạp thật của 013; ảnh chụp trạng thái (`fs:stock`, `fs:buyers`, hạn khóa, `sold_quantity`, số lượt giữ, số dòng outbox) để so trước và sau.
 
 ### Script Lua
 
-- [ ] T009 [P] [US1] Viết `<ftest>/redis/ReserveScriptTest.java` (Redis 8 thật) theo contracts/redis-scripts.md mục 2: mỗi mã 0–7 ít nhất một ca; thiếu từng khóa (`fs:item`, `fs:stock`, `fs:session`) → 1; `now == startAt` mua được, `now == endAt` → 3; `q == maxPerCustomer` qua, `+1` → 5; `stock == q` qua và về `"0"`, sau đó → 7; nhiều điều kiện cùng sai thì theo đúng thứ tự; mọi từ chối không đổi khóa nào kể cả hạn sống, không tạo khóa; `PEXPIRETIME` của `fs:buyers` bằng của `fs:stock`, và bằng `endAt` + `ARGV[4]` khi `fs:stock` không có hạn (`ARGV[4]` là khoảng `key-ttl-after-end` tính bằng mili giây, script tự cộng); chạy lặp cùng khách không trừ thêm. FR-104, FR-105, FR-106.
-- [ ] T010 [P] [US1] Viết `<ftest>/redis/RollbackScriptTest.java`: khách còn trong tập → 1, cộng đúng `q`; khách không còn → 0, không cộng; chạy hai lần chỉ cộng một lần; `fs:stock` đã mất → 2, không tạo lại, khách được bỏ khỏi tập. US1-18, FR-116.
-- [ ] T011 [US1] Dùng lại `FlashSaleKeys.buyers(itemId)` đã có từ 013; thêm `RESERVE`, `ROLLBACK` vào `<fmain>/redis/FlashSaleScripts.java` đúng từng bước của hợp đồng. T009, T010 xanh.
+- [X] T009 [P] [US1] Viết `<ftest>/redis/ReserveScriptTest.java` (Redis 8 thật) theo contracts/redis-scripts.md mục 2: mỗi mã 0–7 ít nhất một ca; thiếu từng khóa (`fs:item`, `fs:stock`, `fs:session`) → 1; `now == startAt` mua được, `now == endAt` → 3; `q == maxPerCustomer` qua, `+1` → 5; `stock == q` qua và về `"0"`, sau đó → 7; nhiều điều kiện cùng sai thì theo đúng thứ tự; mọi từ chối không đổi khóa nào kể cả hạn sống, không tạo khóa; `PEXPIRETIME` của `fs:buyers` bằng của `fs:stock`, và bằng `endAt` + `ARGV[4]` khi `fs:stock` không có hạn (`ARGV[4]` là khoảng `key-ttl-after-end` tính bằng mili giây, script tự cộng); chạy lặp cùng khách không trừ thêm. FR-104, FR-105, FR-106.
+- [X] T010 [P] [US1] Viết `<ftest>/redis/RollbackScriptTest.java`: khách còn trong tập → 1, cộng đúng `q`; khách không còn → 0, không cộng; chạy hai lần chỉ cộng một lần; `fs:stock` đã mất → 2, không tạo lại, khách được bỏ khỏi tập. US1-18, FR-116.
+- [X] T011 [US1] Dùng lại `FlashSaleKeys.buyers(itemId)` đã có từ 013; thêm `RESERVE`, `ROLLBACK` vào `<fmain>/redis/FlashSaleScripts.java` đúng từng bước của hợp đồng. T009, T010 xanh.
 
 ### Kiểm dữ liệu, giao dịch, sự kiện
 
-- [ ] T012 [P] [US1] Viết `<ftest>/reservation/PurchaseValidatorTest.java` theo bảng contracts/purchase-api.md mục 2 (mẫu `<otest>/order/PlaceOrderRequestValidationTest.java`): `itemId` nguyên dương; `quantity` bắt buộc 1–99; tên 1–100; điện thoại bỏ khoảng trắng và dấu chấm rồi khớp `0[0-9]{9}`; đường 1–255; phường/xã, tỉnh/thành 1–100; chỉ dẫn ≤ 255, rỗng thành `null`; gom mọi lỗi vào một `400`; thông báo không lặp lại giá trị đã gửi. US1-9, FR-103.
-- [ ] T013 [US1] Tạo `<fmain>/reservation/PurchaseRequest.java` và `<fmain>/reservation/PurchaseValidator.java` (sao mẫu `<omain>/order/PlaceOrderValidator.java`). T012 xanh.
-- [ ] T014 [P] [US1] Viết `<ftest>/reservation/ReservationWriterTest.java` (PostgreSQL thật): ghi đủ lượt giữ (`RESERVED`, đơn giá = giá sale trong cơ sở dữ liệu, `expires_at` = `created_at` + H), `sold_quantity` tăng đúng `q` và `version` không đổi, đúng một dòng outbox; phiên `SCHEDULED`, `ENDED`, `CANCELLED` hoặc món không `APPROVED` thì báo đúng lý do và không ghi gì; **ghi outbox lỗi (trigger do test tạo và xóa) thì không có lượt giữ, `sold_quantity` không đổi**; đổi H thì lượt mới theo H mới, lượt cũ giữ nguyên; **`now` có phần lẻ dưới mili giây** thì `expiresAt` trong kết quả, trong payload outbox và trong dòng đọc lại từ cơ sở dữ liệu bằng nhau; **phiên vừa mở giữa `UPDATE` 0 dòng và câu đọc trạng thái** (`JdbcTemplate` bọc trong test đổi phiên bằng kết nối khác ngay trước câu đọc) → `UPDATE` chạy lại đúng một lần và giữ suất thành công; chạy lại vẫn 0 dòng → `RESERVATION_UNAVAILABLE`, không ghi gì. US1-14, US1-15, US1-17, FR-107, FR-108.
-- [ ] T015 [P] [US1] Viết `<ftest>/reservation/FlashSaleReservedPayloadTest.java`: tập khóa JSON đúng **bằng** bảng contracts/flashsale-reserved-event.md mục 2 (không thừa, không thiếu, không có phí giao); `dishImageUrl` đúng `flash_sale_items.dish_image_url`, và là `null` (khóa vẫn có mặt) khi món không có ảnh; `eventId` bằng mã dòng outbox; `aggregate_type` `FlashSaleReservation`, `aggregate_id` = mã giữ chỗ, topic `flashsale-events`; `deliveryNote` `null` khi không có. FR-130.
-- [ ] T016 [US1] Tạo `<fmain>/reservation/ReservationReservedEvent.java` (dựng payload), thêm hằng `public` `RESERVATION_AGGREGATE` vào `<fmain>/outbox/OutboxEvent.java` và đổi hằng topic `SESSION_EVENTS_TOPIC` thành `public` (gói `reservation` cần dùng), tạo `<fmain>/reservation/ReservationWriter.java` (D209: `UPDATE … FROM flash_sale_sessions … RETURNING` là câu **đầu tiên**, trả cả `dish_image_url`; 0 dòng mà đọc lại thấy `ACTIVE` và `APPROVED` thì chạy lại `UPDATE` đúng một lần; rồi `INSERT` lượt giữ, rồi `INSERT` outbox; `TransactionTemplate` và JDBC). T014, T015 xanh.
+- [X] T012 [P] [US1] Viết `<ftest>/reservation/PurchaseValidatorTest.java` theo bảng contracts/purchase-api.md mục 2 (mẫu `<otest>/order/PlaceOrderRequestValidationTest.java`): `itemId` nguyên dương; `quantity` bắt buộc 1–99; tên 1–100; điện thoại bỏ khoảng trắng và dấu chấm rồi khớp `0[0-9]{9}`; đường 1–255; phường/xã, tỉnh/thành 1–100; chỉ dẫn ≤ 255, rỗng thành `null`; gom mọi lỗi vào một `400`; thông báo không lặp lại giá trị đã gửi. US1-9, FR-103.
+- [X] T013 [US1] Tạo `<fmain>/reservation/PurchaseRequest.java` và `<fmain>/reservation/PurchaseValidator.java` (sao mẫu `<omain>/order/PlaceOrderValidator.java`). T012 xanh.
+- [X] T014 [P] [US1] Viết `<ftest>/reservation/ReservationWriterTest.java` (PostgreSQL thật): ghi đủ lượt giữ (`RESERVED`, đơn giá = giá sale trong cơ sở dữ liệu, `expires_at` = `created_at` + H), `sold_quantity` tăng đúng `q` và `version` không đổi, đúng một dòng outbox; phiên `SCHEDULED`, `ENDED`, `CANCELLED` hoặc món không `APPROVED` thì báo đúng lý do và không ghi gì; **ghi outbox lỗi (trigger do test tạo và xóa) thì không có lượt giữ, `sold_quantity` không đổi**; đổi H thì lượt mới theo H mới, lượt cũ giữ nguyên; **`now` có phần lẻ dưới mili giây** thì `expiresAt` trong kết quả, trong payload outbox và trong dòng đọc lại từ cơ sở dữ liệu bằng nhau; **phiên vừa mở giữa `UPDATE` 0 dòng và câu đọc trạng thái** (`JdbcTemplate` bọc trong test đổi phiên bằng kết nối khác ngay trước câu đọc) → `UPDATE` chạy lại đúng một lần và giữ suất thành công; chạy lại vẫn 0 dòng → `RESERVATION_UNAVAILABLE`, không ghi gì. US1-14, US1-15, US1-17, FR-107, FR-108.
+- [X] T015 [P] [US1] Viết `<ftest>/reservation/FlashSaleReservedPayloadTest.java`: tập khóa JSON đúng **bằng** bảng contracts/flashsale-reserved-event.md mục 2 (không thừa, không thiếu, không có phí giao); `dishImageUrl` đúng `flash_sale_items.dish_image_url`, và là `null` (khóa vẫn có mặt) khi món không có ảnh; `eventId` bằng mã dòng outbox; `aggregate_type` `FlashSaleReservation`, `aggregate_id` = mã giữ chỗ, topic `flashsale-events`; `deliveryNote` `null` khi không có. FR-130.
+- [X] T016 [US1] Tạo `<fmain>/reservation/ReservationReservedEvent.java` (dựng payload), thêm hằng `public` `RESERVATION_AGGREGATE` vào `<fmain>/outbox/OutboxEvent.java` và đổi hằng topic `SESSION_EVENTS_TOPIC` thành `public` (gói `reservation` cần dùng), tạo `<fmain>/reservation/ReservationWriter.java` (D209: `UPDATE … FROM flash_sale_sessions … RETURNING` là câu **đầu tiên**, trả cả `dish_image_url`; 0 dòng mà đọc lại thấy `ACTIVE` và `APPROVED` thì chạy lại `UPDATE` đúng một lần; rồi `INSERT` lượt giữ, rồi `INSERT` outbox; `TransactionTemplate` và JDBC). T014, T015 xanh.
 
 ### Dịch vụ và API
 
-- [ ] T017 [P] [US1] Viết `<ftest>/reservation/ReserveServiceTest.java` (PostgreSQL, Redis thật, đồng hồ giả): luồng của "Independent Test" US1; từng lý do từ chối ở Lua (US1-2 đến US1-8) để nguyên Redis và cơ sở dữ liệu; `ALREADY_RESERVED` kèm `reservationId` và `expiresAt` của **chính khách**, không bao giờ của khách khác; không tra được thì không kèm và có `WARN`; **phép tra bị lỗi cơ sở dữ liệu** → vẫn `409`, không `details`, có `WARN`, Redis không đổi; hai món độc lập (US1-13); món chưa nạp → `ITEM_NOT_FOUND`; khóa mất khi phiên `ACTIVE` → `ITEM_NOT_FOUND` và có `WARN`; không gọi restaurant-service. FR-110, FR-111, FR-112, FR-114, FR-115.
-- [ ] T018 [P] [US1] Viết `<ftest>/reservation/ReserveServiceRollbackTest.java`: phiên không `ACTIVE` trong cơ sở dữ liệu → đúng mã (A11) và Redis về như trước (US1-17); **không mở được giao dịch** (`PlatformTransactionManager` giả ném `CannotCreateTransactionException`) → Redis về như trước, `503 RESERVATION_UNAVAILABLE`; **pool cạn thật**: `HikariDataSource` cỡ 1, `connection-timeout` 250 ms, test giữ hết kết nối → đúng `CannotCreateTransactionException`, cùng kết quả như trên; `UPDATE` chạy lại vẫn 0 dòng (T014) → Redis về như trước, `503`. FR-109 (ngoại lệ).
-- [ ] T019 [US1] Tạo `<fmain>/reservation/ReservationLookup.java` (lượt giữ chưa `RELEASED` theo món và khách) và `<fmain>/reservation/ReserveService.java` với `purchase(long customerId, String body)`: kiểm dữ liệu → `RESERVE` → `ReservationWriter` → kết quả; `now` lấy một lần từ `Clock` và **cắt về mili giây ngay** (`truncatedTo(ChronoUnit.MILLIS)`). `ReservationLookup` lỗi thì vẫn `409` không `details`, có `WARN`. Hoàn tác ngay khi `ReservationWriter` từ chối ở bước 1 (D209) hoặc không mở được giao dịch (cờ "hàm trong giao dịch đã bắt đầu", D210). Lỗi cơ sở dữ liệu khác tạm trả `503`, **không** hoàn tác, có `WARN`. T017, T018 xanh.
-- [ ] T020 [P] [US1] Viết hai lớp. (1) `<ftest>/reservation/ReservationControllerTest.java` (MockMvc): `201` đúng hình dạng, không `Location`; `400`, `401`, `403`, `404`, sáu mã `409`, `405`, `415` (`text/plain` và thiếu `Content-Type`, mã `VALIDATION_ERROR`) đúng phong bì; khách luôn lấy từ `X-User-Id` dù thân có trường khách. (2) `<ftest>/reservation/ReservationPathVariantsTest.java`: **socket thô tới cổng thật** của service (`RANDOM_PORT`, qua Tomcat, không MockMvc), gửi cả 9 biến dạng của contracts/gateway-delta.md mục 5 (dạng sau `StripPrefix`) và `/x/reservations`, in mã trả từng ca; `/reservations/`, `/Reservations`, `/x/reservations` → `404` và không đổi kho. Mọi đường mà T025 thấy được chuyển tiếp phải có trong lớp này (đối chiếu ở T027). FR-101, FR-102, SC-003, US1-10.
-- [ ] T021 [US1] Tạo `<fmain>/reservation/ReservationController.java` (`POST /reservations`, `consumes = application/json`, `@RequestBody String`). T020 xanh.
-- [ ] T022 [P] [US1] Viết `<ftest>/reservation/PurchaseLogLeakTest.java`: gửi tên, điện thoại, địa chỉ, chỉ dẫn đánh dấu qua các đường thành công, sai dữ liệu, từ chối, lỗi cơ sở dữ liệu; quét nhật ký và thân lỗi không thấy giá trị nào. US1-16, FR-113, SC-009.
+- [X] T017 [P] [US1] Viết `<ftest>/reservation/ReserveServiceTest.java` (PostgreSQL, Redis thật, đồng hồ giả): luồng của "Independent Test" US1; từng lý do từ chối ở Lua (US1-2 đến US1-8) để nguyên Redis và cơ sở dữ liệu; `ALREADY_RESERVED` kèm `reservationId` và `expiresAt` của **chính khách**, không bao giờ của khách khác; không tra được thì không kèm và có `WARN`; **phép tra bị lỗi cơ sở dữ liệu** → vẫn `409`, không `details`, có `WARN`, Redis không đổi; hai món độc lập (US1-13); món chưa nạp → `ITEM_NOT_FOUND`; khóa mất khi phiên `ACTIVE` → `ITEM_NOT_FOUND` và có `WARN`; không gọi restaurant-service. FR-110, FR-111, FR-112, FR-114, FR-115.
+- [X] T018 [P] [US1] Viết `<ftest>/reservation/ReserveServiceRollbackTest.java`: phiên không `ACTIVE` trong cơ sở dữ liệu → đúng mã (A11) và Redis về như trước (US1-17); **không mở được giao dịch** (`PlatformTransactionManager` giả ném `CannotCreateTransactionException`) → Redis về như trước, `503 RESERVATION_UNAVAILABLE`; **pool cạn thật**: `HikariDataSource` cỡ 1, `connection-timeout` 250 ms, test giữ hết kết nối → đúng `CannotCreateTransactionException`, cùng kết quả như trên; `UPDATE` chạy lại vẫn 0 dòng (T014) → Redis về như trước, `503`. FR-109 (ngoại lệ).
+- [X] T019 [US1] Tạo `<fmain>/reservation/ReservationLookup.java` (lượt giữ chưa `RELEASED` theo món và khách) và `<fmain>/reservation/ReserveService.java` với `purchase(long customerId, String body)`: kiểm dữ liệu → `RESERVE` → `ReservationWriter` → kết quả; `now` lấy một lần từ `Clock` và **cắt về mili giây ngay** (`truncatedTo(ChronoUnit.MILLIS)`). `ReservationLookup` lỗi thì vẫn `409` không `details`, có `WARN`. Hoàn tác ngay khi `ReservationWriter` từ chối ở bước 1 (D209) hoặc không mở được giao dịch (cờ "hàm trong giao dịch đã bắt đầu", D210). Lỗi cơ sở dữ liệu khác tạm trả `503`, **không** hoàn tác, có `WARN`. T017, T018 xanh.
+- [X] T020 [P] [US1] Viết hai lớp. (1) `<ftest>/reservation/ReservationControllerTest.java` (MockMvc): `201` đúng hình dạng, không `Location`; `400`, `401`, `403`, `404`, sáu mã `409`, `405`, `415` (`text/plain` và thiếu `Content-Type`, mã `VALIDATION_ERROR`) đúng phong bì; khách luôn lấy từ `X-User-Id` dù thân có trường khách. (2) `<ftest>/reservation/ReservationPathVariantsTest.java`: **socket thô tới cổng thật** của service (`RANDOM_PORT`, qua Tomcat, không MockMvc), gửi cả 9 biến dạng của contracts/gateway-delta.md mục 5 (dạng sau `StripPrefix`) và `/x/reservations`, in mã trả từng ca; `/reservations/`, `/Reservations`, `/x/reservations` → `404` và không đổi kho. Mọi đường mà T025 thấy được chuyển tiếp phải có trong lớp này (đối chiếu ở T027). FR-101, FR-102, SC-003, US1-10.
+- [X] T021 [US1] Tạo `<fmain>/reservation/ReservationController.java` (`POST /reservations`, `consumes = application/json`, `@RequestBody String`). T020 xanh.
+- [X] T022 [P] [US1] Viết `<ftest>/reservation/PurchaseLogLeakTest.java`: gửi tên, điện thoại, địa chỉ, chỉ dẫn đánh dấu qua các đường thành công, sai dữ liệu, từ chối, lỗi cơ sở dữ liệu; quét nhật ký và thân lỗi không thấy giá trị nào. US1-16, FR-113, SC-009.
 
 ### Gateway
 
-- [ ] T023 [P] [US1] Thêm ca vào `<gtest>/security/FlashSaleRoutesTest.java`: `CUSTOMER` `POST /reservations` tới máy chủ giả với `path = /reservations`; `MERCHANT`, `ADMIN` → 403; không token → 401 với mọi phương thức. Không đổi ca cũ. FR-102.
-- [ ] T024 [P] [US2] Viết `<gtest>/ratelimit/PurchaseRateLimitTest.java` (mẫu `<gtest>/ratelimit/RateLimitTest.java`): gửi dồn vượt ngưỡng → `429` đúng phong bì và máy chủ giả không nhận yêu cầu bị chặn; khách B không bị ảnh hưởng; đường khác của flashsale-service vẫn mức 10/20; khóa Redis có mã route `flashsale-service-purchase`; thân trên 16KB → `413`. Ngưỡng tính theo số ranh giới giây (D217) để không chập chờn. US2-1 đến US2-3, FR-201, SC-006.
-- [ ] T025 [P] [US2] Viết `<gtest>/ratelimit/PurchasePathVariantsTest.java` (socket thô, mẫu `<gtest>/security/InternalPathVariantsTest.java`), `POST` bằng token `CUSTOMER` cho mọi biến dạng ở contracts/gateway-delta.md mục 5. Mỗi ca phải thuộc một trong ba: không được chuyển tiếp; đi qua route `flashsale-service-purchase`; hoặc được chuyển tiếp bằng một đường mà `PathPattern` `/reservations` **không** khớp. In kết quả đo từng ca.
-- [ ] T026 [US2] Thêm route `flashsale-service-purchase` **trước** route `flashsale-service` và hai luật vai trò vào `api-gateway/src/main/resources/application.yml`; thêm `FLASHSALE_PURCHASE_RATE`, `FLASHSALE_PURCHASE_BURST` vào khối `api-gateway` của `docker-compose.yml`. Không đổi `public-paths`. T023, T024, T025 xanh.
-- [ ] T027 [US2] **⛔ Cổng biến dạng đường**: đối chiếu kết quả T025 với `ReservationPathVariantsTest` của T020: **mọi** đường T025 thấy được chuyển tiếp ngoài route chặt phải được gửi tới cổng thật của service và nhận `404` (hoặc bị Tomcat chặn `400`) mà không đổi kho; đường nào chưa có trong lớp đó thì thêm vào rồi chạy lại. Ghi bảng kết quả dưới task này trong `specs/014-fs-giu-suat/tasks.md`. **Có biến dạng nào tới được đường mua mà không qua mức giới hạn chặt thì DỪNG và hỏi sinh viên**; không tự sửa, không chỉ ghi nhận, không làm tiếp.
+- [X] T023 [P] [US1] Thêm ca vào `<gtest>/security/FlashSaleRoutesTest.java`: `CUSTOMER` `POST /reservations` tới máy chủ giả với `path = /reservations`; `MERCHANT`, `ADMIN` → 403; không token → 401 với mọi phương thức. Không đổi ca cũ. FR-102.
+- [X] T024 [P] [US2] Viết `<gtest>/ratelimit/PurchaseRateLimitTest.java` (mẫu `<gtest>/ratelimit/RateLimitTest.java`): gửi dồn vượt ngưỡng → `429` đúng phong bì và máy chủ giả không nhận yêu cầu bị chặn; khách B không bị ảnh hưởng; đường khác của flashsale-service vẫn mức 10/20; khóa Redis có mã route `flashsale-service-purchase`; thân trên 16KB → `413`. Ngưỡng tính theo số ranh giới giây (D217) để không chập chờn. US2-1 đến US2-3, FR-201, SC-006.
+- [X] T025 [P] [US2] Viết `<gtest>/ratelimit/PurchasePathVariantsTest.java` (socket thô, mẫu `<gtest>/security/InternalPathVariantsTest.java`), `POST` bằng token `CUSTOMER` cho mọi biến dạng ở contracts/gateway-delta.md mục 5. Mỗi ca phải thuộc một trong ba: không được chuyển tiếp; đi qua route `flashsale-service-purchase`; hoặc được chuyển tiếp bằng một đường mà `PathPattern` `/reservations` **không** khớp. In kết quả đo từng ca.
+- [X] T026 [US2] Thêm route `flashsale-service-purchase` **trước** route `flashsale-service` và hai luật vai trò vào `api-gateway/src/main/resources/application.yml`; thêm `FLASHSALE_PURCHASE_RATE`, `FLASHSALE_PURCHASE_BURST` vào khối `api-gateway` của `docker-compose.yml`. Không đổi `public-paths`. T023, T024, T025 xanh.
+- [X] T027 [US2] **⛔ Cổng biến dạng đường**: đối chiếu kết quả T025 với `ReservationPathVariantsTest` của T020: **mọi** đường T025 thấy được chuyển tiếp ngoài route chặt phải được gửi tới cổng thật của service và nhận `404` (hoặc bị Tomcat chặn `400`) mà không đổi kho; đường nào chưa có trong lớp đó thì thêm vào rồi chạy lại. Ghi bảng kết quả dưới task này trong `specs/014-fs-giu-suat/tasks.md`. **Có biến dạng nào tới được đường mua mà không qua mức giới hạn chặt thì DỪNG và hỏi sinh viên**; không tự sửa, không chỉ ghi nhận, không làm tiếp.
+
+  **Kết quả (2026-12-23): QUA CỔNG.** Không biến dạng nào tới được đường mua ngoài route chặt. `POST`, token `CUSTOMER`, socket thô ở cả hai phía.
+
+  | Biến dạng (sau `/api/flashsale-service`) | Gateway | Route chặt | Đường chuyển tiếp | Cổng thật của service (gửi thẳng) |
+  |---|---|---|---|---|
+  | `/reservations` (đối chứng) | 200 | có | `/reservations` | 201, mua được |
+  | `//reservations` | 400 | — | không | 404 |
+  | `/./reservations` | 400 | — | không | 404 |
+  | `/sessions/../reservations` | 400 | — | không | 404 |
+  | `/sessions/%2e%2e/reservations` | 400 | — | không | 404 |
+  | `/%72eservations` | 200 | **có** | `/%72eservations` | **201, mua được** (nên bắt buộc đi route chặt) |
+  | `/reservations/` | 200 | không | `/reservations/` | 404, kho không đổi |
+  | `/reservations;a=b` | 400 | — | không | **201, mua được** (Gateway chặn; chỉ tới được trong mạng nội bộ) |
+  | `/reservations%2F` | 400 | — | không | 400 |
+  | `/Reservations` | 404 (máy chủ giả) | không | `/Reservations` | 404, kho không đổi |
+  | `/x/reservations` | không thử (không thuộc danh sách Gateway) | — | — | 404 |
 
 ### Đột biến P1
 
-- [ ] T028 [US1] **ĐỘT BIẾN L1**: `RESERVE` trong `<fmain>/redis/FlashSaleScripts.java`, ba biến thể, mỗi biến thể một vòng: bỏ kiểm thiếu `fs:item`; bỏ kiểm thiếu `fs:stock`; bỏ kiểm thiếu `fs:session` → `ReserveScriptTest` ca thiếu đúng khóa đó đỏ.
-- [ ] T029 [US1] **ĐỘT BIẾN L2**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể, mỗi biến thể một vòng: `now < startAt` thành `<=`; `now >= endAt` thành `>` → `ReserveScriptTest` ca biên giờ đỏ.
-- [ ] T030 [US1] **ĐỘT BIẾN L3**: `<fmain>/redis/FlashSaleScripts.java` bỏ kiểm `status` → `ReserveScriptTest` ca `WITHDRAWN` đỏ.
-- [ ] T031 [US1] **ĐỘT BIẾN L4**: `<fmain>/redis/FlashSaleScripts.java`, hạn mức `>` thành `>=` → `ReserveScriptTest` ca `q == maxPerCustomer` đỏ.
-- [ ] T032 [US1] **ĐỘT BIẾN L5**: `<fmain>/redis/FlashSaleScripts.java` bỏ `SISMEMBER` → `ReserveScriptTest` ca `ALREADY` đỏ (vòng với C3 làm ở T062).
-- [ ] T033 [US1] **ĐỘT BIẾN L6 [SV]**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể: kiểm kho `<` thành `<=`; bỏ hẳn kiểm kho → `ReserveScriptTest` ca `stock == q` và ca hết suất đỏ. Sau T061 sinh viên chạy thêm một vòng "bỏ hẳn kiểm kho" với C1; đóng task khi xong cả vòng này.
-- [ ] T034 [US1] **ĐỘT BIẾN L7**: `<fmain>/redis/FlashSaleScripts.java` bỏ `PEXPIREAT` → `ReserveScriptTest` ca hạn của `fs:buyers` đỏ.
-- [ ] T035 [US1] **ĐỘT BIẾN R1 [SV]**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` bỏ điều kiện khách còn trong tập → `RollbackScriptTest` ca khách không còn và ca chạy hai lần đỏ.
-- [ ] T036 [US1] **ĐỘT BIẾN R2**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` tạo lại `fs:stock` đã mất → `RollbackScriptTest` ca `fs:stock` mất đỏ.
-- [ ] T037 [US1] **ĐỘT BIẾN S4**: `<fmain>/reservation/ReservationWriter.java` bỏ `s.status = 'ACTIVE'` → `ReservationWriterTest` và `ReserveServiceRollbackTest` ca phiên không `ACTIVE` đỏ.
-- [ ] T038 [US1] **ĐỘT BIẾN S6**: `<fmain>/reservation/ReservationWriter.java` tăng `sold_quantity` thêm 1 thay vì `q` → `ReservationWriterTest` ca số lượng > 1 đỏ.
-- [ ] T039 [US1] **ĐỘT BIẾN S7**: `<fmain>/reservation/ReservationWriter.java` ghi outbox ngoài giao dịch → `ReservationWriterTest` ca ghi outbox lỗi đỏ.
-- [ ] T040 [US1] **ĐỘT BIẾN S8**: `<fmain>/reservation/ReservationWriter.java` tính `expires_at` bằng 5 phút cố định → `ReservationWriterTest` ca đổi H đỏ.
-- [ ] T041 [US1] **ĐỘT BIẾN S9**: `<fmain>/reservation/ReservationLookup.java` bỏ lọc theo khách → `ReserveServiceTest` ca lượt giữ của khách khác đỏ.
-- [ ] T042 [US1] **ĐỘT BIẾN S10**: `<fmain>/reservation/ReserveService.java` không hoàn tác khi không mở được giao dịch → `ReserveServiceRollbackTest` đỏ.
+- [X] T028 [US1] **ĐỘT BIẾN L1**: `RESERVE` trong `<fmain>/redis/FlashSaleScripts.java`, ba biến thể, mỗi biến thể một vòng: bỏ kiểm thiếu `fs:item`; bỏ kiểm thiếu `fs:stock`; bỏ kiểm thiếu `fs:session` → `ReserveScriptTest` ca thiếu đúng khóa đó đỏ.
 
-- [ ] T043 **⏸ ĐIỂM DỪNG P1**: chạy toàn bộ test `flashsale-service` và `api-gateway` một lần liền mạch, ghi số test và thời gian vào `specs/014-fs-giu-suat/tasks.md`; xác nhận `database/flashsale-service` chỉ có `V1__init_schema.sql` không đổi (FR-402); liệt kê tệp của P1 theo tên. Báo sinh viên và **dừng**. Commit gợi ý (khi được yêu cầu): `feat(014): giữ suất Flash Sale nguyên tử (UC16), route mua của Gateway (P1)`.
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - L1a (bỏ kiểm thiếu `fs:item`): đỏ 4/34, 0 lỗi: `ReserveScriptTest.aMissingKeyIsNoItemAndNothingIsCreated`; `ReserveScriptTest.anItemHashWithoutARequiredFieldIsNoItem` (3 ca).
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `577206865ab4970362ca4b2ae223ad76f0f3ffe6`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+  - L1b (bỏ kiểm thiếu `fs:stock`): đỏ 8/34, 0 lỗi: `ReserveScriptTest.aMissingKeyIsNoItemAndNothingIsCreated`; `ReserveScriptTest.aMissingKeyWinsOverEveryOtherReason`; `ReserveScriptTest.aStockThatIsNotADecimalIntegerIsNoItem` (6 ca).
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `3d1fb8b2e4ead69ce41210aa9419419fbcff4c3d`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+  - L1c (bỏ kiểm thiếu `fs:session`): đỏ 3/34, 0 lỗi: `ReserveScriptTest.aMissingKeyIsNoItemAndNothingIsCreated`; `ReserveScriptTest.aSessionHashWithoutItsWindowIsNoItem` (2 ca).
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `6e0066f0527f70c4b27879cc7047171bfcff8254`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+
+- [X] T029 [US1] **ĐỘT BIẾN L2**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể, mỗi biến thể một vòng: `now < startAt` thành `<=`; `now >= endAt` thành `>` → `ReserveScriptTest` ca biên giờ đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - L2a (`now < startAt` thành `<=`): đỏ 1/34, 0 lỗi: `ReserveScriptTest.theStartInstantItselfIsAlreadyOpen`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `9fd4e0847ca6a68f46ed3f7c21a2ade5222b3ecc`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+  - L2b (`now >= endAt` thành `>`): đỏ 2/34, 0 lỗi: `ReserveScriptTest.theTimeWindowWinsOverWithdrawnLimitAlreadyAndSoldOut`; `ReserveScriptTest.theEndInstantItselfIsEnded`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `c0084c2c683f0c33a56c2ef71c841dfb1a2a49f1`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+
+- [X] T030 [US1] **ĐỘT BIẾN L3**: `<fmain>/redis/FlashSaleScripts.java` bỏ kiểm `status` → `ReserveScriptTest` ca `WITHDRAWN` đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - L3 (bỏ kiểm `status`): đỏ 4/34, 0 lỗi: `ReserveScriptTest.anItemThatIsNotApprovedIsWithdrawn` (3 ca); `ReserveScriptTest.withdrawnWinsOverLimitAlreadyAndSoldOut`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `7d774408cff78d39056c50dc28cb90ff1b21bfb4`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+
+- [X] T031 [US1] **ĐỘT BIẾN L4**: `<fmain>/redis/FlashSaleScripts.java`, hạn mức `>` thành `>=` → `ReserveScriptTest` ca `q == maxPerCustomer` đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - L4 (`>` thành `>=`): đỏ 1/34, 0 lỗi: `ReserveScriptTest.exactlyTheMaximumPerCustomerIsAllowed`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `0dfb648bdd1e940235bc6260b8dd6e2554e2d4d3`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+
+- [X] T032 [US1] **ĐỘT BIẾN L5**: `<fmain>/redis/FlashSaleScripts.java` bỏ `SISMEMBER` → `ReserveScriptTest` ca `ALREADY` đỏ (vòng với C3 làm ở T062).
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - L5 (bỏ `SISMEMBER`): đỏ 2/34, 0 lỗi: `ReserveScriptTest.alreadyWinsOverSoldOut`; `ReserveScriptTest.theSameCustomerAgainIsRefusedAndNothingIsTakenTwice`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `bbe2f469d3bbfb583f3bd3ad18c6f4a4092b69fa`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+
+- [ ] T033 [US1] **ĐỘT BIẾN L6 [SV]**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể: kiểm kho `<` thành `<=`; bỏ hẳn kiểm kho → `ReserveScriptTest` ca `stock == q` và ca hết suất đỏ. Sau T061 sinh viên chạy thêm một vòng "bỏ hẳn kiểm kho" với C1; đóng task khi xong cả vòng này.
+
+  **Chuẩn bị sẵn cho sinh viên; chưa chạy.** Chạy trong Git Bash ở gốc repo, mỗi biến thể một vòng đủ sáu bước:
+
+  1. Băm: `tr -d '\r' < flashsale-service/src/main/java/vn/giaodoan/flashsale/redis/FlashSaleScripts.java | git hash-object --stdin` → phải là `a8be1a9aba4b2c12db3801149b01f2512e57c0df`.
+  2. Sửa `flashsale-service/src/main/java/vn/giaodoan/flashsale/redis/FlashSaleScripts.java`, dòng `if tonumber(raw) < quantity then return 7 end`:
+     - L6a: đổi `<` thành `<=`.
+     - L6b: xóa cả dòng.
+  3. Băm lại (lệnh ở bước 1) → phải khác; ghi mã.
+  4. `./mvnw -pl flashsale-service test -Dtest=ReserveScriptTest` → phải đỏ **bằng khẳng định**. Dự đoán (chưa chạy): L6a đỏ `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut`; L6b đỏ ca đó và `askingForMoreThanTheRemainingStockIsSoldOut`. Lỗi `RedisConnectionFailureException` ở `resetState` là lỗi hạ tầng: chạy lại. Không đỏ thì hoàn nguyên và báo.
+  5. Hoàn nguyên bằng cách sửa ngược (không `git checkout`, `restore`, `stash`).
+  6. Băm lại → đúng mã bước 1; chạy lại lệnh bước 4 → 34/34 xanh.
+
+  Vòng "bỏ hẳn kiểm kho" với C1 làm sau T061 (Phase P2); task này để mở đến lúc đó.
+
+- [X] T034 [US1] **ĐỘT BIẾN L7**: `<fmain>/redis/FlashSaleScripts.java` bỏ `PEXPIREAT` → `ReserveScriptTest` ca hạn của `fs:buyers` đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - L7 (bỏ `PEXPIREAT`): đỏ 2/34, 0 lỗi: `ReserveScriptTest.aStockWithoutAnExpiryGivesTheBuyersSetTheSessionEndPlusTheGivenPeriod`; `ReserveScriptTest.theBuyersSetExpiresExactlyWhenTheStockDoes`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `f6d8296d97471713bd2f2cd1b5e2a28f4ec535de`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
+
+- [ ] T035 [US1] **ĐỘT BIẾN R1 [SV]**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` bỏ điều kiện khách còn trong tập → `RollbackScriptTest` ca khách không còn và ca chạy hai lần đỏ.
+
+  **Chuẩn bị sẵn cho sinh viên; chưa chạy.** Chạy trong Git Bash ở gốc repo, đủ sáu bước:
+
+  1. Băm: `tr -d '\r' < flashsale-service/src/main/java/vn/giaodoan/flashsale/redis/FlashSaleScripts.java | git hash-object --stdin` → phải là `a8be1a9aba4b2c12db3801149b01f2512e57c0df`.
+  2. Sửa cùng tệp, dòng `if redis.call('SREM', KEYS[2], ARGV[2]) == 0 then return 0 end` thành `redis.call('SREM', KEYS[2], ARGV[2])`.
+  3. Băm lại → phải khác; ghi mã.
+  4. `./mvnw -pl flashsale-service test -Dtest=RollbackScriptTest` → phải đỏ **bằng khẳng định**. Dự đoán (chưa chạy): `aCustomerWhoIsNotABuyerGetsNothingBack` và `runningItTwiceGivesTheQuantityBackOnlyOnce`.
+  5. Hoàn nguyên bằng cách sửa ngược.
+  6. Băm lại → đúng mã bước 1; chạy lại lệnh bước 4 → 4/4 xanh.
+
+- [X] T036 [US1] **ĐỘT BIẾN R2**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` tạo lại `fs:stock` đã mất → `RollbackScriptTest` ca `fs:stock` mất đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - R2 (bỏ kiểm `EXISTS fs:stock`): đỏ 1/4, 0 lỗi: `RollbackScriptTest.aLostStockKeyIsNotRecreatedButTheCustomerIsRemoved`.
+    Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `676c17c2419a3ab33f170cf3b7429534979d2aa4`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 4/4 xanh.
+
+- [X] T037 [US1] **ĐỘT BIẾN S4**: `<fmain>/reservation/ReservationWriter.java` bỏ `s.status = 'ACTIVE'` → `ReservationWriterTest` và `ReserveServiceRollbackTest` ca phiên không `ACTIVE` đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - S4 (bỏ `AND s.status = 'ACTIVE'`): đỏ 9/21, 0 lỗi: `ReservationWriterTest.aSessionOpenedBetweenTheUpdateAndTheStatusReadIsRetriedExactlyOnce`; `ReservationWriterTest.aSessionThatIsNotActiveIsRefusedAndNothingIsWritten` (3 ca); `ReservationWriterTest.stillNoRowAfterTheRetryIsUnavailableAndNothingIsWritten`; `ReserveServiceRollbackTest.aSessionThatIsNotActiveInTheDatabaseGivesRedisBack` (3 ca); `ReserveServiceRollbackTest.anUpdateThatStillFindsNoRowOnTheRetryGivesRedisBack`.
+    Trước `4ec7365c3425a70307e5105b063b179017ba3fb6`, đột biến `ee8c76d87132c6d43f0d0761e356c4133dfca215`, hoàn nguyên `4ec7365c3425a70307e5105b063b179017ba3fb6`; chạy lại: 21/21 xanh.
+
+- [X] T038 [US1] **ĐỘT BIẾN S6**: `<fmain>/reservation/ReservationWriter.java` tăng `sold_quantity` thêm 1 thay vì `q` → `ReservationWriterTest` ca số lượng > 1 đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - S6 (`+ ?` thành `+ LEAST(?, 1)`): đỏ 1/13, 0 lỗi: `ReservationWriterTest.aSuccessWritesTheReservationTheSoldQuantityAndExactlyOneOutboxRow`.
+    Trước `4ec7365c3425a70307e5105b063b179017ba3fb6`, đột biến `763b0599dcd37793dadce734ee220eac81df7d91`, hoàn nguyên `4ec7365c3425a70307e5105b063b179017ba3fb6`; chạy lại: 13/13 xanh.
+
+- [X] T039 [US1] **ĐỘT BIẾN S7**: `<fmain>/reservation/ReservationWriter.java` ghi outbox ngoài giao dịch → `ReservationWriterTest` ca ghi outbox lỗi đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - S7 (ghi outbox sau khi commit (giao dịch riêng)): đỏ 1/13, 0 lỗi: `ReservationWriterTest.aFailingOutboxInsertLeavesNoReservationAndNoSoldQuantity`.
+    Trước `4ec7365c3425a70307e5105b063b179017ba3fb6`, đột biến `ab03e387d0f6be27316d9ba530e4fb5087740d61`, hoàn nguyên `4ec7365c3425a70307e5105b063b179017ba3fb6`; chạy lại: lượt chạy lại đầu có 1 lỗi hạ tầng (`resetState`: hết 500 ms khi nối Redis, không phải khẳng định); chạy lại lần nữa 13/13 xanh.
+
+- [X] T040 [US1] **ĐỘT BIẾN S8**: `<fmain>/reservation/ReservationWriter.java` tính `expires_at` bằng 5 phút cố định → `ReservationWriterTest` ca đổi H đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - S8 (`now.plus(H)` thành 5 phút cố định): đỏ 1/13, 0 lỗi: `ReservationWriterTest.aNewHoldPeriodAppliesToNewReservationsOnly`.
+    Trước `4ec7365c3425a70307e5105b063b179017ba3fb6`, đột biến `bc49bde08c564d3c599b07e5416e7092a72cfda6`, hoàn nguyên `4ec7365c3425a70307e5105b063b179017ba3fb6`; chạy lại: 13/13 xanh.
+
+- [X] T041 [US1] **ĐỘT BIẾN S9**: `<fmain>/reservation/ReservationLookup.java` bỏ lọc theo khách → `ReserveServiceTest` ca lượt giữ của khách khác đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - S9 (bỏ lọc `customer_id`): đỏ 1/13, 0 lỗi: `ReserveServiceTest.alreadyReservedNeverCarriesAnotherCustomersReservation`.
+    Trước `792a57ac9714ad7de92b4f26480fca48f4881d64`, đột biến `40c73681ab3abab0b5f9337763d3e143a1410c29`, hoàn nguyên `792a57ac9714ad7de92b4f26480fca48f4881d64`; chạy lại: 13/13 xanh.
+
+- [X] T042 [US1] **ĐỘT BIẾN S10**: `<fmain>/reservation/ReserveService.java` không hoàn tác khi không mở được giao dịch → `ReserveServiceRollbackTest` đỏ.
+
+  **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
+
+  - S10 (bỏ `giveBackToRedis` khi không mở được giao dịch): đỏ 2/8, 0 lỗi: `ReserveServiceRollbackTest.anExhaustedConnectionPoolGivesRedisBack`; `ReserveServiceRollbackTest.aTransactionThatCannotBeOpenedGivesRedisBack`.
+    Trước `789eddb4f1afc8d76399255674f2754b15f74f64`, đột biến `bdef7e0490f1a4f0d11e58a3005659b39d0222b0`, hoàn nguyên `789eddb4f1afc8d76399255674f2754b15f74f64`; chạy lại: 8/8 xanh.
+
+- [X] T043 **⏸ ĐIỂM DỪNG P1**: chạy toàn bộ test `flashsale-service` và `api-gateway` một lần liền mạch, ghi số test và thời gian vào `specs/014-fs-giu-suat/tasks.md`; xác nhận `database/flashsale-service` chỉ có `V1__init_schema.sql` không đổi (FR-402); liệt kê tệp của P1 theo tên. Báo sinh viên và **dừng**. Commit gợi ý (khi được yêu cầu): `feat(014): giữ suất Flash Sale nguyên tử (UC16), route mua của Gateway (P1)`.
+
+  **Kết quả (2026-12-23)**: `./mvnw -fae -pl flashsale-service,api-gateway clean test`, một lượt, BUILD SUCCESS, Maven 08:35 (cả lệnh 528 s).
+
+  | Module | Test | Trượt | Lỗi | Bỏ qua | Thời gian Maven | Nền T001 |
+  |---|---|---|---|---|---|---|
+  | `flashsale-service` | 617 | 0 | 0 | 0 | 03:46 | 432 (+185) |
+  | `api-gateway` | 669 | 0 | 0 | 1 | 04:45 | 642 (+27) |
+
+  `database/flashsale-service` chỉ có `V1__init_schema.sql`, không đổi (FR-402). T033 (L6) và T035 (R1) còn để mở cho sinh viên.
+
+  **Tệp của P1** (35):
+
+  - `api-gateway`: sửa `src/main/resources/application.yml`, `src/test/java/vn/giaodoan/gateway/mockservice/MockDownstreamController.java`, `src/test/java/vn/giaodoan/gateway/security/FlashSaleRoutesTest.java`; mới `src/test/java/vn/giaodoan/gateway/ratelimit/PurchaseRateLimitTest.java`, `PurchasePathVariantsTest.java`.
+  - Gốc: sửa `docker-compose.yml`.
+  - `flashsale-service` main, sửa: `config/FlashSaleProperties.java`, `outbox/OutboxEvent.java`, `redis/FlashSaleScripts.java`, `security/RoleInterceptor.java`, `web/ErrorCode.java`, `src/main/resources/application.yml`.
+  - `flashsale-service` main, mới (`reservation/`): `PurchaseRequest.java`, `PurchaseValidator.java`, `ReservationController.java`, `ReservationLookup.java`, `ReservationReservedEvent.java`, `ReservationWriter.java`, `ReserveService.java`.
+  - `flashsale-service` test, sửa: `config/FlashSalePropertiesTest.java`, `security/RoleInterceptorTest.java`, `support/FlashSaleFixtures.java`, `support/FlashSaleIntegrationTest.java`, `web/ErrorEnvelopeTest.java`.
+  - `flashsale-service` test, mới: `redis/ReserveScriptTest.java`, `redis/RollbackScriptTest.java`; trong `reservation/`: `FlashSaleReservedPayloadTest.java`, `PurchaseLogLeakTest.java`, `PurchaseValidatorTest.java`, `ReservationControllerTest.java`, `ReservationPathVariantsTest.java`, `ReservationWriterTest.java`, `ReserveServiceRollbackTest.java`, `ReserveServiceTest.java`.
+  - Tài liệu: sửa `specs/014-fs-giu-suat/tasks.md`.
 
 ---
 

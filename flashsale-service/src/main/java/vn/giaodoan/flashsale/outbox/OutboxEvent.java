@@ -27,7 +27,9 @@ import org.springframework.data.domain.Persistable;
 public class OutboxEvent implements Persistable<UUID> {
 
     static final String SESSION_AGGREGATE = "FlashSaleSession";
-    static final String SESSION_EVENTS_TOPIC = "flashsale-events";
+    /** {@code aggregate_type} của {@code FlashSaleReserved} (tính năng 014; ghi bằng JDBC ở {@code ReservationWriter}). */
+    public static final String RESERVATION_AGGREGATE = "FlashSaleReservation";
+    public static final String SESSION_EVENTS_TOPIC = "flashsale-events";
 
     /** Sinh trong ứng dụng; cũng là {@code payload.eventId}. */
     @Id
