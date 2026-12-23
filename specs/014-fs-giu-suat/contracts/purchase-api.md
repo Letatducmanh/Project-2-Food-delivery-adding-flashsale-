@@ -10,7 +10,7 @@ Chỉ `CUSTOMER`. Gateway: thiếu hoặc sai JWT → `401`; sai vai trò → `4
 
 ## 2. Yêu cầu
 
-`POST /reservations`, `Content-Type: application/json`. Sai `Content-Type` → `415` (khung Spring, hình dạng lỗi chung). Phương thức khác `POST` → `405 METHOD_NOT_ALLOWED`.
+`POST /reservations`, `Content-Type: application/json`. Sai hoặc thiếu `Content-Type` → `415` với mã `VALIDATION_ERROR` (controller khai `consumes = application/json`; không khai thì `@RequestBody String` nhận cả `text/plain`). Phương thức khác `POST` → `405 METHOD_NOT_ALLOWED`.
 
 ```json
 {
@@ -55,7 +55,7 @@ Thứ tự xử lý: xác thực và vai trò → Bulkhead (`503 PURCHASE_BUSY` 
 }
 ```
 
-`unitPrice` là giá sale **một suất** (đồng, `BIGINT`) lấy từ cơ sở dữ liệu lúc giữ; `expiresAt = createdAt + H` (H = `app.flashsale.purchase.hold`, mặc định 5 phút). Cả hai giờ là UTC, ISO-8601, đúng hai trường lưu trong dòng `flash_sale_reservations`. Khi thành công nhờ đọc lại (FR-109 nhánh "có") phản hồi dựng từ chính dòng đã lưu.
+`unitPrice` là giá sale **một suất** (đồng, `BIGINT`) lấy từ cơ sở dữ liệu lúc giữ; `expiresAt = createdAt + H` (H = `app.flashsale.purchase.hold`, mặc định 5 phút). Cả hai giờ là UTC, ISO-8601, **chính xác tới mili giây** (`now` được cắt về mili giây ngay khi lấy, D209), đúng hai trường lưu trong dòng `flash_sale_reservations`; `expiresAt` ở đây, trong sự kiện `FlashSaleReserved` và trong `details` của `409 ALREADY_RESERVED` là **cùng một giá trị**. Khi thành công nhờ đọc lại (FR-109 nhánh "có") phản hồi dựng từ chính dòng đã lưu.
 
 ## 4. Mã lỗi của đường mua
 
@@ -66,15 +66,17 @@ Bổ sung bảng mã lỗi mục 3 của `contracts/common.md` (013). **Tám mã
 | 400 | `VALIDATION_ERROR` | thân sai | — | giữ như 013 |
 | 401 | `UNAUTHENTICATED` | thiếu/sai `X-User-Id` | — | giữ như 013 |
 | 403 | `FORBIDDEN` | không phải `CUSTOMER` | — | giữ như 013 |
+| 413 | `PAYLOAD_TOO_LARGE` | **do Gateway**, thân trên 16KB; yêu cầu **không tới** service, không thuộc 23 mã của service | — | phong bì của Gateway |
+| 415 | `VALIDATION_ERROR` | `Content-Type` khác `application/json` | — | giữ như 013 |
 | 404 | `ITEM_NOT_FOUND` | không có `fs:item`/`fs:stock`/`fs:session` của món (phiên chưa nạp, món không duyệt, khóa mất) hoặc cơ sở dữ liệu không có dòng | — | "Không có suất bán này" |
 | 409 | `SESSION_NOT_STARTED` | `now < startAt`, hoặc phiên trong cơ sở dữ liệu còn `SCHEDULED` (A11) | — | "Phiên chưa mở" |
 | 409 | `SESSION_ENDED` | `now >= endAt`, hoặc phiên `ENDED`/`CANCELLED` (A11) | — | "Phiên đã kết thúc" |
-| 409 | `ITEM_WITHDRAWN` | `fs:item.status` khác `APPROVED` (hoặc dòng cơ sở dữ liệu không còn `APPROVED`) | — | "Suất bán này đã bị gỡ" |
+| 409 | `ITEM_WITHDRAWN` | `fs:item.status` khác `APPROVED` (hoặc dòng cơ sở dữ liệu không còn `APPROVED`) | — | "Suất bán này đã ngừng bán" |
 | 409 | `LIMIT_EXCEEDED` | `quantity` > `maxPerCustomer` | — | "Vượt số suất tối đa mỗi khách" |
-| 409 | `ALREADY_RESERVED` | khách đã có lượt giữ của món này | `reservationId`, `expiresAt` **chỉ khi** tra được lượt giữ của **chính khách** (FR-115, A12); không tra được thì không có `details` | "Bạn đã giữ suất này" |
+| 409 | `ALREADY_RESERVED` | khách đã có lượt giữ của món này | `reservationId`, `expiresAt` **chỉ khi** tra được lượt giữ của **chính khách** (FR-115, A12); không tra được, kể cả vì cơ sở dữ liệu lỗi, thì vẫn `409` và không có `details` | "Bạn đã giữ suất này" |
 | 409 | `SOLD_OUT` | không đủ suất | — | "Đã hết suất" |
 | 503 | `PURCHASE_BUSY` | Bulkhead đầy (D218) | — | "Hệ thống đang đông, vui lòng thử lại sau ít giây" |
-| 503 | `RESERVATION_UNAVAILABLE` | Redis lỗi, cơ sở dữ liệu lỗi tạm thời, lượt giữ không đọc lại được (D210) | — | "Chưa giữ được suất, vui lòng thử lại" |
+| 503 | `RESERVATION_UNAVAILABLE` | Redis lỗi, cơ sở dữ liệu lỗi tạm thời, lượt giữ không đọc lại được (D210), phiên vừa đổi trạng thái mà `UPDATE` chạy lại vẫn 0 dòng (D209) | — | "Chưa giữ được suất, vui lòng thử lại" |
 | 429 | `TOO_MANY_REQUESTS` | **do Gateway**, vượt 2/giây (dồn 5) theo khách; yêu cầu **không tới** service | — | phong bì của Gateway |
 
 Ghi chú:

@@ -13,8 +13,8 @@
 | `quantity` | INTEGER, CHECK 1–99 | số lượng yêu cầu | `≤ max_per_customer` do Lua kiểm |
 | `status` | VARCHAR(10), CHECK | `RESERVED` | 014 chỉ tạo `RESERVED`; `ORDERED`, `COMPLETED`, `RELEASED` thuộc 015 |
 | `order_id`, `release_reason`, `ordered_at`, `completed_at`, `released_at` | | `NULL` | |
-| `expires_at` | TIMESTAMPTZ | `created_at + H` | `CHECK (expires_at > created_at)` ⇒ H > 0 |
-| `created_at` | TIMESTAMPTZ | `now` của yêu cầu (một lần, từ `Clock`) | |
+| `expires_at` | TIMESTAMPTZ | `created_at + H` (chính xác tới mili giây, D209) | `CHECK (expires_at > created_at)` ⇒ H > 0 |
+| `created_at` | TIMESTAMPTZ | `now` của yêu cầu (một lần, từ `Clock`, cắt về mili giây) | |
 | `version` | INTEGER | 0 | |
 
 Ràng buộc và chỉ mục 014 dựa vào:
@@ -32,7 +32,7 @@ Ràng buộc và chỉ mục 014 dựa vào:
 | Cột | 014 làm gì |
 |---|---|
 | `sold_quantity` | `sold_quantity + q` trong `UPDATE … RETURNING` (bước 1 của giao dịch). **Không** tăng `version` (D209) |
-| `status`, `sale_price`, `original_price`, `restaurant_id`, `restaurant_name`, `merchant_id`, `dish_id`, `dish_name`, `session_id`, `max_per_customer`, `total_quantity` | chỉ đọc (qua `RETURNING`) |
+| `status`, `sale_price`, `original_price`, `restaurant_id`, `restaurant_name`, `merchant_id`, `dish_id`, `dish_name`, `dish_image_url`, `session_id`, `max_per_customer`, `total_quantity` | chỉ đọc (qua `RETURNING`) |
 | `updated_at` | đặt `now` |
 
 Chốt chặn: `ck_flash_sale_items_no_oversell` (`sold_quantity BETWEEN 0 AND total_quantity`). Vi phạm (SQLState 23514) → `SOLD_OUT` và hoàn tác Redis. Đây là **lớp cuối** chống bán vượt khi Redis sai lệch (ví dụ sau D211).
@@ -45,7 +45,7 @@ Dòng này còn là **hàng rào**: `UPDATE` khóa dòng (kiểu `FOR NO KEY UPD
 
 ## 4. `outbox_events` (V1)
 
-014 ghi một dòng `FlashSaleReserved` mỗi lượt giữ (hợp đồng ở [flashsale-reserved-event.md](contracts/flashsale-reserved-event.md)); `OutboxEvent` thêm hằng `RESERVATION_AGGREGATE = "FlashSaleReservation"` cạnh `SESSION_AGGREGATE` (013). Bộ phát (P3) cập nhật `status` (`PENDING` → `SENT`/`FAILED`), `retry_count`, `last_error` (≤ 500), `sent_at` theo mẫu 010.
+014 ghi một dòng `FlashSaleReserved` mỗi lượt giữ (hợp đồng ở [flashsale-reserved-event.md](contracts/flashsale-reserved-event.md)); `OutboxEvent` thêm hằng `public` `RESERVATION_AGGREGATE = "FlashSaleReservation"` cạnh `SESSION_AGGREGATE` (013), và hằng topic có sẵn đổi thành `public` để gói `reservation` dùng được. Bộ phát (P3) cập nhật `status` (`PENDING` → `SENT`/`FAILED`), `retry_count`, `last_error` (≤ 500), `sent_at` theo mẫu 010.
 
 Chỉ mục `idx_outbox_events_pending (created_at) WHERE status = 'PENDING'` phục vụ truy vấn chọn lô. Mỗi lượt giữ thêm một dòng nên bảng lớn lên theo số lượt giữ; D216 đo lại.
 
@@ -84,4 +84,4 @@ flash_sale_items.sold_quantity = Σ quantity(lượt giữ chưa RELEASED)
 số dòng outbox FlashSaleReserved = số lượt giữ
 ```
 
-Chênh lệch có thể xuất hiện khi: (1) rò suất do đọc lại không đọc được (D210, A10); (2) lệnh Lua bị gửi lại sau nối lại (D212). Cả hai chỉ làm Redis **thiếu** suất (khách thấy "hết" sớm), không bao giờ làm Redis **thừa** suất so với cơ sở dữ liệu ngoài trường hợp hiếm của D211 (đã chặn bằng hàng rào và, cuối cùng, bằng `ck_flash_sale_items_no_oversell`). Đối soát khi đóng phiên là việc của 015 (`flash_sale_reconciliations.difference`).
+Chênh lệch có thể xuất hiện khi: (1) rò suất do đọc lại không đọc được (D210, A10); (2) lệnh Lua bị gửi lại sau nối lại (D212). Hầu hết chỉ làm Redis **thiếu** suất (khách thấy "hết" sớm). Redis chỉ **thừa** suất trong hai trường hợp hiếm: hoàn tác nhầm khi commit còn chạy (D211, đã chặn bằng hàng rào) và `ROLLBACK` bị gửi lại sau khi khách đã mua lại (D212, hạn chế chấp nhận). Khi đó `ck_flash_sale_items_no_oversell` vẫn chặn bán vượt. Đối soát khi đóng phiên là việc của 015 (`flash_sale_reconciliations.difference`).

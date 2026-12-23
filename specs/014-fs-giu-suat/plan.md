@@ -50,16 +50,16 @@ Không có migration (`V1` đã đủ bảng, ràng buộc và chỉ mục; D216
 | III | Xác thực tập trung tại Gateway | Đạt | Service đọc `X-User-Id`, `X-User-Roles`; không giải mã JWT; không publish cổng; không thêm đường công khai; Kafka bootstrap và các tham số đều từ biến môi trường |
 | IV | Schema do Flyway | Đạt | Không migration; `ddl-auto=validate` giữ nguyên; tiền `BIGINT`, giờ `TIMESTAMPTZ`; nếu D216 buộc thêm chỉ mục thì là `V2__...`, chỉ sau khi sinh viên duyệt |
 | V | Spec-Driven, có duyệt | Đạt | Plan dừng để duyệt; không viết mã ở bước này; mọi thay đổi test cũ được liệt kê dưới đây để duyệt trước (FR-405) |
-| VI | Hỏi, không đoán | Đạt, có ghi chú | Không điểm nào trong `quyet-dinh-con-treo.md` bị tự chọn (3B đã chốt). Ba điểm *(ĐỀ XUẤT)* của plan chờ sinh viên xác nhận (xem "Điểm cần sinh viên xác nhận"). Phiên bản dependency lấy từ BOM đã dùng và tài liệu 010; chạy `dependency:tree` ở implement |
+| VI | Hỏi, không đoán | Đạt, có ghi chú | Không điểm nào trong `quyet-dinh-con-treo.md` bị tự chọn (3B đã chốt). Ba điểm plan đề xuất đã được sinh viên duyệt (xem "Ba điểm sinh viên đã duyệt"). Phiên bản dependency lấy từ BOM đã dùng và tài liệu 010; chạy `dependency:tree` ở implement |
 
 **Kiểm lại sau Phase 1**: không phát sinh vi phạm; không có mục nào cần Complexity Tracking. Chỉ ghi nhận hai "bản sao" có chủ ý (bộ phát outbox lần ba; hợp đồng bên nhận), đều theo tiền lệ 011.
 
-## Điểm cần sinh viên xác nhận khi duyệt plan
+## Ba điểm sinh viên đã duyệt (2026-12-23)
 
-Đây là các chỗ plan **đề xuất**, không có trong spec và không thuộc `quyet-dinh-con-treo.md`:
+Plan đề xuất, không thuộc `quyet-dinh-con-treo.md`; sinh viên duyệt cả ba:
 
 1. **Phí giao không nằm trong sự kiện**; order-service ở 015 tra qua Feign (D213). Nếu muốn chụp phí lúc giữ chỗ thì 014 phải thêm cột (`V2`) hoặc đổi script nạp của 013.
-2. **Lỗi không mở được giao dịch** (pool cạn) được coi là "chắc chắn không ghi" nên hoàn tác ngay, không đọc lại (D210). Lệch nhẹ chữ của FR-109.
+2. **Lỗi không mở được giao dịch** (pool cạn) được coi là "chắc chắn không ghi" nên hoàn tác ngay, không đọc lại (D210). FR-109 đã thêm ngoại lệ này.
 3. **Hikari pool** 30 kết nối cho flashsale-service, `connection-timeout` 3 giây (D218), để Bulkhead 20 có nghĩa.
 
 Hai điều nữa là hệ quả cần biết, không phải lựa chọn: Gateway giới hạn tốc độ có sai số theo giây nguyên (D217), và `FOR SHARE` đọc lại dựa vào ngữ nghĩa khóa dòng của PostgreSQL 16 (D211, có test hai kết nối).
@@ -93,17 +93,17 @@ flashsale-service/
 │   ├── reservation/                                # MỚI
 │   │   ├── ReservationController.java              # POST /reservations
 │   │   ├── PurchaseRequest.java, PurchaseValidator.java   # sao mẫu PlaceOrderValidator (008)
-│   │   ├── ReserveService.java                     # điều phối: Bulkhead → Lua → giao dịch → đọc lại/hoàn tác
+│   │   ├── ReserveService.java                     # điều phối: Bulkhead → Lua → giao dịch → đọc lại/hoàn tác; record kết quả lồng bên trong
 │   │   ├── ReservationWriter.java                  # giao dịch JDBC (D209)
-│   │   ├── ReservationReader.java                  # đọc lại có hàng rào (D211) + tra lượt giữ của khách (FR-115)
-│   │   ├── ReserveResult.java, PurchaseOutcome (kết quả nội bộ)
+│   │   ├── ReservationReader.java                  # đọc lại có hàng rào (D211); P2
+│   │   ├── ReservationLookup.java                  # tra lượt giữ của khách (FR-115); P1
 │   │   └── ReservationReservedEvent.java           # dựng payload FlashSaleReserved
 │   ├── redis/FlashSaleScripts.java                 # + RESERVE, ROLLBACK (DefaultRedisScript)
-│   ├── redis/FlashSaleKeys.java                    # + buyers(itemId)
 │   ├── config/FlashSaleProperties.java             # + Purchase
 │   ├── config/PurchaseBulkheadConfig.java          # MỚI
-│   ├── config/KafkaTopicConfig.java                # MỚI (sao mẫu order-service)
-│   ├── outbox/ OutboxRelay, OutboxRelayRepository, OutboxPublisher, SendFailureClassifier, OutboxProperties  # MỚI, sao mẫu
+│   ├── config/KafkaTopicConfig.java, OutboxProperties.java   # MỚI (sao mẫu order-service)
+│   ├── config/KafkaProducerConfig.java             # MỚI: ProducerListener không in nội dung (D215)
+│   ├── outbox/ OutboxRelay, OutboxRelayRepository, OutboxPublisher, SendFailureClassifier  # MỚI, sao mẫu, trừ nhật ký (D215)
 │   ├── outbox/OutboxEvent.java, FlashSaleEventWriter.java # + aggregate FlashSaleReservation
 │   ├── security/RoleInterceptor.java               # + luật /reservations
 │   └── web/ErrorCode.java                          # + 8 mã
@@ -120,7 +120,7 @@ docs/phien-ban-cong-nghe.md                         # + mục 14 (ở bước im
 
 **Structure Decision**: thêm gói `reservation` cho nghiệp vụ mua và gói `outbox` cho bộ phát (đã có `outbox` của 013 chứa `OutboxEvent`; bộ phát cùng gói như order-service). Không module Maven mới, không Dockerfile mới (`BuildWiringTest.DOCKERFILE_MODULES` không đổi).
 
-## Test cũ phải đổi (FR-405, điều kiện 6): **chờ sinh viên duyệt, CHƯA sửa test nào**
+## Test cũ phải đổi (FR-405, điều kiện 6): **sinh viên đã duyệt (2026-12-23); sửa ở bước implement**
 
 Nguyên tắc: chỉ đổi khẳng định mà 014 cố ý làm sai; đổi theo hướng **mạnh hơn hoặc ngang** (khẳng định điều ngược lại, không xóa). Số dòng là của cây làm việc hiện tại.
 
@@ -133,7 +133,7 @@ Nguyên tắc: chỉ đổi khẳng định mà 014 cố ý làm sai; đổi the
 | 3 | `kafkaClassesAreNotOnTheClasspath`, dòng 94–98 | `assertThatThrownBy(() -> Class.forName("org.springframework.kafka.core.KafkaTemplate")).isInstanceOf(ClassNotFoundException.class);` | đổi tên `kafkaTemplateIsOnTheClasspath`; `assertThatCode(() -> Class.forName("org.springframework.kafka.core.KafkaTemplate")).doesNotThrowAnyException();` (đổi import `assertThatThrownBy` → `assertThatCode`, nếu không còn chỗ dùng khác: dòng 4 là import duy nhất) | lớp Kafka có trên classpath |
 | 4 | Javadoc dòng 22–23 | "(không publish cổng, không phụ thuộc Kafka)", "(c) pom … không nhắc tới Kafka; (d) lớp Kafka không có trên classpath (013 chỉ ghi outbox, FR-401)" | cập nhật chữ cho khớp (chỉ chú thích, không phải khẳng định) | tránh chú thích sai |
 
-Thêm (không thay): một test `purchaseRouteAppearsBeforeGenericRouteInGatewayYaml` cho `application.yml` của Gateway (đọc tệp như các test cùng lớp), vì thứ tự route là hợp đồng (D217).
+Thứ tự route của Gateway (D217) được chứng minh bằng hành vi ở `PurchaseRateLimitTest`, không thêm test đọc tệp vào `BuildWiringTest`.
 
 ### ErrorEnvelopeTest — `flashsale-service/src/test/java/vn/giaodoan/flashsale/web/ErrorEnvelopeTest.java`
 
@@ -158,61 +158,61 @@ Không đổi test của các service khác.
 
 ## Các Phase (mỗi Phase commit riêng, kiểm được riêng)
 
-Số task là **ước lượng** (013 có 94 task và 432 test; 010 có 63 task); `/speckit-tasks` mới chốt. Tổng ước **~85 task**: gần ngưỡng ~80 mà `cat-giam-pham-vi.md` mục 6A đặt làm điểm cân nhắc tách spec; vì ba Phase đã tách sạch và P3 thuần cơ khí (sao mẫu), đề xuất **không tách spec**, và nếu `tasks.md` vượt 95 thì dừng hỏi. Theo mục 6 điều 3, implement chạy liền nhiều Phase, chỉ dừng sau P1 (nền) và cuối.
+[tasks.md](tasks.md) có **93 task** (013 có 94 task). Sinh viên quyết **không tách spec**; vượt 95 task thì dừng và hỏi. Theo mục 6 điều 3, implement dừng sau **mỗi** Phase: T043 (P1), T067 (P2, chờ sinh viên commit P2 rồi mới làm P3) và T093 (cuối). Claude chạy các task đột biến theo quy trình sáu bước, trừ **L6, R1, S2, S5** ([SV]) sinh viên tự chạy.
 
-### P1: Đường mua chạy được, chưa cần Kafka (US1, FR-101..108, 110, 111, 112, 113, 114, 115 một phần, 201, 203)
+### P1: Đường mua chạy được, chưa cần Kafka (US1 trừ kịch bản 11 và 12; FR-101..108, 110..116, 130, 131, 201)
 
-Nội dung: gói `reservation` (controller, request, validator, `ReserveService` nhánh vui và nhánh từ chối), script `RESERVE` và `ROLLBACK`, `FlashSaleKeys.buyers`, giao dịch `ReservationWriter` (D209), ghi dòng outbox `FlashSaleReserved`, 8 mã lỗi, `RoleInterceptor`, nhóm `purchase` trong `FlashSaleProperties`, route và luật vai trò của Gateway (chưa chặn tốc độ thật sự cần Redis Gateway: có sẵn), hoàn tác khi lỗi **chắc chắn** (vi phạm ràng buộc 23505/23514, từ chối ở bước 1, lỗi không mở được giao dịch), tra lượt giữ của khách cho FR-115.
+Nội dung: gói `reservation` (controller, request, validator, `ReserveService` nhánh vui và nhánh từ chối), script `RESERVE` và `ROLLBACK` (dùng lại `FlashSaleKeys.buyers` của 013), giao dịch `ReservationWriter` (D209), ghi dòng outbox `FlashSaleReserved`, 8 mã lỗi, `RoleInterceptor`, nhóm `purchase` trong `FlashSaleProperties`, route và luật vai trò của Gateway (chưa chặn tốc độ thật sự cần Redis Gateway: có sẵn), hoàn tác khi giao dịch từ chối ở bước 1 (D209) hoặc không mở được giao dịch, tra lượt giữ của khách cho FR-115. Mọi lỗi cơ sở dữ liệu khác tạm trả `503` và **không** hoàn tác (an toàn trước bán vượt); P2 thay bằng đọc lại.
 
-Test: `ReserveScriptTest`, `RollbackScriptTest` (Redis 8 thật, từng nhánh và ca biên); `PurchaseValidatorTest` (bảng); `ReserveServiceIntegrationTest` (PostgreSQL + Redis, đồng hồ giả: thành công, từng mã từ chối, không đổi Redis và cơ sở dữ liệu sau từ chối, về đúng như trước sau hoàn tác); `ReservationControllerTest` (MockMvc: 201, 400, 401, 403, 404, 409 ×6, 405, 415); `RoleInterceptorTest` thêm; `ErrorEnvelopeTest` đổi (khẳng định 5); `FlashSalePropertiesTest` thêm; Gateway: `FlashSaleRoutesTest` thêm, `PurchaseRateLimitTest` mới (2/giây, dồn 5, theo khách, bucket tách khỏi route chung, 429 và yêu cầu không tới service).
+Test: `ReserveScriptTest`, `RollbackScriptTest` (Redis 8 thật, từng nhánh và ca biên); `PurchaseValidatorTest` (bảng); `ReservationWriterTest`, `FlashSaleReservedPayloadTest`; `ReserveServiceTest` và `ReserveServiceRollbackTest` (PostgreSQL + Redis, đồng hồ giả: thành công, từng mã từ chối, không đổi Redis và cơ sở dữ liệu sau từ chối, về đúng như trước sau hoàn tác); `ReservationControllerTest` (MockMvc: 201, 400, 401, 403, 404, 409 ×6, 405, 415); `ReservationPathVariantsTest` (socket thô tới cổng thật); `PurchaseLogLeakTest`; `RoleInterceptorTest` thêm; `ErrorEnvelopeTest` đổi (khẳng định 5); `FlashSalePropertiesTest` thêm; Gateway: `FlashSaleRoutesTest` thêm, `PurchaseRateLimitTest` mới (2/giây, dồn 5, theo khách, bucket tách khỏi route chung, 429 và yêu cầu không tới service), `PurchasePathVariantsTest` mới (có biến dạng nào tới đường mua ngoài mức chặt thì DỪNG và hỏi).
 
-Đột biến (lõi): L1–L7 (Lua), S4, S6, S8, S9.
+Đột biến (lõi): L1–L7 (Lua), R1, R2, S4, S6, S7, S8, S9, S10.
 
-Ước lượng: **~32 task**, test chạy **~60–90 giây** (đa phần dùng lại ngữ cảnh Spring và container chung của 013).
+**43 task** (15 task đột biến), test chạy **~60–90 giây** (đa phần dùng lại ngữ cảnh Spring và container chung của 013).
 
-Xong khi: US1 (kịch bản 1–18) xanh; mua thành công mà **không có Kafka** (SC-007); dòng outbox ghi đúng một dòng mỗi lượt giữ; chỉ chạy `.\mvnw.cmd -pl flashsale-service test` và `-pl api-gateway test`. Commit: `feat(014): giữ suất Flash Sale nguyên tử (UC16), route mua của Gateway (P1)`.
+Xong khi: US1 kịch bản 1–10 và 13–18 xanh (**P1 không đòi kịch bản 11 và 12**: hai kịch bản này cần `ReservationReader` nên thuộc P2); mua thành công mà **không có Kafka** (SC-007); dòng outbox ghi đúng một dòng mỗi lượt giữ; SC-006 (giới hạn tốc độ của đường mua) xanh; chỉ chạy `.\mvnw.cmd -pl flashsale-service test` và `-pl api-gateway test`. Commit: `feat(014): giữ suất Flash Sale nguyên tử (UC16), route mua của Gateway (P1)`.
 
-### P2: Đúng khi lỗi và khi đông (US2, FR-109, 116, 117, 202, 204, 205; rủi ro D211, D212)
+### P2: Đúng khi lỗi và khi đông (US2, kịch bản US1-11 và US1-12; FR-109, 117, 202, 203, 204; rủi ro D211, D212)
 
 Nội dung: `ReservationReader` (đọc lại có hàng rào, `lock_timeout`), nhánh PRESENT / ABSENT / UNKNOWN của D210, ngoại lệ Redis và cảnh báo FR-117, Bulkhead (`PurchaseBulkheadConfig`) và `503 PURCHASE_BUSY`, `hikari` pool, cảnh báo "ALREADY không có lượt giữ".
 
-Test: `ReadBackFenceTest` (hai kết nối thật: giữ giao dịch chưa commit → UNKNOWN; commit → PRESENT; rollback → ABSENT); `ReserveFaultInjectionTest` (trigger làm hỏng bước 3: hoàn tác đúng, kho về như cũ; commit thành công mà phản hồi mất → PRESENT, không hoàn tác; không đọc được → không hoàn tác, `503`, có cảnh báo; Redis `pause` → `503`, cơ sở dữ liệu không đổi; Redis trở lại → mua được); `PurchaseBulkheadTest` (C6); `LettuceReplayCharacterizationTest` (D212, relay TCP JDK); **kiểm đồng thời C1–C5, C7** (D221): 100–200 luồng, 20 lần mỗi kịch bản, 6 bất biến của FR-204; hai bản service (C4).
+Test: `ReadBackFenceTest` (hai kết nối thật: giữ giao dịch chưa commit → UNKNOWN; commit → PRESENT; rollback → ABSENT); `ReserveFaultInjectionTest` (trigger làm hỏng bước 3: hoàn tác đúng, kho về như cũ; commit thành công mà phản hồi mất → PRESENT, không hoàn tác; không đọc được → không hoàn tác, `503`, có cảnh báo); `PurchaseRedisDownTest` (Redis `pause` → `503`, cơ sở dữ liệu không đổi; Redis trở lại → mua được); `PurchaseBulkheadTest` (C6); `LettuceReplayCharacterizationTest` (D212, relay TCP JDK); **kiểm đồng thời C1–C5, C7** (D221): 100–200 luồng, 20 lần mỗi kịch bản, 6 bất biến của FR-204; hai bản service (C4).
 
-Đột biến (lõi): L8, R1, R2, S1, S2, S3, S5, S7.
+Đột biến (lõi): L8, S1, S2, S3, S5, B1, B2.
 
-Ước lượng: **~28 task**. **Thời gian test đồng thời**: C1 5 s, C2 10 s, C3 5 s, C4 12 s, C5 15 s, C6 3 s, C7 5 s ⇒ **~55 giây** trên máy phát triển cho cả bộ, cộng khởi động container dùng chung (~20–30 s, một lần). Đặt nhãn JUnit `@Tag("concurrency")` để chạy riêng; **chưa đo, cần đo ở implement** và ghi vào `tinh-nang-014-ket-qua.md`. Bulkhead của các test này đặt ≥ 500 (đủ lớn), trừ `PurchaseBulkheadTest`.
+**24 task** (5 task đột biến). **Thời gian test đồng thời**: C1 5 s, C2 10 s, C3 5 s, C4 12 s, C5 15 s, C6 3 s, C7 5 s ⇒ **~55 giây** trên máy phát triển cho cả bộ, cộng khởi động container dùng chung (~20–30 s, một lần). Đặt nhãn JUnit `@Tag("concurrency")` để chạy riêng; **chưa đo, cần đo ở implement** và ghi vào `tinh-nang-014-ket-qua.md`. Bulkhead của các test này đặt ≥ 500 (đủ lớn), trừ `PurchaseBulkheadTest`. C1–C7 đặt `readback.lock-timeout` 30 giây để không chập chờn; chỉ `ReadBackFenceTest` dùng giá trị ngắn.
 
-Xong khi: SC-001, SC-002, SC-003, SC-004, SC-005 xanh; 8 đột biến đỏ đúng test mong đợi; hạn chế của D211 và D212 đã ghi. Commit: `feat(014): đọc lại có hàng rào, hoàn tác nguyên tử, Bulkhead và kiểm đồng thời (P2)`.
+Xong khi: US1-11, US1-12 và US2 xanh; SC-001 đến SC-005 đạt; 7 đột biến đỏ đúng test mong đợi (L8 phải làm đỏ cả C1, C2 và C4, không thì dừng và báo sinh viên); hạn chế của D211 và D212 đã ghi. Commit: `feat(014): đọc lại có hàng rào, hoàn tác nguyên tử, Bulkhead và kiểm đồng thời (P2)`. **Dừng ở T067, chờ sinh viên commit P2.**
 
-### P3: Phát sự kiện lên Kafka, hoàn thiện (US3, FR-301..307, 401..405, SC-006, SC-007, SC-008)
+### P3: Phát sự kiện lên Kafka, hoàn thiện (US3, FR-301..308, 401..405, SC-007 đến SC-010)
 
-Nội dung: `pom.xml` (Kafka, Testcontainers Kafka), sao mẫu 6 lớp bộ phát, `KafkaTopicConfig`, cấu hình `spring.kafka`/`app.outbox.publisher`, `application-test.yml`, Compose, `BuildWiringTest` (khẳng định 1–4), `OutboxKafkaIntegrationTest` (nền, sao mẫu `KafkaTestSupport`), đo truy vấn chọn lô (D216), `scripts/smoke-014.ps1`, `docs/phien-ban-cong-nghe.md` mục 14, `giai-thich-kiem-thu.md`, `tinh-nang-014-ket-qua.md`, `docs/tien-do-thiet-ke-csdl.md`.
+Nội dung: `pom.xml` (Kafka, Testcontainers Kafka), sao mẫu 6 lớp bộ phát (gồm `KafkaTopicConfig`, `OutboxProperties`), `KafkaProducerConfig` để nhật ký không in nội dung (D215), cấu hình `spring.kafka`/`app.outbox.publisher`, `application-test.yml`, Compose, `BuildWiringTest` (khẳng định 1–4), `OutboxKafkaIntegrationTest` (nền, sao mẫu `KafkaTestSupport`), đo truy vấn chọn lô (D216), `scripts/smoke-014.ps1`, `docs/phien-ban-cong-nghe.md` mục 14, `giai-thich-kiem-thu.md`, `tinh-nang-014-ket-qua.md`, `docs/tien-do-thiet-ke-csdl.md`.
 
-Test: `OutboxRelayTest` / `OutboxPublisherTest` (sao mẫu từ 010: thứ tự theo khóa, `SENT` chỉ sau ack, lỗi mất kết nối tạm thời không tăng `retry_count`, lỗi thông điệp đến `FAILED` ở 10, hai instance không phát trùng bằng `SKIP LOCKED`); `OutboxKafkaIntegrationTest` (Kafka thật: mỗi lượt giữ đúng một thông điệp, khóa = mã giữ chỗ, nội dung khớp hợp đồng và **không** chứa trường ngoài hợp đồng; dòng `FlashSaleSessionStarted` cũ được phát; Kafka `pause` → mua vẫn thành công, dòng `PENDING` tích, `unpause` → phát hết đúng một lần); `BuildWiringTest` đã đổi.
+Test: `OutboxPublisherTest`, `OutboxPublisherMessageErrorTest`, `OutboxPublisherKafkaDownTest`, `OutboxPublisherConcurrencyTest`, `OutboxPublisherStartupTest` (sao mẫu từ 010: thứ tự theo khóa, `SENT` chỉ sau ack, lỗi mất kết nối tạm thời không tăng `retry_count`, lỗi thông điệp đến `FAILED` ở 10, hai instance không phát trùng bằng `SKIP LOCKED`; thêm ca quét nhật ký không có payload); `PurchaseToKafkaTest` trên nền `OutboxKafkaIntegrationTest` (Kafka thật: mỗi lượt giữ đúng một thông điệp, khóa = mã giữ chỗ, nội dung khớp hợp đồng và **không** chứa trường ngoài hợp đồng; dòng `FlashSaleSessionStarted` cũ được phát; Kafka `pause` → mua vẫn thành công, dòng `PENDING` tích, `unpause` → phát hết đúng một lần); `BuildWiringTest` đã đổi.
 
 Đột biến: P1, P2 (và M-tương-đương của 010 nếu bản sao khác bản gốc).
 
-Ước lượng: **~25 task**; test bộ phát chạy **~40–60 giây** (Kafka container ~10 s, các ca `pause`/`unpause` ~10 s mỗi ca).
+**26 task** (2 task đột biến); test bộ phát chạy **~40–60 giây** (Kafka container ~10 s, các ca `pause`/`unpause` ~10 s mỗi ca).
 
-Xong khi: SC-006, SC-007, SC-008 xanh; `tinh-nang-014-ket-qua.md` có số liệu đo; smoke **đã viết**, chạy **một lần ở Docker** chỉ khi sinh viên đồng ý. Commit: `feat(014): bộ phát outbox Kafka cho flashsale-service, Compose, tài liệu (P3)`.
+Xong khi: SC-007 đến SC-010 xanh; `tinh-nang-014-ket-qua.md` có số liệu đo; smoke **đã viết**, chạy **một lần ở Docker** chỉ khi sinh viên đồng ý. Commit: `feat(014): bộ phát outbox Kafka cho flashsale-service, Compose, tài liệu (P3)`.
 
 ### Tổng
 
-| Phase | Task (ước) | Thời gian test (ước) | Có thể dừng ở đây? |
+| Phase | Task | Thời gian test (ước) | Có thể dừng ở đây? |
 |---|---|---|---|
-| P1 | ~32 | ~60–90 s | Có: mua chạy được, sự kiện nằm trong outbox, chưa phát |
-| P2 | ~28 | ~55 s (đồng thời) + ~30 s khác | Có nhưng **không nên**: chưa có đường dọn lỗi đúng; vẫn an toàn trước bán vượt nhờ ràng buộc cơ sở dữ liệu |
-| P3 | ~25 | ~40–60 s | — |
-| **Cộng** | **~85** | cả module ~4–6 phút (013 có 432 test; thêm ~150 test) | |
+| P1 | 43 | ~60–90 s | Có: mua chạy được, sự kiện nằm trong outbox, chưa phát |
+| P2 | 24 | ~55 s (đồng thời) + ~30 s khác | Có nhưng **không nên**: chưa có đường dọn lỗi đúng; vẫn an toàn trước bán vượt nhờ ràng buộc cơ sở dữ liệu |
+| P3 | 26 | ~40–60 s | — |
+| **Cộng** | **93** | cả module ~4–6 phút (013 có 432 test; thêm ~150 test) | |
 
 ## Rủi ro và hạn chế đã biết (chi tiết ở research.md)
 
 | Mã | Rủi ro | Xử lý | Hạn chế còn lại |
 |---|---|---|---|
 | D211 | commit còn chạy khi đọc lại không thấy lượt giữ | hàng rào `FOR SHARE` + `lock_timeout`; UNKNOWN thì không hoàn tác | quá `lock_timeout` thì rò suất tạm (A10) |
-| D212 | Lettuce gửi lại Lua sau nối lại | script bất biến theo `fs:buyers`; test đặc trưng với relay TCP | một suất có thể kẹt (A10); 015 đối soát |
+| D212 | Lettuce gửi lại Lua sau nối lại | script bất biến theo `fs:buyers`; test đặc trưng với relay TCP | một suất có thể kẹt (A10); `ROLLBACK` gửi lại sau khi khách mua lại xóa nhầm lượt mới trên Redis (rất hiếm, ràng buộc cơ sở dữ liệu vẫn chặn bán vượt); 015 đối soát |
 | D216 | truy vấn chọn lô chậm khi bảng lớn | đo trước; dừng và hỏi nếu > 150 ms | có thể cần `V2` (chưa chắc) |
-| D217 | giới hạn tốc độ Gateway tính theo giây nguyên; biến dạng đường rơi vào route chung | test ghi nhận; luật vai trò của service vẫn giữ | mức chặt có thể không áp cho biến dạng lạ (như F11 của 013) |
+| D217 | biến dạng đường tới đường mua mà không qua mức giới hạn chặt | test từng biến dạng ở Gateway và service; **có ca lọt thì DỪNG và hỏi sinh viên** | giới hạn tốc độ có sai số theo giây nguyên |
 
 ## Complexity Tracking
 

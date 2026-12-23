@@ -45,7 +45,7 @@ Khối `spring.kafka` và `app.outbox.publisher` **sao nguyên văn** từ `orde
 Khối `flashsale-service`:
 
 - `depends_on`: thêm `kafka: condition: service_healthy` (chỉ thứ tự khởi động; khi chạy, Kafka ngừng không làm service lỗi).
-- `environment`: thêm `KAFKA_BOOTSTRAP_SERVERS: kafka:19092`, `FLASHSALE_RESERVATION_HOLD: ${FLASHSALE_RESERVATION_HOLD:-5m}`, `FLASHSALE_PURCHASE_MAX_CONCURRENT: ${FLASHSALE_PURCHASE_MAX_CONCURRENT:-20}`, `FLASHSALE_DB_POOL_SIZE: ${FLASHSALE_DB_POOL_SIZE:-30}`.
+- `environment`: thêm `KAFKA_BOOTSTRAP_SERVERS: kafka:19092`, `FLASHSALE_RESERVATION_HOLD: ${FLASHSALE_RESERVATION_HOLD:-5m}`, `FLASHSALE_PURCHASE_MAX_CONCURRENT: ${FLASHSALE_PURCHASE_MAX_CONCURRENT:-20}`, `FLASHSALE_READBACK_LOCK_TIMEOUT: ${FLASHSALE_READBACK_LOCK_TIMEOUT:-1s}`, `FLASHSALE_DB_POOL_SIZE: ${FLASHSALE_DB_POOL_SIZE:-30}`.
 - Vẫn **không** `ports:`; cập nhật chú thích đầu khối (bỏ "013 không phụ thuộc broker").
 
 Khối `api-gateway`: thêm `FLASHSALE_PURCHASE_RATE: ${FLASHSALE_PURCHASE_RATE:-2}` và `FLASHSALE_PURCHASE_BURST: ${FLASHSALE_PURCHASE_BURST:-5}`.

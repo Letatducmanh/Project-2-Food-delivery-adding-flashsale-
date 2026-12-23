@@ -1,6 +1,6 @@
 # Research: 014-fs-giu-suat
 
-Ngày: 2026-12-23. Đánh số tiếp từ 013 (D204). Mỗi mục ghi **Quyết định**, **Lý do**, **Phương án đã loại**. Sinh viên đã duyệt A11, A12, A13 của spec. Các điểm **đề xuất, cần sinh viên xác nhận khi duyệt plan** được đánh dấu *(ĐỀ XUẤT)*; không điểm nào nằm trong `docs/quyet-dinh-con-treo.md` (3B đã chốt "tính như đơn thường").
+Ngày: 2026-12-23. Đánh số tiếp từ 013 (D204). Mỗi mục ghi **Quyết định**, **Lý do**, **Phương án đã loại**. Sinh viên đã duyệt A11, A12, A13 của spec. Ba điểm plan đề xuất (phí giao không nằm trong sự kiện, D213; không mở được giao dịch thì hoàn tác ngay, D210; Hikari pool 30, D218) đã được sinh viên duyệt, đánh dấu *(ĐÃ DUYỆT)*; không điểm nào nằm trong `docs/quyet-dinh-con-treo.md` (3B đã chốt "tính như đơn thường").
 
 Mã đã đọc trước khi chọn: `flashsale-service` (`redis/`, `outbox/`, `lifecycle/`, `security/`, `web/`, `config/`, test nền `FlashSaleIntegrationTest`), `order-service` (`outbox/OutboxRelay*`, `OutboxPublisher`, `SendFailureClassifier`, `config/KafkaTopicConfig`, `OutboxProperties`, `PlaceOrderValidator`, `application.yml`, test `KafkaTestSupport`), `payment-service/outbox` (bản sao thứ hai của bộ phát, tiền lệ "sao mẫu"), `api-gateway` (`application.yml`, `PrincipalOrIpKeyResolver`, `RateLimitTest`, `FlashSaleRoutesTest`), `docker-compose.yml`, `docs/phien-ban-cong-nghe.md`, hai jar `spring-cloud-gateway-server-webflux-5.0.4` và `lettuce-core-7.5.2.RELEASE` trong kho Maven.
 
@@ -45,7 +45,7 @@ Mã đã đọc trước khi chọn: `flashsale-service` (`redis/`, `outbox/`, `
 
 **Quyết định:** khung giờ được xét **trong chính script `RESERVE`**, nguyên tử cùng lúc trừ suất, một lần gọi Redis cho mỗi yêu cầu. Chi tiết từng dòng ở [contracts/redis-scripts.md](contracts/redis-scripts.md). Tóm tắt:
 
-- `KEYS`: `fs:item:{itemId}`, `fs:stock:{itemId}`, `fs:buyers:{itemId}`. `ARGV`: số lượng, mã khách, `now` (mili giây epoch từ `Clock` của service), hạn sống khóa (mili giây; chỉ dùng khi khóa `fs:stock` không có hạn, D208).
+- `KEYS`: `fs:item:{itemId}`, `fs:stock:{itemId}`, `fs:buyers:{itemId}`. `ARGV`: số lượng, mã khách, `now` (mili giây epoch từ `Clock` của service), `key-ttl-after-end` đổi ra mili giây (một **khoảng** thời gian, không phải mốc; chỉ dùng khi khóa `fs:stock` không có hạn, D208).
 - Script đọc `sessionId` từ `fs:item`, rồi đọc `fs:session:{sessionId}` (khóa này **không khai báo** trong `KEYS` vì chỉ biết sau khi đọc `fs:item`). Redis ở đồ án là một nút (không Cluster; Redlock, Cluster nằm ngoài công nghệ đã chốt), nên truy cập khóa dựng động trong script chạy đúng.
 - Thứ tự nhánh khớp FR-110: thiếu khóa hay dữ liệu hỏng (`NO_ITEM`) → `now < startAt` (`NOT_STARTED`) → `now >= endAt` (`ENDED`) → `status != APPROVED` (`WITHDRAWN`) → `quantity > maxPerCustomer` (`LIMIT`) → khách trong `fs:buyers` (`ALREADY`) → `fs:stock < quantity` (`SOLD_OUT`) → `DECRBY`, `SADD`, `PEXPIREAT` (`OK`). Kết quả là **một số nguyên** (0 `OK`, 1 `NO_ITEM`, …), không phải danh sách.
 - Không bao giờ ghi vào Redis ở mọi nhánh từ chối; không bao giờ tạo `fs:item`, `fs:stock`, `fs:session` (FR-106); `fs:stock` không âm vì `DECRBY` chỉ chạy sau khi kiểm `stock >= quantity`, và giá trị không phải số được coi là `NO_ITEM`.
@@ -57,7 +57,7 @@ Mã đã đọc trước khi chọn: `flashsale-service` (`redis/`, `outbox/`, `
 
 ## D208. Hạn tuyệt đối của `fs:buyers` (điều kiện 7, FR-105)
 
-**Quyết định:** sau mỗi `SADD` thành công, script đặt `PEXPIREAT fs:buyers` bằng `PEXPIRETIME fs:stock` (hạn tuyệt đối mà 013 đã đặt cho khóa anh em cùng món). Nếu `fs:stock` không có hạn (`PEXPIRETIME` trả `-1`; bất thường), dùng `endAt` của `fs:session` cộng `key-ttl-after-end` (đổi ra mili giây, truyền qua `ARGV[4]`, cùng công thức `FlashSaleKeys.expireAtMillis`).
+**Quyết định:** sau mỗi `SADD` thành công, script đặt `PEXPIREAT fs:buyers` bằng `PEXPIRETIME fs:stock` (hạn tuyệt đối mà 013 đã đặt cho khóa anh em cùng món). Nếu `fs:stock` không có hạn (`PEXPIRETIME` trả `-1`; bất thường), **script tự cộng** `endAt` đọc từ `fs:session` với `ARGV[4]` (`key-ttl-after-end` đổi ra mili giây; cùng công thức `FlashSaleKeys.expireAtMillis`). Service không tính mốc này vì chưa biết `endAt` trước khi gọi script.
 
 **Lý do:** sao chép hạn của khóa anh em bảo đảm đúng chữ của FR-105 ("cùng hạn tuyệt đối") kể cả khi cấu hình `key-ttl-after-end` đổi giữa lúc nạp và lúc mua; đặt lại mỗi lần là idempotent (giá trị tuyệt đối, không trôi). `PEXPIRETIME` có từ Redis 7.0; image đang dùng là `redis:8` (test `expireTimeMillis` của 013 đã gọi lệnh này).
 
@@ -67,15 +67,17 @@ Mã đã đọc trước khi chọn: `flashsale-service` (`redis/`, `outbox/`, `
 
 **Quyết định:** một `TransactionTemplate` (READ COMMITTED mặc định), bằng JDBC thuần (như `LifecycleService` và bộ phát outbox: câu SQL tường minh, đọc được tên ràng buộc, không qua bộ nhớ đệm của Hibernate):
 
-1. `UPDATE flash_sale_items i SET sold_quantity = i.sold_quantity + :q, updated_at = :now FROM flash_sale_sessions s WHERE i.id = :item AND i.status = 'APPROVED' AND s.id = i.session_id AND s.status = 'ACTIVE' RETURNING …` (trả giá sale, giá gốc, mã và tên món ăn, mã và tên quán, mã chủ quán, mã phiên). Một câu vừa **tăng `sold_quantity`**, vừa **kiểm `ACTIVE`**, vừa **lấy dữ liệu cho sự kiện** và **khóa dòng suất bán** (hàng rào của D211). Không dòng nào được cập nhật: đọc `s.status` (và `i.status`) để quyết mã (`SESSION_NOT_STARTED` cho `SCHEDULED`, `SESSION_ENDED` cho `ENDED`/`CANCELLED`, `ITEM_WITHDRAWN`, `ITEM_NOT_FOUND`), rồi hoàn tác giao dịch.
+1. `UPDATE flash_sale_items i SET sold_quantity = i.sold_quantity + :q, updated_at = :now FROM flash_sale_sessions s WHERE i.id = :item AND i.status = 'APPROVED' AND s.id = i.session_id AND s.status = 'ACTIVE' RETURNING …` (trả giá sale, giá gốc, mã, tên và ảnh món ăn, mã và tên quán, mã chủ quán, mã phiên). Một câu vừa **tăng `sold_quantity`**, vừa **kiểm `ACTIVE`**, vừa **lấy dữ liệu cho sự kiện** và **khóa dòng suất bán** (hàng rào của D211). Không dòng nào được cập nhật: đọc `s.status` (và `i.status`) để quyết mã (`SESSION_NOT_STARTED` cho `SCHEDULED`, `SESSION_ENDED` cho `ENDED`/`CANCELLED`, `ITEM_WITHDRAWN`, `ITEM_NOT_FOUND`), rồi hoàn tác giao dịch. Nếu câu đọc này lại thấy phiên `ACTIVE` và món `APPROVED` (bộ lập lịch vừa mở phiên giữa hai câu) thì **chạy lại `UPDATE` đúng một lần** trong cùng giao dịch: có dòng thì đi tiếp bước 2; vẫn không có dòng nào thì hoàn tác giao dịch và trả `RESERVATION_UNAVAILABLE`.
 2. `INSERT INTO flash_sale_reservations` (mã UUID sinh ở ứng dụng, `RESERVED`, đơn giá = `sale_price` của dòng trả về, `created_at` = `now`, `expires_at` = `now` + H).
 3. `INSERT INTO outbox_events` (D213).
 
-`ck_flash_sale_items_no_oversell` (23514) → `SOLD_OUT`; `uq_flash_sale_reservations_one_per_customer` (23505) → `ALREADY_RESERVED`; nhận diện bằng **tên ràng buộc** của `PSQLException`, chỉ ghi tên ràng buộc vào nhật ký (không ghi thông báo gốc: thông báo của PostgreSQL chứa nội dung dòng). `now` lấy **một lần** từ `Clock` ở đầu yêu cầu và dùng cho Lua, `created_at`, `expires_at`, `occurredAt`.
+`ck_flash_sale_items_no_oversell` (23514) → `SOLD_OUT`; `uq_flash_sale_reservations_one_per_customer` (23505) → `ALREADY_RESERVED`; nhận diện bằng **tên ràng buộc** của `PSQLException`, chỉ ghi tên ràng buộc vào nhật ký (không ghi thông báo gốc: thông báo của PostgreSQL chứa nội dung dòng). `now` lấy **một lần** từ `Clock` ở đầu yêu cầu, **cắt về mili giây ngay lúc lấy** (`truncatedTo(ChronoUnit.MILLIS)`) và dùng cho Lua, `created_at`, `expires_at`, `occurredAt`. Lý do cắt: `TIMESTAMPTZ` chỉ giữ micro giây còn Lua dùng mili giây; không cắt thì `expiresAt` ở `201`, trong sự kiện và ở `409` (đọc lại từ dòng) có thể lệch nhau.
 
 `sold_quantity` được tăng **không** kèm `version = version + 1`: đây là bộ đếm, không phải trạng thái duyệt; tăng `version` sẽ làm mọi thao tác Admin dùng `@Version` (ví dụ UC35.3 sau này) thua `VERSION_CONFLICT` trong lúc bán chạy.
 
 **Lý do:** dồn kiểm `ACTIVE`, tăng đếm và lấy dữ liệu vào một câu giảm số lần đi về của đường nóng (chỉ người thắng Lua mới tới đây, tối đa bằng số suất). Đọc trạng thái phiên **không khóa** thay vì `FOR SHARE` trên dòng phiên: hàng trăm giao dịch cùng giữ khóa chia sẻ trên một dòng tạo multixact là điểm nghẽn đã biết của PostgreSQL, trong khi cuộc đua với bộ đóng phiên vô hại (lượt giữ commit sau giờ kết thúc vài mili giây là hợp lệ vì Lua đã kiểm giờ; đối soát chờ qua H mới chạy, UC39.2 bước 6).
+
+**Hạn chế (hệ quả của quyết định (c)):** bộ lập lịch của 013 quét mỗi 5 giây (`FLASHSALE_LIFECYCLE_INTERVAL`), nên trong tối đa khoảng 5 giây đầu phiên, Lua cho mua mà cơ sở dữ liệu chưa `ACTIVE`: khách nhận `SESSION_NOT_STARTED`, và người khác có thể thấy `SOLD_OUT` tạm thời cho tới khi suất được hoàn về. Khi demo đặt `FLASHSALE_LIFECYCLE_INTERVAL=1s`. Ghi vào `tinh-nang-014-ket-qua.md`.
 
 **Phương án đã loại:** JPA (`@Version` và bộ nhớ đệm chen vào đường nóng, khó thấy tên ràng buộc); đọc phiên bằng truy vấn riêng (thêm một lần đi về); `SELECT … FOR SHARE` trên phiên (multixact); khóa dòng phiên `FOR UPDATE` (tuần tự hóa mọi người thắng).
 
@@ -85,13 +87,16 @@ Mã đã đọc trước khi chọn: `flashsale-service` (`redis/`, `outbox/`, `
 
 - **Script `ROLLBACK`** (nguyên tử): `KEYS[1]` = `fs:stock`, `KEYS[2]` = `fs:buyers`; `ARGV` = số lượng, mã khách. `SREM` khách khỏi tập; nếu không xóa được gì (khách không còn trong tập) thì **dừng, không cộng** (trả `0`); nếu `fs:stock` còn tồn tại thì `INCRBY` đúng số lượng (trả `1`); nếu `fs:stock` đã mất thì **không tạo lại** (trả `2`). Chạy hai lần không cộng hai lần. Hai điều kiện có test và đột biến riêng (SC-004, SC-005).
 - **Trình tự khi giao dịch ném ngoại lệ** (sau khi Lua trả `OK`):
-  - Ngoại lệ **không bắt đầu được giao dịch** (`CannotCreateTransactionException`, `CannotGetJdbcConnectionException` ném từ bước mở giao dịch: chưa có câu SQL nào đi) → *(ĐỀ XUẤT)* coi là **chắc chắn không ghi gì**, hoàn tác ngay, không đọc lại. Lý do: khi pool cạn thì chính phép đọc lại cũng không lấy được kết nối, và nếu coi là "không đọc được" thì quá tải thường sẽ làm rò suất hàng loạt (A10). Đây là chỗ duy nhất lệch chữ của FR-109 ("đọc lại theo mã giữ chỗ"), đúng tinh thần ("đọc được và chắc chắn không có thì hoàn tác").
+  - Ngoại lệ **không bắt đầu được giao dịch** (`CannotCreateTransactionException` **và** hàm chạy trong giao dịch chưa bắt đầu, nhận biết bằng một cờ đặt ở dòng đầu của hàm đó: chưa có câu SQL nào đi) → *(ĐÃ DUYỆT)* coi là **chắc chắn không ghi gì**, hoàn tác ngay, không đọc lại. Lý do: khi pool cạn thì chính phép đọc lại cũng không lấy được kết nối, và nếu coi là "không đọc được" thì quá tải thường sẽ làm rò suất hàng loạt (A10). FR-109 đã ghi ngoại lệ này.
   - Mọi ngoại lệ khác (kể cả vi phạm ràng buộc, lỗi từ chối của bước 1 ở D209, lỗi mất kết nối lúc commit) → **đọc lại** lượt giữ theo mã giữ chỗ bằng quy trình hàng rào của D211, tối đa `app.flashsale.purchase.readback.attempts` lần (mặc định 2, nghỉ `readback.backoff` mặc định 100 ms giữa hai lần):
     - **PRESENT**: trả thành công (đọc `expires_at`, `created_at` từ dòng đã lưu), không hoàn tác.
-    - **ABSENT**: hoàn tác Redis, rồi trả lỗi theo nguyên nhân gốc (23505 → `ALREADY_RESERVED` kèm FR-115; 23514 → `SOLD_OUT`; từ chối của bước 1 → mã của nó; còn lại `RESERVATION_UNAVAILABLE`).
+    - **ABSENT**: hoàn tác Redis, rồi trả lỗi theo nguyên nhân gốc (23505 → `ALREADY_RESERVED` kèm FR-115; 23514 → `SOLD_OUT`; từ chối của bước 1 → mã của nó, kể cả `RESERVATION_UNAVAILABLE` khi `UPDATE` chạy lại vẫn 0 dòng; còn lại `RESERVATION_UNAVAILABLE`).
     - **UNKNOWN** (quá `lock_timeout`, mất kết nối, lỗi bất kỳ): **không** hoàn tác, trả `RESERVATION_UNAVAILABLE`, ghi cảnh báo FR-117.
 - Ngoại lệ từ **Redis** (D212) khi chạy `RESERVE`: trả `RESERVATION_UNAVAILABLE`, không đụng cơ sở dữ liệu; ghi cảnh báo FR-117 khi lệnh *có thể* đã chạy (hết giờ chờ phản hồi, kết nối đóng giữa chừng), không ghi khi lệnh bị từ chối ngay vì chưa nối (`REJECT_COMMANDS` của `RedisClientConfig` 013: chắc chắn chưa chạy).
-- Cảnh báo bổ sung *(ĐỀ XUẤT)*: khi `RESERVE` trả `ALREADY` mà không tra được lượt giữ nào của khách trong cơ sở dữ liệu, ghi `WARN` (mã món, mã khách dạng số) để vận hành thấy suất bị kẹt (A10, A12). Không tự sửa.
+- **Khóa mất giữa phiên** (FR-106, US1-8): khi `RESERVE` trả `NO_ITEM`, đọc `flash_sale_items` và `flash_sale_sessions` theo khóa chính; món `APPROVED` và phiên `ACTIVE` thì ghi `WARN` (mã món, mã phiên). Khách vẫn nhận `ITEM_NOT_FOUND`; phép đọc lỗi thì bỏ qua cảnh báo, không đổi mã trả.
+- **Giai đoạn P1** (chưa có đọc lại): mọi từ chối của bước 1 ở D209 (phiên không `ACTIVE`, món không `APPROVED`, `UPDATE` chạy lại vẫn 0 dòng) và lỗi không mở được giao dịch thì hoàn tác ngay; mọi lỗi cơ sở dữ liệu khác tạm xử lý như UNKNOWN (không hoàn tác, `503`). P2 thay bằng trình tự đầy đủ ở trên. Cách tạm này có thể rò suất nhưng không thể bán vượt.
+- Cảnh báo bổ sung: khi `RESERVE` trả `ALREADY` mà không tra được lượt giữ nào của khách trong cơ sở dữ liệu, ghi `WARN` (mã món, mã khách dạng số) để vận hành thấy suất bị kẹt (A10, A12). Không tự sửa.
+- **Phép tra lượt giữ cho `409` bị lỗi cơ sở dữ liệu** (FR-115): vẫn trả `409 ALREADY_RESERVED`, **không** kèm `details`, và ghi `WARN` (mã món, mã khách dạng số, tên lớp lỗi); không đổi thành `503`, không đụng Redis.
 
 **Lý do:** đúng thứ tự của sinh viên (a): có thì thành công; chắc chắn không có thì hoàn tác; không đọc được thì không hoàn tác (chấp nhận mất suất tạm thời hơn là rủi ro hoàn tác nhầm).
 
@@ -116,7 +121,7 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 - Dùng `FOR SHARE` (không `FOR UPDATE`) để các phép đọc lại đồng thời không chặn nhau; `FOR SHARE` xung đột với `FOR NO KEY UPDATE` của `UPDATE` nhưng không xung đột với `FOR KEY SHARE` mà khóa ngoại của `INSERT` lượt giữ lấy.
 - Tài khoản dịch vụ sở hữu bảng nên có quyền `UPDATE` mà `FOR SHARE` đòi.
 
-**Hạn chế còn lại (ghi vào kết quả):** (1) khi chờ quá `lock_timeout` thì chấp nhận rò suất tạm thời (A10), không hoàn tác nhầm; (2) hàng rào chỉ hiệu lực với khóa dòng của bước 1: bước 1 phải là câu **đầu tiên** của giao dịch (test đột biến S5 bỏ hàng rào); (3) phụ thuộc đúng ngữ nghĩa khóa của PostgreSQL 16 (khóa dòng giữ tới hết giao dịch; câu lệnh sau khi lấy được khóa thấy kết quả commit ở READ COMMITTED), được **kiểm bằng test hai kết nối** chứ không chỉ suy luận.
+**Hạn chế còn lại (ghi vào kết quả):** (1) khi chờ quá `lock_timeout` thì chấp nhận rò suất tạm thời (A10), không hoàn tác nhầm; (2) hàng rào chỉ hiệu lực với khóa dòng của bước 1: bước 1 phải là câu **đầu tiên** của giao dịch, và khi `UPDATE` phải chạy lại (D209) thì lần chạy lại vẫn đứng trước mọi `INSERT` (test đột biến S5 bỏ hàng rào); (3) phụ thuộc đúng ngữ nghĩa khóa của PostgreSQL 16 (khóa dòng giữ tới hết giao dịch; câu lệnh sau khi lấy được khóa thấy kết quả commit ở READ COMMITTED), được **kiểm bằng test hai kết nối** chứ không chỉ suy luận.
 
 **Kiểm chứng (tasks):** test dùng hai kết nối thật: kết nối B mở giao dịch, chạy bước 1 và 2 rồi **giữ** (chưa commit). Đọc lại với `lock_timeout` ngắn → UNKNOWN (không phải ABSENT). B commit → đọc lại → PRESENT. B rollback → đọc lại → ABSENT. Đột biến: bỏ `FOR SHARE` → ca "B đang giữ" trả ABSENT (sai) làm test đỏ.
 
@@ -131,7 +136,8 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 | Script | Chạy lần hai | Hệ quả |
 |---|---|---|
 | `RESERVE` | khách đã nằm trong `fs:buyers` do lần một → trả `ALREADY`, **không trừ thêm** | Redis đúng (trừ một lần), nhưng khách nhận `409 ALREADY_RESERVED` **không kèm mã giữ chỗ** và cơ sở dữ liệu không có lượt giữ: một suất kẹt, thuộc loại rò suất của A10 (b); đối soát 015 phát hiện. **Không bán vượt, không âm kho.** |
-| `ROLLBACK` | khách đã không còn trong tập → trả `0`, không cộng | Không hại: đây là lý do FR-116 đòi điều kiện "khách còn trong tập" |
+| `ROLLBACK`, khách **chưa** mua lại | khách đã không còn trong tập → trả `0`, không cộng | Không hại: đây là lý do FR-116 đòi điều kiện "khách còn trong tập" |
+| `ROLLBACK`, khách **đã mua lại** thành công giữa hai lần chạy | khách lại có trong tập (của lượt mới) → bị bỏ khỏi tập và suất được cộng lại | **Xóa nhầm lượt mới trên Redis**: Redis thừa suất và khách không còn bị Redis chặn; lượt giữ trong cơ sở dữ liệu còn nguyên. Xem hạn chế bên dưới |
 | `LOAD_SESSION`, `LOAD_ITEM` (013) | khóa đã có | Không hại (vốn không ghi đè) |
 | Lệnh đọc (`MGET`, `HMGET`, `EXISTS`) | | Không hại |
 
@@ -139,9 +145,10 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 
 **Cách xử lý:** *giảm nhẹ, không chặn tuyệt đối*:
 
-1. Hai điều kiện của `RESERVE` (khách trong tập, kiểm trước khi trừ) và của `ROLLBACK` (khách còn trong tập) làm cả hai script **không bao giờ trừ hoặc cộng hai lần** dù chạy lặp. Đây là chỗ bảo đảm chính: sai lệch tối đa là **rò một suất**, không bao giờ là bán vượt hay kho âm.
+1. Hai điều kiện của `RESERVE` (khách trong tập, kiểm trước khi trừ) và của `ROLLBACK` (khách còn trong tập) làm cả hai script không trừ hoặc cộng hai lần khi chạy lặp **liên tiếp** (ngoại lệ hiếm của `ROLLBACK` ở điểm 4). Đây là chỗ bảo đảm chính: sai lệch tối đa là **rò một suất**, không bao giờ là bán vượt hay kho âm.
 2. Phát hiện: ngoại lệ Redis kiểu hết giờ/kết nối đóng được ghi cảnh báo FR-117, và trường hợp `ALREADY` không có lượt giữ cũng được ghi cảnh báo (D210).
 3. Hậu quả còn lại (suất kẹt) thuộc A10, do đối soát của 015 phát hiện.
+4. **Hạn chế chấp nhận:** `ROLLBACK` bị gửi lại **sau khi khách đã mua lại** thì xóa nhầm lượt mới trên Redis, vì script chỉ biết mã khách, không biết lượt giữ nào. Rất hiếm: cần đứt kết nối đúng lúc phản hồi của `ROLLBACK` đang về **và** khách mua lại xong trước khi lệnh được gửi lại. Ràng buộc cơ sở dữ liệu vẫn chặn bán vượt (`ck_flash_sale_items_no_oversell`) và chặn lượt giữ thứ hai (`uq_flash_sale_reservations_one_per_customer`); đối soát của 015 thấy lệch. Ghi vào `tinh-nang-014-ket-qua.md`.
 
 **Đã cân nhắc và loại:** (a) `ClientOptions.autoReconnect(false)`: kết nối không tự phục hồi sau khi Redis khởi động lại, vi phạm FR-203 ("service tự hồi phục khi Redis trở lại") và làm hỏng đường công khai và bộ nạp của 013; (b) mã chống lặp trong script (`reservationId` ghi vào khóa mới `fs:resv:{itemId}` để lần hai trả lại `OK`): thêm một khóa không có trong hợp đồng khóa Redis đã chốt ở 013, mọi nơi hoàn kho của 015 phải dọn thêm khóa này, và đi ngược quyết định (b) "014 không làm cơ chế dọn"; (c) tự sửa khi gặp `ALREADY` mà không có lượt giữ: không phân biệt được với yêu cầu đầu còn đang ghi (đúng cái đua của kịch bản US2-8), có thể xóa nhầm.
 
@@ -149,11 +156,13 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 
 ## D213. Nội dung `FlashSaleReserved` và phí giao (điều kiện 2)
 
-**Quyết định:** chi tiết ở [contracts/flashsale-reserved-event.md](contracts/flashsale-reserved-event.md). Dòng outbox: `aggregate_type = FlashSaleReservation`, `aggregate_id` = mã giữ chỗ (khóa thông điệp Kafka; mỗi lượt giữ một khóa nên phân đều các partition), `event_type = FlashSaleReserved`, `topic = flashsale-events`, `status = PENDING`. Payload phẳng (như `order-events`): `eventId` (= `outbox_events.id`), `eventType`, `occurredAt`, `reservationId`, `customerId`, `itemId`, `sessionId`, `dishId`, `dishName`, `restaurantId`, `restaurantName`, `merchantId`, `originalPrice`, `salePrice`, `quantity`, `expiresAt`, và thông tin giao theo **tên trường của 008**: `recipientName`, `recipientPhone` (đã chuẩn hóa), `deliveryStreet`, `deliveryWard`, `deliveryProvince`, `deliveryNote` (`null` khi không có). Mọi trường lấy từ dòng `RETURNING` của `UPDATE` (D209) và từ yêu cầu đã kiểm; không từ Redis, không gọi dịch vụ nào.
+**Quyết định:** chi tiết ở [contracts/flashsale-reserved-event.md](contracts/flashsale-reserved-event.md). Dòng outbox: `aggregate_type = FlashSaleReservation`, `aggregate_id` = mã giữ chỗ (khóa thông điệp Kafka; mỗi lượt giữ một khóa nên phân đều các partition), `event_type = FlashSaleReserved`, `topic = flashsale-events`, `status = PENDING`. Payload phẳng (như `order-events`): `eventId` (= `outbox_events.id`), `eventType`, `occurredAt`, `reservationId`, `customerId`, `itemId`, `sessionId`, `dishId`, `dishName`, `dishImageUrl` (`null` khi món không có ảnh), `restaurantId`, `restaurantName`, `merchantId`, `originalPrice`, `salePrice`, `quantity`, `expiresAt`, và thông tin giao theo **tên trường của 008**: `recipientName`, `recipientPhone` (đã chuẩn hóa), `deliveryStreet`, `deliveryWard`, `deliveryProvince`, `deliveryNote` (`null` khi không có). Mọi trường lấy từ dòng `RETURNING` của `UPDATE` (D209) và từ yêu cầu đã kiểm; không từ Redis, không gọi dịch vụ nào.
 
-**Phí giao: *(ĐỀ XUẤT)* sự kiện KHÔNG mang phí giao; order-service ở 015 tra phí của quán qua Feign (`order-lookup`) lúc tạo đơn**, đúng cách đơn thường của 008 đang làm.
+**Phí giao: *(ĐÃ DUYỆT)* sự kiện KHÔNG mang phí giao; order-service ở 015 tra phí của quán qua Feign (`order-lookup`) lúc tạo đơn**, đúng cách đơn thường của 008 đang làm.
 
-**Lý do:** 3B đã chốt "tính như đơn thường, một quy tắc cho mọi đơn, dùng chung code"; order-service đã có sẵn Feign tới restaurant-service kèm Circuit Breaker (008), nên không thêm nguồn dữ liệu nào. Chụp phí vào sự kiện đòi lấy phí ở flashsale-service: `flash_sale_items` không có cột phí (thêm cột là migration `V2`), `fs:item` không có trường phí (đổi script nạp của 013), và đường mua bị cấm gọi restaurant-service (FR-112). Phí lấy lúc nạp sẽ cũ nếu quán đổi phí trong phiên. Nếu Feign lỗi ở 015, lượt giữ vẫn `RESERVED` tới hạn rồi job dự phòng hoàn kho (UC16 8a), đã có trong thiết kế.
+**Lý do (ảnh món):** `order_items` của order-service có `dish_image_url` và `flash_sale_items` đã chụp sẵn cột này lúc đăng ký, nên đưa vào sự kiện ngay thì 015 không phải đổi hợp đồng hay tra thêm.
+
+**Lý do (phí giao):** 3B đã chốt "tính như đơn thường, một quy tắc cho mọi đơn, dùng chung code"; order-service đã có sẵn Feign tới restaurant-service kèm Circuit Breaker (008), nên không thêm nguồn dữ liệu nào. Chụp phí vào sự kiện đòi lấy phí ở flashsale-service: `flash_sale_items` không có cột phí (thêm cột là migration `V2`), `fs:item` không có trường phí (đổi script nạp của 013), và đường mua bị cấm gọi restaurant-service (FR-112). Phí lấy lúc nạp sẽ cũ nếu quán đổi phí trong phiên. Nếu Feign lỗi ở 015, lượt giữ vẫn `RESERVED` tới hạn rồi job dự phòng hoàn kho (UC16 8a), đã có trong thiết kế.
 
 **Phương án đã loại:** chụp phí vào sự kiện (cần `V2` hoặc đổi 013, dữ liệu cũ); gọi `order-lookup` trên đường mua (FR-112); chụp lúc đăng ký (013 cố ý không dùng `deliveryFee`, `restaurant-internal-api.md`).
 
@@ -171,7 +180,11 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 
 **Quyết định:**
 
-- **Sao mẫu** sáu lớp của `order-service/outbox` (`OutboxRelay`, `OutboxRelayRepository`, `OutboxPublisher`, `SendFailureClassifier`, `OutboxProperties` và `KafkaTopicConfig`) sang `vn.giaodoan.flashsale.outbox` và `…config`, đổi tên gói và câu chữ. Thuật toán, câu SQL (`FOR UPDATE SKIP LOCKED`, `NOT EXISTS` giữ thứ tự theo `aggregate_type`+`aggregate_id`), phân loại lỗi (`RetriableException` ⇒ tạm thời, không tăng `retry_count`), `ACK_WAIT` 15 giây: **giữ nguyên**. Điểm chèn lỗi test `setMarkSentHook` giữ như mẫu.
+- **Sao mẫu** sáu lớp của order-service: `OutboxRelay`, `OutboxRelayRepository`, `OutboxPublisher`, `SendFailureClassifier` (gói `outbox`) và `OutboxProperties`, `KafkaTopicConfig` (gói `config`), sang cùng gói của `vn.giaodoan.flashsale`, đổi tên gói và câu chữ. Thuật toán, câu SQL (`FOR UPDATE SKIP LOCKED`, `NOT EXISTS` giữ thứ tự theo `aggregate_type`+`aggregate_id`), phân loại lỗi (`RetriableException` ⇒ tạm thời, không tăng `retry_count`), `ACK_WAIT` 15 giây: **giữ nguyên**. Điểm chèn lỗi test `setMarkSentHook` giữ như mẫu.
+- **Nhật ký thì KHÔNG sao nguyên** (FR-113, FR-308), vì payload của 014 có tên, điện thoại, địa chỉ:
+  - Khai báo bean `ProducerListener` = `LoggingProducerListener` với `setIncludeContents(false)` trong `KafkaProducerConfig` (gói `config`). Mặc định của Spring Boot (`KafkaAutoConfiguration.kafkaProducerListener`, `@ConditionalOnMissingBean`) in khóa và 100 ký tự đầu của payload mỗi khi gửi lỗi, kể cả khi mất Kafka.
+  - `OutboxPublisher` chỉ ghi **tên lớp** của ngoại lệ, không truyền đối tượng ngoại lệ vào `log.error`: thông báo gốc của PostgreSQL có thể chứa cả dòng (`Failing row contains (…)`), gồm payload.
+  - Câu nhật ký dùng "mã tổng hợp" thay cho "đơn", và trỏ tới `specs/014-fs-giu-suat/quickstart.md` mục 7 (sửa tay dòng `FAILED`) thay cho mục 6 của 010.
 - Cấu hình **cùng tên khóa** với order-service: `app.outbox.publisher.enabled` (true), `interval` (1s), `batch-size` (50), `max-retries` (10), `held-log-interval` (60s); giá trị sai làm service không khởi động.
 - Topic `flashsale-events`: **3 partition**, hệ số sao chép 1, khai báo bằng bean `NewTopic` ở flashsale-service (KafkaAdmin tạo khi chưa có). Bên nhận (order-service ở 015) khai báo **cùng cấu hình**, như D131 của 010 làm với `order-events`, để cách tạo không phụ thuộc thứ tự khởi động. Khóa là `aggregate_id` ⇒ cùng khóa cùng partition.
 - Producer: `acks=all`, `enable.idempotence=true`, `max.block.ms=5000`, `request.timeout.ms=5000`, `delivery.timeout.ms=10000` (khối cấu hình `spring.kafka.producer` y hệt order-service); `spring.kafka.bootstrap-servers` đọc từ `KAFKA_BOOTSTRAP_SERVERS` (mặc định `localhost:9094`, Compose đặt `kafka:19092`).
@@ -217,7 +230,7 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 - Chỉ `POST` ở đúng đường này vào route chặt; mọi phương thức/đường khác của flashsale-service vẫn qua route chung 10/20. 16KB đủ cho thân (thông tin giao dưới 1KB) và chặn thân lớn.
 - Bộ giới hạn chạy **sau** xác thực và luật vai trò (chuỗi bảo mật chạy trước bộ lọc route): yêu cầu `401`/`403` không tiêu token. Chưa đăng nhập không tới được route này.
 - Hành vi khi Redis của Gateway lỗi giữ như hiện có (`RedisFailureRateLimitTest`); không đổi ở 014.
-- **Biến dạng đường** (`//reservations`, `/./reservations`, `/reservations/`) có thể rơi vào route chung (10/20) thay vì route chặt: test ghi nhận từng biến dạng đi đâu; luật vai trò của **service** (`RoleInterceptor`, so khớp `PathPattern` trên đường đã chuẩn hóa) vẫn giữ `403` cho vai trò sai; ca nào lách được mức chặt thì ghi rõ vào kết quả như F11 của 013, không sửa Gateway ngoài phạm vi.
+- **Biến dạng đường:** không biến dạng nào được tới đường mua mà không qua mức giới hạn chặt. Đã biết từ test 013 (F11, G9): `//`, `/./`, `/../`, `%2e%2e` bị tường lửa của Spring Security trả `400`, không chuyển tiếp; chữ hoa và dấu `/` cuối có thể đi qua route chung nhưng service phải trả `404`. Test đo từng biến dạng ở **cả** Gateway và service; phía service gửi bằng **socket thô tới cổng thật** (qua Tomcat), không dùng MockMvc, và phải gồm **mọi** đường mà test Gateway thấy được chuyển tiếp. **Có biến dạng nào tới được đường mua ngoài route chặt thì DỪNG và hỏi sinh viên**, không chỉ ghi nhận, không tự sửa.
 
 **Lý do:** đúng "route riêng cho đường mua, chặt hơn mức chung, 429 và yêu cầu không tới service"; tái dùng bộ giới hạn, resolver và phong bì lỗi đã có.
 
@@ -227,7 +240,7 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
 
 **Quyết định:** một `Bulkhead` của Resilience4j (`resilience4j-bulkhead` đã có trong `pom.xml` của 013), dạng semaphore, dựng bằng mã từ `FlashSaleProperties.Purchase` (`max-concurrent` mặc định **20**, `maxWaitDuration = 0`): đầy thì `BulkheadFullException` ⇒ `503 PURCHASE_BUSY`. Bulkhead bao **toàn bộ** xử lý đường mua (kiểm dữ liệu, Lua, giao dịch, đọc lại, hoàn tác) và chỉ áp cho đường này (đường quản trị, công khai, bộ nạp không dùng). Đếm theo từng bản service. Test đồng thời đặt `max-concurrent` đủ lớn (điều kiện 5); chỉ test của chính Bulkhead dùng giá trị nhỏ.
 
-Cùng lúc *(ĐỀ XUẤT)*: `spring.datasource.hikari.maximum-pool-size` = `${FLASHSALE_DB_POOL_SIZE:30}`, `minimum-idle` 5, `connection-timeout` 3 giây. Mỗi luồng đang xử lý một yêu cầu giữ tối đa **một** kết nối tại một thời điểm (giao dịch xong thì nhả rồi mới đọc lại), nên 20 luồng + bộ phát + bộ lập lịch + dư cho đọc lại ≤ 30. Mặc định 10 của Hikari sẽ làm luồng phải chờ kết nối quá 3 giây ngay khi 20 yêu cầu cùng thắng Lua, và lỗi lấy kết nối khi đó sinh ra đúng loại rò suất mà D210 muốn tránh. PostgreSQL của Compose dùng `max_connections` mặc định 100 và các service khác dùng 10 mỗi cái, nên một bản flashsale-service 30 vẫn vừa. Test dùng `maximum-pool-size` nhỏ (10) cho ngữ cảnh chung để khỏi vượt `max_connections=300` của container test (mỗi ngữ cảnh giữ pool riêng cả JVM), trừ ngữ cảnh của test đồng thời.
+Cùng lúc *(ĐÃ DUYỆT)*: `spring.datasource.hikari.maximum-pool-size` = `${FLASHSALE_DB_POOL_SIZE:30}`, `minimum-idle` 5, `connection-timeout` 3 giây. Mỗi luồng đang xử lý một yêu cầu giữ tối đa **một** kết nối tại một thời điểm (giao dịch xong thì nhả rồi mới đọc lại), nên 20 luồng + bộ phát + bộ lập lịch + dư cho đọc lại ≤ 30. Mặc định 10 của Hikari sẽ làm luồng phải chờ kết nối quá 3 giây ngay khi 20 yêu cầu cùng thắng Lua, và lỗi lấy kết nối khi đó sinh ra đúng loại rò suất mà D210 muốn tránh. PostgreSQL của Compose dùng `max_connections` mặc định 100 và các service khác dùng 10 mỗi cái, nên một bản flashsale-service 30 vẫn vừa. Test dùng `maximum-pool-size` nhỏ (10) cho ngữ cảnh chung để khỏi vượt `max_connections=300` của container test (mỗi ngữ cảnh giữ pool riêng cả JVM), trừ ngữ cảnh của test đồng thời.
 
 **Lý do:** Bulkhead đúng yêu cầu (e), "không chờ" để quá tải bị từ chối nhanh thay vì xếp hàng; pool phải đủ lớn nếu không Bulkhead 20 vô nghĩa.
 
@@ -237,7 +250,7 @@ Cùng lúc *(ĐỀ XUẤT)*: `spring.datasource.hikari.maximum-pool-size` = `${F
 
 **Quyết định:**
 
-- `FlashSaleProperties` thêm nhóm `purchase`: `hold` (H, mặc định `5m`, phải dương), `max-concurrent` (20, ≥ 1), `readback.lock-timeout` (`1s`), `readback.attempts` (2, ≥ 1), `readback.backoff` (`100ms`). Giá trị sai ⇒ không khởi động. Biến môi trường: `FLASHSALE_RESERVATION_HOLD`, `FLASHSALE_PURCHASE_MAX_CONCURRENT`, `FLASHSALE_DB_POOL_SIZE`.
+- `FlashSaleProperties` thêm nhóm `purchase`: `hold` (H, mặc định `5m`, phải dương), `max-concurrent` (20, ≥ 1), `readback.lock-timeout` (`1s`), `readback.attempts` (2, ≥ 1), `readback.backoff` (`100ms`). Giá trị sai ⇒ không khởi động. Biến môi trường: `FLASHSALE_RESERVATION_HOLD`, `FLASHSALE_PURCHASE_MAX_CONCURRENT`, `FLASHSALE_READBACK_LOCK_TIMEOUT`, `FLASHSALE_DB_POOL_SIZE`.
 - `OutboxProperties` (`app.outbox.publisher.*`) và khối `spring.kafka` sao từ order-service (D215).
 - `docker-compose.yml`, khối `flashsale-service`: thêm `depends_on: kafka: condition: service_healthy` (chỉ để thứ tự khởi động; khi chạy, Kafka ngừng không làm service lỗi, FR-305), `KAFKA_BOOTSTRAP_SERVERS: kafka:19092`, các biến ở trên với mặc định đúng giá trị đã chốt (cú pháp `${BIEN:-giá-trị}` như 013); khối `api-gateway`: thêm `FLASHSALE_PURCHASE_RATE`, `FLASHSALE_PURCHASE_BURST`. Vẫn **không** publish cổng của flashsale-service. Cập nhật chú thích đầu khối ("013 không phụ thuộc broker").
 - Cần H ngắn khi demo (UC40: "1–2 phút"): biến `FLASHSALE_RESERVATION_HOLD` cho phép đặt `1m` mà không sửa mã.
@@ -269,28 +282,32 @@ Cùng lúc *(ĐỀ XUẤT)*: `spring.datasource.hikari.maximum-pool-size` = `${F
 | Mã | Kịch bản | Luồng × lần | Ước lượng |
 |---|---|---|---|
 | C1 | 100 khách tranh **1** suất | 100 × 20 | ~5 s |
-| C2 | 100 khách tranh **30** suất, số lượng 1–3 (hạn mức 3) | 100 × 20 | ~10 s |
-| C3 | **một** khách gửi 50 yêu cầu song song | 50 × 20 | ~5 s |
-| C4 | hai bản `ReserveService` riêng (mỗi bản `LettuceConnectionFactory` và `HikariDataSource` riêng) chia 100 yêu cầu của C2 | 100 × 20 | ~12 s |
+| C2 | 100 khách tranh **30** suất, hai biến thể: số lượng 1–3 (hạn mức 3), và toàn số lượng 1 (đúng 30 thành công) | 100 × 20 mỗi biến thể | ~10 s |
+| C3 | một khách gửi 50 yêu cầu song song (2 khách cùng lúc, mỗi khách 50, để đủ 100 luồng của SC-001) | 100 × 20 | ~5 s |
+| C4 | hai bản `ReserveService` riêng (mỗi bản `LettuceConnectionFactory` và `HikariDataSource` riêng) chia 100 yêu cầu của C1, C2, C3 | 100 × 20 | ~12 s |
 | C5 | như C2 nhưng trigger làm hỏng ~20% giao dịch | 100 × 20 | ~15 s |
 | C6 | Bulkhead 5 slot, 20 yêu cầu: đúng 5 chạy, 15 `PURCHASE_BUSY` | 20 × 5 | ~3 s |
 | C7 | Redis dừng giữa chừng | 20 × 3 | ~5 s |
 
+  **Cấu hình chung của C1–C7:** `readback.lock-timeout` = 30 giây (đủ lớn để phép đọc lại không hết giờ khi nhiều giao dịch xếp hàng trên cùng một dòng, nếu không test chập chờn); chỉ `ReadBackFenceTest` dùng giá trị ngắn. Hikari `connection-timeout` cũng 30 giây. C1–C6 đặt thời gian chờ Redis 5 giây; C7 giữ 500 ms.
+
+  C7 dừng Redis giữa chừng nên lệnh đang bay có thể vẫn chạy sau khi Redis trở lại (A10): C7 chỉ đòi `fs:stock` + tổng số lượng lượt giữ **≤** tổng suất, còn các bất biến khác giữ nguyên.
+
   Sau mỗi lần lặp kiểm 6 bất biến của FR-204: không bán vượt, mỗi khách tối đa một lượt, `fs:stock` ≥ 0, `fs:stock` + tổng số lượng lượt giữ = tổng suất, `sold_quantity` = tổng số lượng lượt giữ, số dòng `FlashSaleReserved` = số lượt giữ. (Thời gian là **ước lượng** theo 013 và 010; đo thật ở implement.)
 
-*Đột biến thủ công (SC-005; gồm M1–M…):* mỗi dòng phải làm đỏ ít nhất một test có tên ghi sẵn, ghi vào `tinh-nang-014-ket-qua.md`.
+*Đột biến thủ công (SC-005):* mỗi dòng phải làm đỏ test có tên ghi sẵn, ghi vào `tinh-nang-014-ket-qua.md`. Claude chạy theo quy trình sáu bước ở đầu tasks.md, ghi đủ ba mã băm và tên test đỏ; riêng **L6, R1, S2, S5** do sinh viên tự chạy.
 
 | Mã | Đột biến | Test đỏ mong đợi |
 |---|---|---|
-| L1 | bỏ kiểm `fs:session` thiếu | `ReserveScriptTest` ca thiếu khóa phiên |
+| L1 | ba biến thể, mỗi biến thể một vòng: bỏ kiểm thiếu `fs:item`; `fs:stock`; `fs:session` | `ReserveScriptTest` ca thiếu đúng khóa đó |
 | L2 | `now < startAt` → `<=`; `now >= endAt` → `>` | ca biên giờ |
 | L3 | bỏ kiểm `status` | ca `WITHDRAWN` |
 | L4 | `>` → `>=` ở hạn mức | ca `quantity == max` |
 | L5 | bỏ `SISMEMBER` | ca `ALREADY` **và** C3 (lớp cơ sở dữ liệu vẫn chặn nhưng test thấy hoàn tác bất thường) |
 | L6 | `<` → `<=` ở kiểm kho, hoặc bỏ kiểm | ca `stock == quantity`; C1, C2 |
 | L7 | bỏ `PEXPIREAT` hoặc dùng hạn khác | ca hạn của `fs:buyers` |
-| L8 | tách `GET` rồi `DECRBY` thành hai lệnh (không nguyên tử) | C1, C2 |
-| R1 | `ROLLBACK` bỏ điều kiện "khách còn trong tập" | `RollbackScriptTest` ca chạy hai lần; C5 |
+| L8 | tách `GET` rồi `DECRBY` thành hai lệnh (không nguyên tử) | C1, C2 **và** C4, cả ba; có test không đỏ thì dừng và báo sinh viên, không hạ yêu cầu |
+| R1 | `ROLLBACK` bỏ điều kiện "khách còn trong tập" | `RollbackScriptTest` ca khách không còn trong tập và ca chạy hai lần |
 | R2 | `ROLLBACK` tạo lại `fs:stock` đã mất | ca `fs:stock` mất |
 | S1 | không hoàn tác khi ABSENT | ca lỗi cơ sở dữ liệu chắc chắn; C5 |
 | S2 | hoàn tác cả khi UNKNOWN | ca không đọc được |
@@ -301,6 +318,9 @@ Cùng lúc *(ĐỀ XUẤT)*: `spring.datasource.hikari.maximum-pool-size` = `${F
 | S7 | ghi outbox ngoài giao dịch | ca lỗi ghi outbox (không có lượt giữ mồ côi) |
 | S8 | `expires_at` không theo H cấu hình | ca đổi H |
 | S9 | FR-115 tra lượt giữ không lọc theo khách | ca "lượt của khách khác" |
+| S10 | không hoàn tác khi không mở được giao dịch | ca không mở được giao dịch |
+| B1 | bỏ Bulkhead (hoặc cho chờ) | C6 |
+| B2 | Redis lỗi mà vẫn ghi cơ sở dữ liệu | C7 |
 | P1 | đánh `SENT` trước khi Kafka xác nhận | test bộ phát (mẫu M3 của 010) |
 | P2 | đếm `retry_count` cả khi mất kết nối Kafka | test Kafka ngừng (mẫu M4 của 010) |
 

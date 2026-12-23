@@ -29,6 +29,7 @@ Một lượt giữ ⇒ **đúng một** dòng, ghi **trong cùng giao dịch** 
   "sessionId": 7,
   "dishId": 901,
   "dishName": "Cơm tấm sườn bì chả",
+  "dishImageUrl": "https://example.com/com-tam.jpg",
   "restaurantId": 144,
   "restaurantName": "Quán Cơm Tấm Ba Ghiền",
   "merchantId": 77,
@@ -48,16 +49,16 @@ Một lượt giữ ⇒ **đúng một** dòng, ghi **trong cùng giao dịch** 
 | Trường | Nguồn | Ghi chú |
 |---|---|---|
 | `eventId` | `outbox_events.id` | khóa chống trùng ở bên nhận (`processed_events.event_id`) |
-| `occurredAt` | `now` của yêu cầu (một giá trị dùng chung với `created_at`) | UTC |
+| `occurredAt` | `now` của yêu cầu (một giá trị dùng chung với `created_at`, đã cắt về mili giây) | UTC |
 | `reservationId` | `flash_sale_reservations.id` | khóa chống trùng thứ hai (`uq_orders_reservation`) |
 | `customerId` | `X-User-Id` | |
-| `itemId`, `sessionId`, `dishId`, `dishName`, `restaurantId`, `restaurantName`, `merchantId`, `originalPrice`, `salePrice` | dòng trả về của `UPDATE … RETURNING` trong giao dịch (từ `flash_sale_items`, `flash_sale_sessions`) | không đọc Redis, không gọi service khác (FR-112); giá bất biến sau đăng ký (013 D204) |
+| `itemId`, `sessionId`, `dishId`, `dishName`, `dishImageUrl`, `restaurantId`, `restaurantName`, `merchantId`, `originalPrice`, `salePrice` | dòng trả về của `UPDATE … RETURNING` trong giao dịch (từ `flash_sale_items`, `flash_sale_sessions`) | không đọc Redis, không gọi service khác (FR-112); giá bất biến sau đăng ký (013 D204); `dishImageUrl` lấy từ `flash_sale_items.dish_image_url` (≤ 500 ký tự), là `null` khi món không có ảnh (khóa JSON vẫn có mặt) |
 | `quantity`, `expiresAt` | lượt giữ vừa ghi | `expiresAt = createdAt + H` |
 | `recipientName`, `recipientPhone`, `deliveryStreet`, `deliveryWard`, `deliveryProvince`, `deliveryNote` | yêu cầu mua đã kiểm và chuẩn hóa | tên **trùng** `PlaceOrderRequest` của 008; `recipientPhone` đã chuẩn hóa (`0xxxxxxxxx`); `deliveryNote` là `null` khi không có |
 
 Tiền là số nguyên đồng (`BIGINT`); giờ là ISO-8601 UTC. **Không** có phí giao (D213), **không** có phương thức thanh toán, **không** có trạng thái (sự kiện này chỉ có một nghĩa: "đã giữ").
 
-Dữ liệu cá nhân (tên, SĐT, địa chỉ) **có** trong payload vì đơn cần nó (A3); vì thế: nhật ký của bộ phát và của đường mua **không** ghi payload (chỉ `eventId`, `aggregate_id`, số lần thử), theo FR-117 và quy tắc nhật ký của 008, 010.
+Dữ liệu cá nhân (tên, SĐT, địa chỉ) **có** trong payload vì đơn cần nó (A3); vì thế: nhật ký của bộ phát và của đường mua **không** ghi payload (chỉ `eventId`, loại sự kiện, `aggregate_id`, số lần thử, lỗi), theo FR-113, FR-308. Điều này gồm cả dòng do Spring Kafka tự in khi gửi lỗi: phải tắt bằng `ProducerListener` không in nội dung (D215).
 
 ## 3. Thứ tự, giao ít nhất một lần
 

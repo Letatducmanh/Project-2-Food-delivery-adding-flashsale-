@@ -43,7 +43,7 @@ Chuỗi bảo mật chạy **trước** bộ lọc route: yêu cầu `401`/`403`
 
 ## 3. Đường công khai
 
-**Không đổi** `public-paths`. Đường mua không khớp mẫu công khai nào (`/api/flashsale-service/sessions`, `/sessions/*`, `/sessions/current` của 013). Test khẳng định: `GET`, `POST`, `HEAD` vào `/api/flashsale-service/reservations` không có JWT đều `401`.
+**Không đổi** `public-paths`. Đường mua không khớp mẫu công khai nào (013 chỉ có một: `/api/flashsale-service/sessions`). Test khẳng định: `GET`, `POST`, `HEAD` vào `/api/flashsale-service/reservations` không có JWT đều `401`.
 
 ## 4. Biến cấu hình
 
@@ -60,7 +60,6 @@ Giá trị mặc định chốt theo quyết định (e). Ghi đè được bằ
 |---|---|
 | `FlashSaleRoutesTest` (thêm) | `CUSTOMER` qua tới máy chủ giả; `ADMIN`, `MERCHANT` → 403; không JWT → 401; mọi phương thức khác `POST` vào đường mua → không dùng route chặt (rơi về route chung, kết quả `405` hoặc `404` từ máy chủ giả); đường mua không nằm trong `public-paths` |
 | `PurchaseRateLimitTest` (mới) | 5 yêu cầu liên tiếp qua, yêu cầu thứ 6 trong cùng giây → `429`; yêu cầu `429` không tới máy chủ giả; khách B không bị ảnh hưởng bởi khách A; hết giây thì mua lại được; bucket của route chung của cùng khách **không** bị tiêu; khóa trong Redis có mã route `flashsale-service-purchase`. Vì script tính theo **giây nguyên**, ngưỡng khẳng định là "tối đa `burst + rate × (số ranh giới giây vượt qua + 1)`", không phải đúng 7 (ghi chú của `RateLimitTest`) |
-| Biến dạng đường | `//reservations`, `/reservations/`, `/./reservations`, đường viết hoa: ghi lại mỗi biến dạng đi route nào; vai trò vẫn kiểm đúng (`403` cho vai trò sai); biến dạng nào lách được mức chặt thì ghi vào kết quả, không sửa ngoài phạm vi |
-| `application.yml` (test đọc tệp) | route mua đứng trước route chung (khẳng định thêm ở `BuildWiringTest`-kiểu của Gateway nếu có; nếu không, một test đọc YAML) |
+| Biến dạng đường (`PurchasePathVariantsTest`, socket thô; phía service `ReservationPathVariantsTest`, cũng socket thô tới cổng thật, gồm **mọi** đường mà Gateway chuyển tiếp) | `//reservations`, `/./reservations`, `/sessions/../reservations`, `/sessions/%2e%2e/reservations`, `/%72eservations`, `/reservations/`, `/reservations;a=b`, `/reservations%2F`, `/Reservations`: mỗi ca hoặc bị chặn, hoặc đi qua route `flashsale-service-purchase`, hoặc tới service bằng một đường mà service trả `404`. **Ca nào tới được đường mua ngoài route chặt thì DỪNG và hỏi sinh viên** |
 
 `application-test.yml` của Gateway **thay cả** danh sách `public-paths`; kiểm lại ở implement rằng test không dựa vào danh sách cũ.

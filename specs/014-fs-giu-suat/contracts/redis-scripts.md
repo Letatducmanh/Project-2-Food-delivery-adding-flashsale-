@@ -20,7 +20,7 @@ Dùng khóa của 013 ([redis-keys.md](../../013-fs-phien/contracts/redis-keys.m
 | `ARGV[1]` | số lượng `q` (1–99) |
 | `ARGV[2]` | mã khách (chuỗi số) |
 | `ARGV[3]` | `now` (mili giây epoch) |
-| `ARGV[4]` | hạn dự phòng của `fs:buyers`: `endAt` + `key-ttl-after-end` (mili giây epoch), dùng **chỉ khi** `fs:stock` không có hạn |
+| `ARGV[4]` | `key-ttl-after-end` đổi ra mili giây (một **khoảng**, không phải mốc epoch), dùng **chỉ khi** `fs:stock` không có hạn |
 
 Các bước (theo thứ tự; bước đầu tiên đúng là kết quả):
 
@@ -31,7 +31,7 @@ Các bước (theo thứ tự; bước đầu tiên đúng là kết quả):
 5. `q > maxPerCustomer` → `5` (`LIMIT`).
 6. `SISMEMBER fs:buyers customer` → `6` (`ALREADY`).
 7. `stock < q` → `7` (`SOLD_OUT`).
-8. `DECRBY fs:stock q`; `SADD fs:buyers customer`; `PEXPIREAT fs:buyers T` với `T = PEXPIRETIME(fs:stock)` nếu `> 0`, ngược lại `ARGV[4]` → `0` (`OK`).
+8. `DECRBY fs:stock q`; `SADD fs:buyers customer`; `PEXPIREAT fs:buyers T` với `T = PEXPIRETIME(fs:stock)` nếu `> 0`, ngược lại `T = endAt + ARGV[4]` (`endAt` đã đọc từ `fs:session` ở bước 1) → `0` (`OK`).
 
 Bất biến: `fs:stock` không bao giờ âm (bước 7 chặn trước bước 8); sau `OK`, `fs:stock` giảm đúng `q` và khách có trong tập đúng một lần; sau mọi mã khác, **không khóa nào đổi**, kể cả hạn sống.
 
@@ -50,7 +50,7 @@ Chạy lặp (D212): lần hai của cùng `(itemId, khách)` sau một `OK` tr�
 2. Nếu `EXISTS fs:stock` là sai (khóa đã mất) → **không tạo lại**, trả `2` (`STOCK_GONE`); khách vẫn đã được bỏ khỏi tập.
 3. `INCRBY fs:stock q` → trả `1` (`RESTORED`).
 
-Bất biến: chạy hai lần liên tiếp chỉ cộng một lần; không bao giờ tạo `fs:stock`; không bao giờ cộng khi khách không còn trong tập. Hai điều kiện này có test và đột biến riêng (R1, R2).
+Bất biến: chạy hai lần liên tiếp chỉ cộng một lần; không bao giờ tạo `fs:stock`; không bao giờ cộng khi khách không còn trong tập. Hai điều kiện này có test và đột biến riêng (R1, R2). **Hạn chế:** lần chạy lặp đến sau khi khách đã mua lại thành công sẽ bỏ nhầm lượt mới khỏi Redis (rất hiếm; cơ sở dữ liệu vẫn chặn bán vượt và lượt thứ hai; D212).
 
 `ROLLBACK` chỉ do `ReserveService` gọi sau khi `RESERVE` đã trả `OK` (D210). Spec 015 dùng cùng hợp đồng khi hoàn kho (`OrderCancelled`, lượt giữ quá hạn); 015 phải gọi với đúng `q` của lượt giữ.
 
