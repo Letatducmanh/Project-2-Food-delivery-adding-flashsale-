@@ -146,10 +146,11 @@
   - L5 (bỏ `SISMEMBER`): đỏ 2/34, 0 lỗi: `ReserveScriptTest.alreadyWinsOverSoldOut`; `ReserveScriptTest.theSameCustomerAgainIsRefusedAndNothingIsTakenTwice`.
     Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `bbe2f469d3bbfb583f3bd3ad18c6f4a4092b69fa`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
 
-- [ ] T033 [US1] **ĐỘT BIẾN L6 [SV]**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể: kiểm kho `<` thành `<=`; bỏ hẳn kiểm kho → `ReserveScriptTest` ca `stock == q` và ca hết suất đỏ. Sau T061 sinh viên chạy thêm một vòng "bỏ hẳn kiểm kho" với C1; đóng task khi xong cả vòng này.
-  Kết quả một phần (sinh viên chạy 24/12): biến thể bỏ kiểm kho đỏ 2/34, `askingForMoreThanTheRemainingStockIsSoldOut` và `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut` (mong 7, nhận 0), hoàn nguyên xanh 34/34; mã lúc đột biến không được ghi lại. Biến thể `<=` (mã lúc đột biến `5b2e9bbf0637c956012d3dc8736225ec9e51c50e`; lần đầu lỗi biên dịch, chạy lại lúc 13:22) đỏ 1/34, `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut` (mong 0, nhận 7), hoàn nguyên xanh 34/34, mã về `a8be1a9aba4b2c12db3801149b01f2512e57c0df`. Còn vòng bỏ kiểm kho với C1 sau T061.
+- [X] T033 [US1] **ĐỘT BIẾN L6 [SV]**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể: kiểm kho `<` thành `<=`; bỏ hẳn kiểm kho → `ReserveScriptTest` ca `stock == q` và ca hết suất đỏ. Sau T061 sinh viên chạy thêm một vòng "bỏ hẳn kiểm kho" với C1; đóng task khi xong cả vòng này.
+  Kết quả (sinh viên chạy 24/12): biến thể bỏ kiểm kho đỏ 2/34, `askingForMoreThanTheRemainingStockIsSoldOut` và `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut` (mong 7, nhận 0), hoàn nguyên xanh 34/34; mã lúc đột biến không được ghi lại. Biến thể `<=` (mã lúc đột biến `5b2e9bbf0637c956012d3dc8736225ec9e51c50e`; lần đầu lỗi biên dịch, chạy lại lúc 13:22) đỏ 1/34, `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut` (mong 0, nhận 7), hoàn nguyên xanh 34/34, mã về `a8be1a9aba4b2c12db3801149b01f2512e57c0df`.
+  Kết quả vòng C1 (sinh viên chạy 24/12): thay dòng kiểm kho bằng chú thích Lua `-- L6` (tương đương xóa dòng). Đỏ 1/1, `PurchaseOneSlotRaceTest.aHundredCustomersForOneSlotGiveExactlyOneReservation` (số lần `ROLLBACK` mong 0, nhận 99); hoàn nguyên xanh 1/1. Mã băm `FlashSaleScripts.java`: `a8be1a9aba4b2c12db3801149b01f2512e57c0df` → `4b20188241823f4c1306815f9171c7519341d5da` → `a8be1a9aba4b2c12db3801149b01f2512e57c0df`.
 
-  **Chuẩn bị sẵn cho sinh viên; chưa chạy.** Chạy trong Git Bash ở gốc repo, mỗi biến thể một vòng đủ sáu bước:
+  **Các bước chuẩn bị cho sinh viên (đã chạy, xem Kết quả).** Chạy trong Git Bash ở gốc repo, mỗi biến thể một vòng đủ sáu bước:
 
   1. Băm: `tr -d '\r' < flashsale-service/src/main/java/vn/giaodoan/flashsale/redis/FlashSaleScripts.java | git hash-object --stdin` → phải là `a8be1a9aba4b2c12db3801149b01f2512e57c0df`.
   2. Sửa `flashsale-service/src/main/java/vn/giaodoan/flashsale/redis/FlashSaleScripts.java`, dòng `if tonumber(raw) < quantity then return 7 end`:
@@ -162,6 +163,12 @@
 
   Vòng "bỏ hẳn kiểm kho" với C1 làm sau T061 (Phase P2); task này để mở đến lúc đó.
 
+  **Vòng C1 (đã chạy, xem Kết quả vòng C1).** Cùng sáu bước trên tệp `FlashSaleScripts.java`, mã gốc `a8be1a9aba4b2c12db3801149b01f2512e57c0df`:
+
+  1. Xóa cả dòng `if tonumber(raw) < quantity then return 7 end`; băm lại, ghi mã.
+  2. `./mvnw -pl flashsale-service test -Dtest=PurchaseOneSlotRaceTest` → dự đoán (chưa chạy) đỏ bằng khẳng định ở `aHundredCustomersForOneSlotGiveExactlyOneReservation`: số lần `ROLLBACK` khác 0.
+  3. Thêm lại dòng đó; băm lại → đúng mã gốc; chạy lại lệnh bước 2 → 1/1 xanh.
+
 - [X] T034 [US1] **ĐỘT BIẾN L7**: `<fmain>/redis/FlashSaleScripts.java` bỏ `PEXPIREAT` → `ReserveScriptTest` ca hạn của `fs:buyers` đỏ.
 
   **Kết quả (2026-12-23)**, hash = `tr -d '\r' < tệp | git hash-object --stdin`:
@@ -172,7 +179,7 @@
 - [X] T035 [US1] **ĐỘT BIẾN R1 [SV]**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` bỏ điều kiện khách còn trong tập → `RollbackScriptTest` ca khách không còn và ca chạy hai lần đỏ.
   Kết quả (sinh viên chạy 24/12): đỏ 2/4, `aCustomerWhoIsNotABuyerGetsNothingBack` và `runningItTwiceGivesTheQuantityBackOnlyOnce` (mong 0, nhận 1); hoàn nguyên xanh 4/4, chạy gộp hai lớp script 38/38. Mã băm `FlashSaleScripts.java` sau hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df` (bằng mã trước đột biến); mã lúc đột biến không được ghi lại.
 
-  **Chuẩn bị sẵn cho sinh viên; chưa chạy.** Chạy trong Git Bash ở gốc repo, đủ sáu bước:
+  **Các bước chuẩn bị cho sinh viên (đã chạy, xem Kết quả).** Chạy trong Git Bash ở gốc repo, đủ sáu bước:
 
   1. Băm: `tr -d '\r' < flashsale-service/src/main/java/vn/giaodoan/flashsale/redis/FlashSaleScripts.java | git hash-object --stdin` → phải là `a8be1a9aba4b2c12db3801149b01f2512e57c0df`.
   2. Sửa cùng tệp, dòng `if redis.call('SREM', KEYS[2], ARGV[2]) == 0 then return 0 end` thành `redis.call('SREM', KEYS[2], ARGV[2])`.
@@ -261,40 +268,101 @@
 
 ### Đọc lại và hoàn tác
 
-- [ ] T044 [P] [US1] Viết `<ftest>/reservation/ReadBackFenceTest.java` (hai kết nối PostgreSQL thật; **lớp duy nhất dùng `lock-timeout` ngắn**, 200 ms): kết nối B đã `UPDATE` món và `INSERT` lượt giữ, chưa commit → `UNKNOWN`, không phải `ABSENT`; B commit → `PRESENT` đủ dữ liệu; B rollback → `ABSENT`; đọc bắt đầu khi B đang giữ và B commit trong thời gian chờ → `PRESENT`; không nối được cơ sở dữ liệu → `UNKNOWN`. D211.
-- [ ] T045 [US1] Tạo `<fmain>/reservation/ReservationReader.java`: giao dịch mới, `SELECT set_config('lock_timeout', ?, true)`, `SELECT … FROM flash_sale_items … FOR SHARE`, rồi đọc lượt giữ theo mã; trả `PRESENT`, `ABSENT` hoặc `UNKNOWN`; thử lại theo `readback.attempts` và `readback.backoff`. T044 xanh.
-- [ ] T046 [P] [US1] Viết `<ftest>/reservation/ReserveFaultInjectionTest.java`: **US1-11** ba nhánh: ghi lỗi thật bằng trigger → Redis về như trước, không lượt giữ, không outbox, `503`; commit thành công mà ứng dụng thấy lỗi → `201` với dữ liệu đã lưu, Redis giữ nguyên trạng thái đã trừ; không đọc lại được → không hoàn tác, `503`, có `WARN`. **US1-12**: vi phạm một lượt mỗi khách → hoàn tác, `409 ALREADY_RESERVED` kèm lượt đang có; vi phạm `no_oversell` → hoàn tác, `409 SOLD_OUT`. Hoàn tác Redis cũng lỗi → `503`, nhật ký mức `ERROR`. Phân biệt với ca không mở được giao dịch: `ReservationReader` **không** được gọi. FR-109, SC-004.
-- [ ] T047 [US1] Hoàn thiện `<fmain>/reservation/ReserveService.java` theo trình tự D210 (thay nhánh tạm của P1): đọc lại rồi trả thành công, hoàn tác hoặc giữ nguyên; nhận ràng buộc bằng **tên** trong `PSQLException`, không ghi thông báo gốc của PostgreSQL. T046 xanh, test P1 vẫn xanh.
-- [ ] T048 [P] [US2] Viết `<ftest>/reservation/PurchaseRedisDownTest.java` (`pauseRedis()`): mọi yêu cầu `503 RESERVATION_UNAVAILABLE`, không lượt giữ, không ghi cơ sở dữ liệu; `unpauseRedis()` thì mua được, không khởi động lại; hết giờ chờ phản hồi có `WARN` gồm mã món, mã khách, số lượng, mã giữ chỗ, loại sự cố và không có dữ liệu cá nhân; lệnh bị từ chối ngay vì chưa nối thì không ghi cảnh báo này. US2-5, FR-117, FR-203.
-- [ ] T049 [US2] Thêm xử lý ngoại lệ Redis và cảnh báo FR-117 vào `<fmain>/reservation/ReserveService.java`. T048 xanh.
+- [X] T044 [P] [US1] Viết `<ftest>/reservation/ReadBackFenceTest.java` (hai kết nối PostgreSQL thật; **lớp duy nhất dùng `lock-timeout` ngắn**, 200 ms): kết nối B đã `UPDATE` món và `INSERT` lượt giữ, chưa commit → `UNKNOWN`, không phải `ABSENT`; B commit → `PRESENT` đủ dữ liệu; B rollback → `ABSENT`; đọc bắt đầu khi B đang giữ và B commit trong thời gian chờ → `PRESENT`; không nối được cơ sở dữ liệu → `UNKNOWN`. D211.
+  Kết quả (24/12): với khung rỗng luôn trả `ABSENT`, đỏ 5/7 bằng khẳng định. Hai ca xanh ngay từ đầu: `afterTheWritingTransactionRollsBackTheReservationIsAbsent`, `theLockTimeoutDoesNotStayOnThePooledConnection`.
+- [X] T045 [US1] Tạo `<fmain>/reservation/ReservationReader.java`: giao dịch mới, `SELECT set_config('lock_timeout', ?, true)`, `SELECT … FROM flash_sale_items … FOR SHARE`, rồi đọc lượt giữ theo mã; trả `PRESENT`, `ABSENT` hoặc `UNKNOWN`; thử lại theo `readback.attempts` và `readback.backoff`. T044 xanh.
+  Kết quả (24/12): `ReadBackFenceTest` 7/7 xanh.
+- [X] T046 [P] [US1] Viết `<ftest>/reservation/ReserveFaultInjectionTest.java`: **US1-11** ba nhánh: ghi lỗi thật bằng trigger → Redis về như trước, không lượt giữ, không outbox, `503`; commit thành công mà ứng dụng thấy lỗi → `201` với dữ liệu đã lưu, Redis giữ nguyên trạng thái đã trừ; không đọc lại được → không hoàn tác, `503`, có `WARN`. **US1-12**: vi phạm một lượt mỗi khách → hoàn tác, `409 ALREADY_RESERVED` kèm lượt đang có; vi phạm `no_oversell` → hoàn tác, `409 SOLD_OUT`. Hoàn tác Redis cũng lỗi → `503`, nhật ký mức `ERROR`. Phân biệt với ca không mở được giao dịch: `ReservationReader` **không** được gọi. FR-109, SC-004.
+  Kết quả (24/12): đỏ 15/16 bằng khẳng định; `whenNoTransactionWasOpenedThereIsNoReadBack` xanh ngay từ đầu. Ca `201` lúc đầu lỗi vì MockMvc thiếu `GlobalExceptionHandler`; thêm vào rồi chạy đỏ lại (`503` thay vì `201`).
+- [X] T047 [US1] Hoàn thiện `<fmain>/reservation/ReserveService.java` theo trình tự D210 (thay nhánh tạm của P1): đọc lại rồi trả thành công, hoàn tác hoặc giữ nguyên; nhận ràng buộc bằng **tên** trong `PSQLException`, không ghi thông báo gốc của PostgreSQL. T046 xanh, test P1 vẫn xanh.
+  Kết quả (24/12): mọi ngoại lệ khác `NotStartedException` đều đi nhánh đọc lại. Ràng buộc nhận bằng SQLState (`23505`, `23514`) kèm tên trong thông báo của `SQLException`. Test đích và test P1 xanh. Sửa một test cũ, sinh viên đã duyệt: `ReserveServiceRollbackTest.serviceWith` thêm hai tham số constructor (`reader`, `purchaseBulkhead`), không đổi khẳng định.
+- [X] T048 [P] [US2] Viết `<ftest>/reservation/PurchaseRedisDownTest.java` (`pauseRedis()`): mọi yêu cầu `503 RESERVATION_UNAVAILABLE`, không lượt giữ, không ghi cơ sở dữ liệu; `unpauseRedis()` thì mua được, không khởi động lại; hết giờ chờ phản hồi có `WARN` gồm mã món, mã khách, số lượng, mã giữ chỗ, loại sự cố và không có dữ liệu cá nhân; lệnh bị từ chối ngay vì chưa nối thì không ghi cảnh báo này. US2-5, FR-117, FR-203.
+  Kết quả (24/12): đỏ 5/5.
+- [X] T049 [US2] Thêm xử lý ngoại lệ Redis và cảnh báo FR-117 vào `<fmain>/reservation/ReserveService.java`. T048 xanh.
+  Kết quả (24/12): 5/5 xanh.
 
 ### Bulkhead và pool
 
-- [ ] T050 [P] [US2] Viết `<ftest>/reservation/PurchaseBulkheadTest.java` (**C6**): `max-concurrent` 5, 20 yêu cầu, 5 lần lặp: đúng 5 chạy (bị giữ bằng `CountDownLatch`), 15 nhận `503 PURCHASE_BUSY` ngay, không chạm Redis, kho không đổi; `GET /sessions` vẫn phục vụ; có chỗ trống thì yêu cầu kế tiếp chạy. US2-4, FR-202.
-- [ ] T051 [US2] Tạo `<fmain>/config/PurchaseBulkheadConfig.java` (`maxWaitDuration` 0) và bao toàn bộ `purchase` trong `<fmain>/reservation/ReserveService.java`. T050 xanh.
-- [ ] T052 [US2] Đặt Hikari trong `<fres>/application.yml`: `maximum-pool-size` `${FLASHSALE_DB_POOL_SIZE:30}`, `minimum-idle` 5, `connection-timeout` 3000; trong `<ftres>/application-test.yml` đặt `maximum-pool-size` 10 để các ngữ cảnh test không vượt `max_connections` 300. Toàn bộ test cũ vẫn xanh. D218.
+- [X] T050 [P] [US2] Viết `<ftest>/reservation/PurchaseBulkheadTest.java` (**C6**): `max-concurrent` 5, 20 yêu cầu, 5 lần lặp: đúng 5 chạy (bị giữ bằng `CountDownLatch`), 15 nhận `503 PURCHASE_BUSY` ngay, không chạm Redis, kho không đổi; `GET /sessions` vẫn phục vụ; có chỗ trống thì yêu cầu kế tiếp chạy. US2-4, FR-202.
+  Kết quả (24/12): đỏ (mong 15 yêu cầu bị từ chối, nhận 0).
+- [X] T051 [US2] Tạo `<fmain>/config/PurchaseBulkheadConfig.java` (`maxWaitDuration` 0) và bao toàn bộ `purchase` trong `<fmain>/reservation/ReserveService.java`. T050 xanh.
+  Kết quả (24/12): xanh.
+- [X] T052 [US2] Đặt Hikari trong `<fres>/application.yml`: `maximum-pool-size` `${FLASHSALE_DB_POOL_SIZE:30}`, `minimum-idle` 5, `connection-timeout` 3000; trong `<ftres>/application-test.yml` đặt `maximum-pool-size` 10 để các ngữ cảnh test không vượt `max_connections` 300. Toàn bộ test cũ vẫn xanh. D218.
+  Kết quả (24/12): đã đặt đúng các giá trị; toàn module xanh (xem T067).
 
 ### Kiểm đồng thời (FR-204, SC-001, SC-002)
 
-- [ ] T053 [US2] Tạo `<ftest>/reservation/PurchaseConcurrencyTestBase.java`, `@Tag("concurrency")`: `max-concurrent` 500, **`readback.lock-timeout` 30 giây**, Hikari `connection-timeout` 30 giây, thời gian chờ Redis 5 giây; chạy N luồng cùng xuất phát bằng `CountDownLatch`; hàm kiểm sáu bất biến của FR-204 và khách của mỗi lượt giữ có trong `fs:buyers`. **Đếm số lần gọi `ROLLBACK` bằng lớp bọc trong mã test** (lớp con của `StringRedisTemplate`, đếm khi script được gọi là `FlashSaleScripts.ROLLBACK` rồi chuyển tiếp nguyên vẹn; đặt lại về 0 trước mỗi lần lặp; **không thêm bộ đếm vào mã chính**), và hàm khẳng định `ROLLBACK` không chạy lần nào. Chỉ C1, C2, C3, C4 gọi hàm này; C5 và C7 **không** gọi (D221). C1–C7 đều dùng `lock-timeout` này; T050 cũng đặt giá trị đó.
-- [ ] T054 [P] [US2] Viết `<ftest>/reservation/PurchaseOneSlotRaceTest.java` (**C1**): 100 khách tranh 1 suất, 20 lần: đúng 1 thành công, 99 `SOLD_OUT`; `ROLLBACK` không chạy lần nào. US2-6.
-- [ ] T055 [P] [US2] Viết `<ftest>/reservation/PurchaseManySlotsRaceTest.java` (**C2**): 100 khách tranh 30 suất, 20 lần mỗi biến thể: số lượng 1–3 (hạn mức 3); toàn số lượng 1 (đúng 30 thành công). Mọi thất bại đều là `SOLD_OUT`; `ROLLBACK` không chạy lần nào. US2-7.
-- [ ] T056 [P] [US2] Viết `<ftest>/reservation/PurchaseSameCustomerRaceTest.java` (**C3**): 2 khách, mỗi khách 50 yêu cầu song song, 20 lần: mỗi khách đúng 1 lượt giữ, 49 `ALREADY_RESERVED`; `ROLLBACK` không chạy lần nào. US2-8.
-- [ ] T057 [P] [US2] Viết `<ftest>/reservation/PurchaseTwoInstancesTest.java` (**C4**): hai `ReserveService` với `LettuceConnectionFactory` và `HikariDataSource` riêng, chia yêu cầu của C1, C2, C3; 20 lần; cùng bất biến; mỗi bản dùng một lớp bọc đếm riêng, tổng số lần `ROLLBACK` của **cả hai bản** bằng 0. US2-9.
-- [ ] T058 [P] [US2] Viết `<ftest>/reservation/PurchaseDatabaseFailureRaceTest.java` (**C5**): như C2 với trigger làm hỏng khoảng 20% giao dịch, 20 lần; bất biến vẫn đúng, không có nhánh `UNKNOWN` nào. US2-10.
-- [ ] T059 [P] [US2] Viết `<ftest>/reservation/PurchaseRedisOutageRaceTest.java` (**C7**, thời gian chờ Redis 500 ms): `pause` Redis giữa lúc 20 luồng đang mua, 3 lần: không bán vượt, mỗi khách tối đa một lượt, kho không âm, `sold_quantity` và số dòng outbox khớp lượt giữ, `fs:stock` + tổng số lượng **≤** tổng suất (lệnh đang bay có thể chạy sau khi Redis trở lại, A10); không yêu cầu nào thành công mà thiếu lượt giữ.
-- [ ] T060 [US2] Viết `<ftest>/redis/LettuceReplayCharacterizationTest.java` với relay TCP bằng JDK (D212): đứt kết nối sau khi Redis đã chạy lệnh, trước khi phản hồi về. In số lần script chạy; khẳng định `RESERVE` trừ tối đa một lần, `ROLLBACK` lặp liên tiếp cộng tối đa một lần, kho không âm. Thêm ca **ghi nhận hạn chế**: `ROLLBACK` chạy lại sau khi khách đã mua lại thì lượt mới bị bỏ khỏi Redis, còn cơ sở dữ liệu vẫn từ chối bán vượt và lượt thứ hai.
-- [ ] T061 [US2] Chạy `"-Dgroups=concurrency"` **ba lần liên tiếp**, đều xanh; ghi thời gian từng lớp vào `specs/014-fs-giu-suat/tasks.md` (ước lượng cả bộ khoảng 55 giây). Có lần đỏ thì tìm nguyên nhân, không chạy lại cho qua. Nhắc sinh viên vòng L6 với C1 (T033).
+- [X] T053 [US2] Tạo `<ftest>/reservation/PurchaseConcurrencyTestBase.java`, `@Tag("concurrency")`: `max-concurrent` 500, **`readback.lock-timeout` 30 giây**, Hikari `connection-timeout` 30 giây, thời gian chờ Redis 5 giây; chạy N luồng cùng xuất phát bằng `CountDownLatch`; hàm kiểm sáu bất biến của FR-204 và khách của mỗi lượt giữ có trong `fs:buyers`. **Đếm số lần gọi `ROLLBACK` bằng lớp bọc trong mã test** (lớp con của `StringRedisTemplate`, đếm khi script được gọi là `FlashSaleScripts.ROLLBACK` rồi chuyển tiếp nguyên vẹn; đặt lại về 0 trước mỗi lần lặp; **không thêm bộ đếm vào mã chính**), và hàm khẳng định `ROLLBACK` không chạy lần nào. Chỉ C1, C2, C3, C4 gọi hàm này; C5 và C7 **không** gọi (D221). C1–C7 đều dùng `lock-timeout` này; T050 cũng đặt giá trị đó.
+  Kết quả (24/12): đã tạo. C1–C5 và C7 viết sau mã chính nên chưa từng đỏ ngoài các vòng đột biến (C1–C4: L8, L5; C5: S1; C7: B2).
+- [X] T054 [P] [US2] Viết `<ftest>/reservation/PurchaseOneSlotRaceTest.java` (**C1**): 100 khách tranh 1 suất, 20 lần: đúng 1 thành công, 99 `SOLD_OUT`; `ROLLBACK` không chạy lần nào. US2-6.
+  Kết quả (24/12): xanh (xem T061).
+- [X] T055 [P] [US2] Viết `<ftest>/reservation/PurchaseManySlotsRaceTest.java` (**C2**): 100 khách tranh 30 suất, 20 lần mỗi biến thể: số lượng 1–3 (hạn mức 3); toàn số lượng 1 (đúng 30 thành công). Mọi thất bại đều là `SOLD_OUT`; `ROLLBACK` không chạy lần nào. US2-7.
+  Kết quả (24/12): xanh (xem T061).
+- [X] T056 [P] [US2] Viết `<ftest>/reservation/PurchaseSameCustomerRaceTest.java` (**C3**): 2 khách, mỗi khách 50 yêu cầu song song, 20 lần: mỗi khách đúng 1 lượt giữ, 49 `ALREADY_RESERVED`; `ROLLBACK` không chạy lần nào. US2-8.
+  Kết quả (24/12): xanh (xem T061).
+- [X] T057 [P] [US2] Viết `<ftest>/reservation/PurchaseTwoInstancesTest.java` (**C4**): hai `ReserveService` với `LettuceConnectionFactory` và `HikariDataSource` riêng, chia yêu cầu của C1, C2, C3; 20 lần; cùng bất biến; mỗi bản dùng một lớp bọc đếm riêng, tổng số lần `ROLLBACK` của **cả hai bản** bằng 0. US2-9.
+  Kết quả (24/12): xanh (xem T061).
+- [X] T058 [P] [US2] Viết `<ftest>/reservation/PurchaseDatabaseFailureRaceTest.java` (**C5**): như C2 với trigger làm hỏng khoảng 20% giao dịch, 20 lần; bất biến vẫn đúng, không có nhánh `UNKNOWN` nào. US2-10.
+  Kết quả (24/12): xanh (xem T061).
+- [X] T059 [P] [US2] Viết `<ftest>/reservation/PurchaseRedisOutageRaceTest.java` (**C7**, thời gian chờ Redis 500 ms): `pause` Redis giữa lúc 20 luồng đang mua, 3 lần: không bán vượt, mỗi khách tối đa một lượt, kho không âm, `sold_quantity` và số dòng outbox khớp lượt giữ, `fs:stock` + tổng số lượng **≤** tổng suất (lệnh đang bay có thể chạy sau khi Redis trở lại, A10); không yêu cầu nào thành công mà thiếu lượt giữ.
+  Kết quả (24/12): xanh (xem T061). Thêm khẳng định số lượt giữ ≤ số lần `RESERVE` trả "đã giữ".
+- [X] T060 [US2] Viết `<ftest>/redis/LettuceReplayCharacterizationTest.java` với relay TCP bằng JDK (D212): đứt kết nối sau khi Redis đã chạy lệnh, trước khi phản hồi về. In số lần script chạy; khẳng định `RESERVE` trừ tối đa một lần, `ROLLBACK` lặp liên tiếp cộng tối đa một lần, kho không âm. Thêm ca **ghi nhận hạn chế**: `ROLLBACK` chạy lại sau khi khách đã mua lại thì lượt mới bị bỏ khỏi Redis, còn cơ sở dữ liệu vẫn từ chối bán vượt và lượt thứ hai.
+  Kết quả (24/12): xanh. Cấu hình của service (`REJECT_COMMANDS`): script chạy **1** lần, client nhận `RedisSystemException`, cả `RESERVE` và `ROLLBACK` không được gửi lại. Cấu hình mặc định của Lettuce: script chạy **2** lần (`RESERVE`: client nhận mã 6; `ROLLBACK`: nhận 0). Ca hạn chế dùng món tổng 2 suất.
+- [X] T061 [US2] Chạy `"-Dgroups=concurrency"` **ba lần liên tiếp**, đều xanh; ghi thời gian từng lớp vào `specs/014-fs-giu-suat/tasks.md` (ước lượng cả bộ khoảng 55 giây). Có lần đỏ thì tìm nguyên nhân, không chạy lại cho qua. Nhắc sinh viên vòng L6 với C1 (T033).
+  Kết quả (24/12): ba lượt liên tiếp đều 9/9 xanh, tổng theo lớp 158,6 / 74,7 / 72,1 giây (cả lệnh Maven 185 / 98 / 92 giây).
+  Thời gian từng lớp (lượt 1 / 2 / 3, giây): `PurchaseOneSlotRaceTest` 3,9 / 1,8 / 1,9; `PurchaseManySlotsRaceTest` 12,9 / 8,0 / 8,7; `PurchaseSameCustomerRaceTest` 2,4 / 3,1 / 2,9; `PurchaseTwoInstancesTest` 7,2 / 6,9 / 7,1; `PurchaseDatabaseFailureRaceTest` 114,5 / 38,4 / 34,7; `PurchaseRedisOutageRaceTest` 17,8 / 16,5 / 16,9.
 
 ### Đột biến P2
 
-- [ ] T062 [US2] **ĐỘT BIẾN L8, và L5 với C3**, mỗi mã một vòng. L8: tách kiểm kho và trừ kho thành hai lần gọi Redis (`<fmain>/redis/FlashSaleScripts.java`, `<fmain>/reservation/ReserveService.java`) → **C1, C2 và C4 đều phải đỏ** (`PurchaseOneSlotRaceTest`, `PurchaseManySlotsRaceTest`, `PurchaseTwoInstancesTest`). L5: bỏ `SISMEMBER` → C3 (`PurchaseSameCustomerRaceTest`) đỏ. **Có test nào trong bốn test này không đỏ thì hoàn nguyên, DỪNG và báo sinh viên**; không hạ yêu cầu, không tự đổi test.
-- [ ] T063 [US1] **ĐỘT BIẾN S1 và S3**: `<fmain>/reservation/ReserveService.java`, hai biến thể, mỗi biến thể một vòng: S1 không hoàn tác khi `ABSENT` → `ReserveFaultInjectionTest` và C5 đỏ; S3 hoàn tác cả khi `PRESENT` → `ReserveFaultInjectionTest` ca đọc lại thấy lượt giữ đỏ.
-- [ ] T064 [US1] **ĐỘT BIẾN S2 [SV]**: `<fmain>/reservation/ReserveService.java` hoàn tác cả khi `UNKNOWN` → `ReserveFaultInjectionTest` ca không đọc lại được đỏ.
-- [ ] T065 [US1] **ĐỘT BIẾN S5 [SV]**: `<fmain>/reservation/ReservationReader.java` bỏ `FOR SHARE` → `ReadBackFenceTest` ca B đang giữ đỏ.
-- [ ] T066 [US2] **ĐỘT BIẾN B1 và B2**: hai biến thể, mỗi biến thể một vòng: B1 bỏ Bulkhead ở `<fmain>/reservation/ReserveService.java` → `PurchaseBulkheadTest` đỏ; B2 Redis lỗi mà vẫn ghi cơ sở dữ liệu → `PurchaseRedisDownTest` và C7 đỏ.
+- [X] T062 [US2] **ĐỘT BIẾN L8, và L5 với C3**, mỗi mã một vòng. L8: tách kiểm kho và trừ kho thành hai lần gọi Redis (`<fmain>/redis/FlashSaleScripts.java`, `<fmain>/reservation/ReserveService.java`) → **C1, C2 và C4 đều phải đỏ** (`PurchaseOneSlotRaceTest`, `PurchaseManySlotsRaceTest`, `PurchaseTwoInstancesTest`). L5: bỏ `SISMEMBER` → C3 (`PurchaseSameCustomerRaceTest`) đỏ. **Có test nào trong bốn test này không đỏ thì hoàn nguyên, DỪNG và báo sinh viên**; không hạ yêu cầu, không tự đổi test.
+  Kết quả (24/12): cả bốn lớp C1–C4 đỏ bằng khẳng định; hoàn nguyên đúng mã, chạy lại xanh.
+  - L8 (xóa dòng kiểm kho trong Lua, thay bằng `opsForValue().get` rồi so ở Java): `FlashSaleScripts.java` `a8be1a9aba4b2c12db3801149b01f2512e57c0df` → `3076f88aba839787c38c6797f498c5e42da95fe3` → `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; `ReserveService.java` `16132e608d9c8d8dc719bf7d4a34b6886b4cf400` → `cb58f969584324ee471c54bb3c75295614449126` → `16132e608d9c8d8dc719bf7d4a34b6886b4cf400`. Đỏ 5/6: `aHundredCustomersForOneSlotGiveExactlyOneReservation` (`ROLLBACK` 55 lần), `singleSlotOrdersSellExactlyThirty` (70), `mixedQuantitiesNeverSellMoreThanThirtySlots` (87), `oneSlotSharedByTwoInstancesIsSoldOnce`, `thirtySlotsSharedByTwoInstancesAreNotOversold`. Chạy lại 6/6.
+  - Lưu ý C4: hai ca đỏ ở khẳng định đấu dây "mỗi bản nhận một nửa" (đếm lần gọi `RESERVE`), đứng trước khẳng định `ROLLBACK`. Chẩn đoán thêm một vòng, tạm dời khẳng định đó xuống cuối (rồi trả tệp test về mã cũ): hai ca đỏ ở `ROLLBACK` 11 và 84 lần.
+  - L5 (xóa dòng `SISMEMBER`): `FlashSaleScripts.java` `a8be1a9aba4b2c12db3801149b01f2512e57c0df` → `bbe2f469d3bbfb583f3bd3ad18c6f4a4092b69fa` → `a8be1a9aba4b2c12db3801149b01f2512e57c0df`. Đỏ 1/1: `fiftyParallelRequestsOfOneCustomerGiveOneReservation` (49 `ALREADY_RESERVED` mong đợi, nhận 4). Chạy lại 1/1.
+- [X] T063 [US1] **ĐỘT BIẾN S1 và S3**: `<fmain>/reservation/ReserveService.java`, hai biến thể, mỗi biến thể một vòng: S1 không hoàn tác khi `ABSENT` → `ReserveFaultInjectionTest` và C5 đỏ; S3 hoàn tác cả khi `PRESENT` → `ReserveFaultInjectionTest` ca đọc lại thấy lượt giữ đỏ.
+  Kết quả (24/12): `ReserveService.java`, mã gốc `16132e608d9c8d8dc719bf7d4a34b6886b4cf400`, hoàn nguyên đúng mã.
+  - S1: đột biến `dfb41f8f6e128e1da2c10ae50b5ba50b4759124c`. Đỏ 9/17: 8 ca của `ReserveFaultInjectionTest` (trong đó `aRealWriteFailureLeavesRedisAsBeforeAndNothingInTheDatabase`) và `failedTransactionsGiveTheirSlotsBackAndTheInvariantsHold` (C5). Chạy lại 17/17.
+  - S3: đột biến `fc293152ebff06afc164a3936eb8b9de061f54e5`. Đỏ 3/16: `aCommitThatOnlyLooksFailedSucceedsWithTheStoredData` [1], [2], [3] (kho mong 8, nhận 10). Chạy lại 16/16.
+- [X] T064 [US1] **ĐỘT BIẾN S2 [SV]**: `<fmain>/reservation/ReserveService.java` hoàn tác cả khi `UNKNOWN` → `ReserveFaultInjectionTest` ca không đọc lại được đỏ.
+  Kết quả (sinh viên chạy 24/12): đỏ 2/16, `whenTheReadBackIsImpossibleRedisIsKeptAndTheWarningCanBeReconciled` và `aStepOneRefusalThatCannotBeReadBackAlsoKeepsRedis` (kho mong 8, nhận 10); hoàn nguyên xanh 16/16. Mã băm `ReserveService.java`: `16132e608d9c8d8dc719bf7d4a34b6886b4cf400` → `3b4eeb30ab65aafdd45b44a13ac46d9c9dc0e013` → `16132e608d9c8d8dc719bf7d4a34b6886b4cf400`.
+  **Các bước chuẩn bị cho sinh viên (đã chạy, xem Kết quả).** Git Bash ở gốc repo:
 
-- [ ] T067 **⏸ ĐIỂM DỪNG P2**: chạy toàn bộ test `flashsale-service`, ghi số test và thời gian vào `specs/014-fs-giu-suat/tasks.md`; liệt kê tệp của P2 theo tên và task [SV] còn mở. Báo sinh viên và **dừng, chờ sinh viên commit P2 xong mới làm T068** (P3 sửa tiếp `application.yml` và `application-test.yml` mà T052 vừa sửa). Commit gợi ý: `feat(014): đọc lại có hàng rào, hoàn tác nguyên tử, Bulkhead và kiểm đồng thời (P2)`.
+  1. Băm: `tr -d '\r' < flashsale-service/src/main/java/vn/giaodoan/flashsale/reservation/ReserveService.java | git hash-object --stdin` → phải là `16132e608d9c8d8dc719bf7d4a34b6886b4cf400`.
+  2. Trong `settleFailedWrite`, ngay dưới dòng `case UNKNOWN -> {`, thêm: `giveBackToRedis(customerId, request, reservationId);`
+  3. Băm lại → phải khác; ghi mã.
+  4. `./mvnw -pl flashsale-service test -Dtest=ReserveFaultInjectionTest` → dự đoán (chưa chạy) đỏ bằng khẳng định: `whenTheReadBackIsImpossibleRedisIsKeptAndTheWarningCanBeReconciled`, `aStepOneRefusalThatCannotBeReadBackAlsoKeepsRedis`.
+  5. Hoàn nguyên bằng cách xóa đúng dòng vừa thêm (không `git checkout`, `restore`, `stash`).
+  6. Băm lại → đúng mã bước 1; chạy lại lệnh bước 4 → 16/16 xanh.
+- [X] T065 [US1] **ĐỘT BIẾN S5 [SV]**: `<fmain>/reservation/ReservationReader.java` bỏ `FOR SHARE` → `ReadBackFenceTest` ca B đang giữ đỏ.
+  Kết quả (sinh viên chạy đêm 24/12): đỏ 2/7, `whileTheWritingTransactionIsStillOpenTheAnswerIsUnknownNotAbsent` (mong `UNKNOWN`, nhận `ABSENT`) và `aReadThatStartsDuringTheCommitWaitsForItAndSeesTheReservation` (mong `PRESENT`, nhận `ABSENT`); hoàn nguyên xanh 7/7. Mã băm `ReservationReader.java`: `631ff36b7c9652a1eb49603c467e37972772add0` → `21aaf1b56b0c04315465d8d767207a302953a781` → `631ff36b7c9652a1eb49603c467e37972772add0`.
+  **Các bước chuẩn bị cho sinh viên (đã chạy, xem Kết quả).** Git Bash ở gốc repo:
+
+  1. Băm: `tr -d '\r' < flashsale-service/src/main/java/vn/giaodoan/flashsale/reservation/ReservationReader.java | git hash-object --stdin` → phải là `631ff36b7c9652a1eb49603c467e37972772add0`.
+  2. Ở hằng `LOCK_ITEM` (dòng 35), bỏ ` FOR SHARE` ở cuối chuỗi SQL.
+  3. Băm lại → phải khác; ghi mã.
+  4. `./mvnw -pl flashsale-service test -Dtest=ReadBackFenceTest` → dự đoán (chưa chạy) đỏ bằng khẳng định: `whileTheWritingTransactionIsStillOpenTheAnswerIsUnknownNotAbsent`, `aReadThatStartsDuringTheCommitWaitsForItAndSeesTheReservation`.
+  5. Hoàn nguyên bằng cách thêm lại ` FOR SHARE` (không `git checkout`, `restore`, `stash`).
+  6. Băm lại → đúng mã bước 1; chạy lại lệnh bước 4 → 7/7 xanh.
+- [X] T066 [US2] **ĐỘT BIẾN B1 và B2**: hai biến thể, mỗi biến thể một vòng: B1 bỏ Bulkhead ở `<fmain>/reservation/ReserveService.java` → `PurchaseBulkheadTest` đỏ; B2 Redis lỗi mà vẫn ghi cơ sở dữ liệu → `PurchaseRedisDownTest` và C7 đỏ.
+  Kết quả (24/12): `ReserveService.java`, mã gốc `16132e608d9c8d8dc719bf7d4a34b6886b4cf400`, hoàn nguyên đúng mã.
+  - B1: đột biến `698ee9ec83cd8150cb2f4c6b016ea7a459e540c5`. Đỏ 1/1: `onlyTheConfiguredNumberRunAndTheRestAreRefusedAtOnce` (mong 15, nhận 0). Chạy lại 1/1.
+  - B2: đột biến `c8b0fb4e90fc357bdd69b92ade52a8212db9cf27`. Đỏ 6/6: cả 5 ca của `PurchaseRedisDownTest` và `anOutageInTheMiddleOfTheRaceNeverCreatesAReservationRedisDidNotConfirm` (C7, khách có lượt giữ không nằm trong `fs:buyers`). Chạy lại 6/6.
+
+- [X] T067 **⏸ ĐIỂM DỪNG P2**: chạy toàn bộ test `flashsale-service`, ghi số test và thời gian vào `specs/014-fs-giu-suat/tasks.md`; liệt kê tệp của P2 theo tên và task [SV] còn mở. Báo sinh viên và **dừng, chờ sinh viên commit P2 xong mới làm T068** (P3 sửa tiếp `application.yml` và `application-test.yml` mà T052 vừa sửa). Commit gợi ý: `feat(014): đọc lại có hàng rào, hoàn tác nguyên tử, Bulkhead và kiểm đồng thời (P2)`.
+  Kết quả (24/12): `./mvnw -pl flashsale-service clean test` xanh, 660 test, 0 trượt, 0 lỗi, 0 bỏ qua, 65 lớp; Maven 5 phút 19 giây.
+  Tệp của P2:
+  - Mã chính, mới: `flashsale-service/src/main/java/vn/giaodoan/flashsale/reservation/ReservationReader.java`, `flashsale-service/src/main/java/vn/giaodoan/flashsale/config/PurchaseBulkheadConfig.java`.
+  - Mã chính, sửa: `flashsale-service/src/main/java/vn/giaodoan/flashsale/reservation/ReserveService.java`, `flashsale-service/src/main/java/vn/giaodoan/flashsale/reservation/ReservationWriter.java`, `flashsale-service/src/main/resources/application.yml`.
+  - Test, sửa: `flashsale-service/src/test/resources/application-test.yml`, `flashsale-service/src/test/java/vn/giaodoan/flashsale/reservation/ReserveServiceRollbackTest.java`.
+  - Test, mới trong `flashsale-service/src/test/java/vn/giaodoan/flashsale/reservation/`: `ReadBackFenceTest`, `ReserveFaultInjectionTest`, `PurchaseRedisDownTest`, `PurchaseBulkheadTest`, `PurchaseConcurrencyTestBase`, `PurchaseOneSlotRaceTest`, `PurchaseManySlotsRaceTest`, `PurchaseSameCustomerRaceTest`, `PurchaseTwoInstancesTest`, `PurchaseDatabaseFailureRaceTest`, `PurchaseRedisOutageRaceTest`.
+  - Test, mới, chỗ khác: `flashsale-service/src/test/java/vn/giaodoan/flashsale/redis/LettuceReplayCharacterizationTest.java`, `flashsale-service/src/test/java/vn/giaodoan/flashsale/support/ScriptSpyRedisTemplate.java`, `ScriptSpyConfig.java`, `TcpRelay.java` (cùng thư mục).
+  - Tài liệu: `specs/014-fs-giu-suat/tasks.md`.
+  Task [SV]: T033 (vòng C1), T064 (S2), T065 (S5) còn mở lúc dừng; sinh viên đã chạy xong sau đó, trước khi commit P2.
+  Sửa thêm sau điểm dừng (24/12, sinh viên duyệt, chỉ mã test):
+  - `PurchaseTwoInstancesTest.raceBoth`: hai khẳng định "nhận một nửa" chuyển xuống sau `assertNoRollback` và `assertInvariants`, nội dung giữ nguyên. Đây đúng là thứ tự đã dùng ở vòng chẩn đoán L8 của T062.
+  - `flashsale-service/src/test/java/vn/giaodoan/flashsale/support/FlashSaleIntegrationTest.java`: mở một kết nối Redis làm nóng riêng, giới hạn chờ 30 giây, ngay sau khi container chạy. `spring.data.redis.timeout` của service vẫn 500 ms.
+  - Chạy lại `./mvnw -pl flashsale-service clean test`: 660 test, 0 trượt, 0 lỗi, 0 bỏ qua; Maven 7 phút 31 giây.
+  **Hạn chế**: lượt mua đầu tiên của service vừa khởi động có thể nhận `503 RESERVATION_UNAVAILABLE`, vì kết nối Redis đầu tiên của JVM test mất 784 đến 1276 ms, vượt giới hạn 500 ms. Chưa đo trên service thật; đo khi chạy Docker ở P3 (T089) và ghi vào mục hạn chế của T090.
 
 ---
 
@@ -337,7 +405,9 @@
 - [ ] T087 [P] Viết `specs/014-fs-giu-suat/giai-thich-kiem-thu.md` (một trang): bảng truy vết yêu cầu → test → đột biến.
 - [ ] T088 Chạy toàn bộ test của repo (`.\mvnw.cmd test`), ghi số test và thời gian từng module vào `specs/014-fs-giu-suat/tasks.md`; test cũ chỉ đổi ở T004, T068, T070. SC-010.
 - [ ] T089 **Hỏi sinh viên** trước, rồi chạy `scripts/smoke-014.ps1` một lần ở chế độ Docker; xem topic `flashsale-events` trên Kafka UI (US3-7); đếm dòng `FlashSaleSessionStarted` `PENDING` trước và sau (US3-8). Ghi kết quả vào `specs/014-fs-giu-suat/tasks.md`. Sinh viên chưa đồng ý thì để trống.
+  Đo thêm: lượt mua đầu tiên ngay sau khi `flashsale-service` khởi động có nhận `503` không (hạn chế ghi ở T067).
 - [ ] T090 Viết `specs/014-fs-giu-suat/tinh-nang-014-ket-qua.md`: kết quả test, số đo, kết quả đột biến, bảng biến dạng đường (T027), và hạn chế: A10; D211 (quá `lock_timeout`); D212 (suất kẹt, và `ROLLBACK` gửi lại sau khi khách mua lại xóa nhầm lượt mới trên Redis); tối đa khoảng 5 giây đầu phiên khách có thể nhận "phiên chưa mở" vì bộ lập lịch quét mỗi 5 giây, và người khác có thể thấy hết suất tạm thời (D209; khi demo đặt `FLASHSALE_LIFECYCLE_INTERVAL=1s`); lượt giữ chưa được hoàn kho cho tới 015.
+  Thêm vào hạn chế: lượt mua đầu của service vừa khởi động (T067, số đo ở T089).
 - [ ] T091 Cập nhật `docs/tien-do-thiet-ke-csdl.md`: 014 đã xong gì, quyết định mới D205–D222, việc chuyển sang 015 (điều kiện bên nhận ở contracts/flashsale-reserved-event.md mục 4, FR-131).
 - [ ] T092 Rà yêu cầu: mỗi FR, SC, kịch bản của `specs/014-fs-giu-suat/spec.md` có test hoặc bằng chứng trong bảng của T087; thiếu thì bổ sung.
 - [ ] T093 **⏸ ĐIỂM DỪNG CUỐI**: so `git status` với T001 để bảo đảm không đụng tệp ngoài phạm vi; liệt kê tệp của P3 theo tên; báo sinh viên những task [SV] còn mở trong `specs/014-fs-giu-suat/tasks.md`. Commit gợi ý (khi được yêu cầu): `feat(014): bộ phát outbox Kafka cho flashsale-service, Compose, tài liệu (P3)`. Sau đó mới `/speckit-converge`.

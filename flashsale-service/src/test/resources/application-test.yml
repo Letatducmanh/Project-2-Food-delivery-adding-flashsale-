@@ -1,5 +1,11 @@
 # Profile test của flashsale-service. Datasource, Redis và địa chỉ của máy chủ giả restaurant-service do lớp nền
 # FlashSaleIntegrationTest đặt qua @DynamicPropertySource vì cổng chọn lúc chạy; không đặt ở đây.
+spring:
+  datasource:
+    hikari:
+      # Mỗi ngữ cảnh test giữ pool riêng tới hết JVM; pool nhỏ để không vượt max_connections=300 của container test
+      maximum-pool-size: 10
+
 eureka:
   client:
     enabled: false

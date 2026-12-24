@@ -10,6 +10,12 @@ spring:
     username: flashsale_svc
     # Mật khẩu dev theo mẫu của tính năng 001 (database/postgres-init); PHẢI đổi và đặt qua biến môi trường trước khi demo
     password: ${FLASHSALE_DB_PASSWORD:flashsale_dev_pwd}
+    hikari:
+      # Đường mua (tính năng 014, research.md D218): pool phải lớn hơn Bulkhead (20), cộng bộ phát, bộ lập lịch và phép đọc
+      # lại; mặc định 10 của Hikari sẽ làm người thắng Redis phải chờ kết nối
+      maximum-pool-size: ${FLASHSALE_DB_POOL_SIZE:30}
+      minimum-idle: 5
+      connection-timeout: 3000
   jackson:
     deserialization:
       # Trường số nguyên (version, giá sale, số suất, hạn mức) KHÔNG chấp nhận số thực: 1.5 là 400 VALIDATION_ERROR, không bị

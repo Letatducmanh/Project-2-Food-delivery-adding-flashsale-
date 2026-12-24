@@ -25,6 +25,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
@@ -78,6 +82,25 @@ public abstract class FlashSaleIntegrationTest {
     static {
         POSTGRES.start();
         REDIS.start();
+        warmUpRedisClient();
+    }
+
+    /**
+     * Mở một kết nối riêng với giới hạn chờ dài rồi đóng: kết nối ĐẦU TIÊN của JVM mất khoảng 0,8 đến 1,3 giây (nạp lớp
+     * Lettuce và Netty), vượt 500 ms của {@code spring.data.redis.timeout} nên ca đầu của lớp đầu thỉnh thoảng lỗi
+     * {@code RedisConnectionFailureException}. Cấu hình Redis của service không đổi.
+     */
+    private static void warmUpRedisClient() {
+        LettuceConnectionFactory factory = new LettuceConnectionFactory(
+                new RedisStandaloneConfiguration(REDIS.getHost(), REDIS.getMappedPort(6379)),
+                LettuceClientConfiguration.builder().commandTimeout(Duration.ofSeconds(30)).build());
+        factory.afterPropertiesSet();
+        factory.start();
+        try (RedisConnection connection = factory.getConnection()) {
+            connection.ping();
+        } finally {
+            factory.destroy();
+        }
     }
 
     @DynamicPropertySource

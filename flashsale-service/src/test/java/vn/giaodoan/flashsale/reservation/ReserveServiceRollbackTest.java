@@ -12,6 +12,8 @@ import javax.sql.DataSource;
 
 import com.zaxxer.hikari.HikariDataSource;
 
+import io.github.resilience4j.bulkhead.Bulkhead;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -56,6 +58,12 @@ class ReserveServiceRollbackTest extends FlashSaleIntegrationTest {
 
     @Autowired
     private ReservationLookup lookup;
+
+    @Autowired
+    private ReservationReader reader;
+
+    @Autowired
+    private Bulkhead purchaseBulkhead;
 
     @Autowired
     private DataSource dataSource;
@@ -103,7 +111,7 @@ class ReserveServiceRollbackTest extends FlashSaleIntegrationTest {
 
     private ReserveService serviceWith(JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager) {
         ReservationWriter writer = new ReservationWriter(jdbcTemplate, transactionManager, jsonMapper, properties);
-        return new ReserveService(validator, redis, writer, lookup, jdbc, properties, clock);
+        return new ReserveService(validator, redis, writer, reader, lookup, jdbc, properties, clock, purchaseBulkhead);
     }
 
     private List<String> warnings() {

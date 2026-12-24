@@ -102,12 +102,17 @@ public class ReservationWriter {
      * @throws NotStartedException không mở được giao dịch
      */
     public Reservation write(long customerId, PurchaseRequest request, Instant now) {
+        return write(customerId, request, UUID.randomUUID(), now);
+    }
+
+    /** Như trên, với mã giữ chỗ do người gọi sinh trước để còn đọc lại được khi giao dịch báo lỗi (D210). */
+    public Reservation write(long customerId, PurchaseRequest request, UUID reservationId, Instant now) {
         Instant createdAt = now.truncatedTo(ChronoUnit.MILLIS);
         boolean[] started = new boolean[1];
         try {
             return transactions.execute(transaction -> {
                 started[0] = true;
-                return writeInTransaction(customerId, request, createdAt);
+                return writeInTransaction(customerId, request, reservationId, createdAt);
             });
         } catch (CannotCreateTransactionException ex) {
             if (!started[0]) {
@@ -117,9 +122,8 @@ public class ReservationWriter {
         }
     }
 
-    private Reservation writeInTransaction(long customerId, PurchaseRequest request, Instant now) {
+    private Reservation writeInTransaction(long customerId, PurchaseRequest request, UUID reservationId, Instant now) {
         Item item = takeSlots(request, now);
-        UUID reservationId = UUID.randomUUID();
         Instant expiresAt = now.plus(properties.purchase().hold());
 
         jdbc.update(INSERT_RESERVATION, reservationId, request.itemId(), customerId, item.salePrice(),
@@ -188,6 +192,8 @@ public class ReservationWriter {
             case LIMIT_EXCEEDED -> new ApiException(HttpStatus.CONFLICT, code, "Vượt số suất tối đa mỗi khách");
             case ALREADY_RESERVED -> new ApiException(HttpStatus.CONFLICT, code, "Bạn đã giữ suất này");
             case SOLD_OUT -> new ApiException(HttpStatus.CONFLICT, code, "Đã hết suất");
+            case PURCHASE_BUSY -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, code,
+                    "Hệ thống đang đông, vui lòng thử lại sau ít giây");
             case RESERVATION_UNAVAILABLE -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, code,
                     "Chưa giữ được suất, vui lòng thử lại");
             default -> throw new IllegalArgumentException("Không phải mã từ chối của đường mua: " + code);
