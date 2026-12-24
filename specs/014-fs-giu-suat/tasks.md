@@ -147,6 +147,7 @@
     Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `bbe2f469d3bbfb583f3bd3ad18c6f4a4092b69fa`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
 
 - [ ] T033 [US1] **ĐỘT BIẾN L6 [SV]**: `<fmain>/redis/FlashSaleScripts.java`, hai biến thể: kiểm kho `<` thành `<=`; bỏ hẳn kiểm kho → `ReserveScriptTest` ca `stock == q` và ca hết suất đỏ. Sau T061 sinh viên chạy thêm một vòng "bỏ hẳn kiểm kho" với C1; đóng task khi xong cả vòng này.
+  Kết quả một phần (sinh viên chạy 24/12): biến thể bỏ kiểm kho đỏ 2/34, `askingForMoreThanTheRemainingStockIsSoldOut` và `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut` (mong 7, nhận 0), hoàn nguyên xanh 34/34; mã lúc đột biến không được ghi lại. Biến thể `<=` (mã lúc đột biến `5b2e9bbf0637c956012d3dc8736225ec9e51c50e`; lần đầu lỗi biên dịch, chạy lại lúc 13:22) đỏ 1/34, `takingExactlyTheRemainingStockLeavesZeroAndTheNextCustomerIsSoldOut` (mong 0, nhận 7), hoàn nguyên xanh 34/34, mã về `a8be1a9aba4b2c12db3801149b01f2512e57c0df`. Còn vòng bỏ kiểm kho với C1 sau T061.
 
   **Chuẩn bị sẵn cho sinh viên; chưa chạy.** Chạy trong Git Bash ở gốc repo, mỗi biến thể một vòng đủ sáu bước:
 
@@ -168,7 +169,8 @@
   - L7 (bỏ `PEXPIREAT`): đỏ 2/34, 0 lỗi: `ReserveScriptTest.aStockWithoutAnExpiryGivesTheBuyersSetTheSessionEndPlusTheGivenPeriod`; `ReserveScriptTest.theBuyersSetExpiresExactlyWhenTheStockDoes`.
     Trước `a8be1a9aba4b2c12db3801149b01f2512e57c0df`, đột biến `f6d8296d97471713bd2f2cd1b5e2a28f4ec535de`, hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df`; chạy lại: 34/34 xanh.
 
-- [ ] T035 [US1] **ĐỘT BIẾN R1 [SV]**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` bỏ điều kiện khách còn trong tập → `RollbackScriptTest` ca khách không còn và ca chạy hai lần đỏ.
+- [X] T035 [US1] **ĐỘT BIẾN R1 [SV]**: `ROLLBACK` trong `<fmain>/redis/FlashSaleScripts.java` bỏ điều kiện khách còn trong tập → `RollbackScriptTest` ca khách không còn và ca chạy hai lần đỏ.
+  Kết quả (sinh viên chạy 24/12): đỏ 2/4, `aCustomerWhoIsNotABuyerGetsNothingBack` và `runningItTwiceGivesTheQuantityBackOnlyOnce` (mong 0, nhận 1); hoàn nguyên xanh 4/4, chạy gộp hai lớp script 38/38. Mã băm `FlashSaleScripts.java` sau hoàn nguyên `a8be1a9aba4b2c12db3801149b01f2512e57c0df` (bằng mã trước đột biến); mã lúc đột biến không được ghi lại.
 
   **Chuẩn bị sẵn cho sinh viên; chưa chạy.** Chạy trong Git Bash ở gốc repo, đủ sáu bước:
 
