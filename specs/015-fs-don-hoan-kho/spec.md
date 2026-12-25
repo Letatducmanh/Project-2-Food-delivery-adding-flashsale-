@@ -196,7 +196,7 @@ Sau khi phiên kết thúc, mọi lượt giữ đã qua hạn và đã chờ th
 
 - **FR-201**: Nhận `OrderCancelled` của đơn Flash Sale: lượt giữ `RESERVED` hoặc `ORDERED` MUST được hoàn kho. Lý do là `PAYMENT_TIMEOUT` khi đơn hủy vì `PAYMENT_TIMEOUT`, là `ORDER_CANCELLED` với mọi lý do hủy khác.
 - **FR-202**: Hoàn kho MUST giảm `sold_quantity` và cộng lại Redis đúng `quantity` **của lượt giữ** trong cơ sở dữ liệu, và bỏ khách khỏi `fs:buyers`.
-- **FR-203**: Hoàn kho MUST nằm trong một giao dịch cơ sở dữ liệu, theo thứ tự: khóa dòng suất bán, khóa lượt giữ (cùng thứ tự với đường mua của 014), đổi trạng thái có điều kiện, giảm `sold_quantity`, ghi dấu đã xử lý (khi đến từ sự kiện), chạy script hoàn kho trên Redis sau cùng, rồi commit.
+- **FR-203**: Hoàn kho MUST nằm trong một giao dịch cơ sở dữ liệu, theo thứ tự: khóa dòng suất bán, khóa lượt giữ (cùng thứ tự với đường mua của 014), đổi trạng thái có điều kiện, giảm `sold_quantity`, chạy script hoàn kho trên Redis; sau script chỉ còn commit. Khi đến từ sự kiện, dấu đã xử lý MUST được ghi trong cùng giao dịch và trước script; vị trí của nó so với các bước khác không quan trọng.
 - **FR-204**: Hoàn kho trên Redis MUST là một script nguyên tử theo đúng hợp đồng `ROLLBACK` của 014: chỉ cộng khi khách còn trong `fs:buyers`, không bao giờ tạo lại `fs:stock`.
 - **FR-205**: Chỉ bên đã chuyển được lượt giữ đó sang `RELEASED` trong giao dịch đang mở mới được chạy script hoàn kho cho nó. Bên thua đua MUST NOT đụng Redis.
 - **FR-206**: Job dự phòng MUST định kỳ tìm lượt giữ còn `RESERVED` đã qua `expiresAt` cộng ân hạn (cấu hình, mặc định 30 giây), hỏi order-service theo lô qua đường ở FR-112, rồi xử lý từng lượt:
