@@ -36,6 +36,12 @@ Sinh viên chốt sẵn câu trả lời, không hỏi lại. Sinh viên cũng d
 - Q: Khách biết đơn đã tạo hoặc suất đã bị trả lại bằng API nào (f)? → A: `GET /reservations/{id}` ở flashsale-service, chỉ lượt giữ của chính khách, trả trạng thái, giờ hết hạn, mã đơn nội bộ, lý do trả suất. Lượt của khách khác và mã không tồn tại cùng trả 404.
 - Q: Đối soát ra chênh lệch khác 0 thì dọn Redis hay giữ lại (g)? → A: Khớp thì xóa khóa Redis của phiên. Có món lệch thì giữ khóa của cả phiên, ghi cảnh báo, khóa tự hết hạn sau 1 ngày; phiên vẫn tính là đã đối soát, không quét lại.
 
+### Bổ sung khi duyệt plan (2026-12-25)
+
+- Q: Cơ sở dữ liệu của flashsale-service ngừng đúng lúc nhận sự kiện thì sao (D244)? → A: Coi là lỗi tạm thời như Redis: chờ 3 giây, thử lại không giới hạn, không vào topic thông điệp hỏng. Phần này thay câu "lỗi khác" ở (b) cho riêng lỗi mất kết nối cơ sở dữ liệu.
+- Q: `OrderCancelled` mang mã đơn khác với mã đơn đã gắn ở lượt giữ thì sao (D234)? → A: Không đổi gì, không đụng Redis, có cảnh báo.
+- Q: Món đã bán bị mất khóa Redis trước khi đối soát thì sao (D239)? → A: Không ghi dòng, cảnh báo, giữ các khóa còn lại, phiên tính là đã xử lý.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Tác nhân: **khách (CUSTOMER)** đã giữ suất, chờ đơn để thanh toán; **hệ thống** (bên nhận sự kiện, job dự phòng, job đối soát); **người vận hành** xem kết quả đối soát, nhật ký và Kafka UI.
@@ -194,7 +200,7 @@ Sau khi phiên kết thúc, mọi lượt giữ đã qua hạn và đã chờ th
 
 **Hoàn kho (P2, flashsale-service)**
 
-- **FR-201**: Nhận `OrderCancelled` của đơn Flash Sale: lượt giữ `RESERVED` hoặc `ORDERED` MUST được hoàn kho. Lý do là `PAYMENT_TIMEOUT` khi đơn hủy vì `PAYMENT_TIMEOUT`, là `ORDER_CANCELLED` với mọi lý do hủy khác.
+- **FR-201**: Nhận `OrderCancelled` của đơn Flash Sale: lượt giữ `RESERVED` hoặc `ORDERED` MUST được hoàn kho khi mã đơn của nó còn trống hoặc trùng `orderId` của sự kiện. Mã đơn khác thì MUST NOT đổi gì, MUST NOT đụng Redis, và có cảnh báo; job dự phòng theo cùng quy tắc. Lý do là `PAYMENT_TIMEOUT` khi đơn hủy vì `PAYMENT_TIMEOUT`, là `ORDER_CANCELLED` với mọi lý do hủy khác.
 - **FR-202**: Hoàn kho MUST giảm `sold_quantity` và cộng lại Redis đúng `quantity` **của lượt giữ** trong cơ sở dữ liệu, và bỏ khách khỏi `fs:buyers`.
 - **FR-203**: Hoàn kho MUST nằm trong một giao dịch cơ sở dữ liệu, theo thứ tự: khóa dòng suất bán, khóa lượt giữ (cùng thứ tự với đường mua của 014), đổi trạng thái có điều kiện, giảm `sold_quantity`, chạy script hoàn kho trên Redis; sau script chỉ còn commit. Khi đến từ sự kiện, dấu đã xử lý MUST được ghi trong cùng giao dịch và trước script; vị trí của nó so với các bước khác không quan trọng.
 - **FR-204**: Hoàn kho trên Redis MUST là một script nguyên tử theo đúng hợp đồng `ROLLBACK` của 014: chỉ cộng khi khách còn trong `fs:buyers`, không bao giờ tạo lại `fs:stock`.
@@ -208,7 +214,7 @@ Sau khi phiên kết thúc, mọi lượt giữ đã qua hạn và đã chờ th
   Ân hạn MUST dài hơn thời gian tối đa từ lúc order-service kiểm lại hạn tới lúc giao dịch tạo đơn kết thúc; plan chứng minh (điều kiện 3).
 - **FR-207**: `OrderCancelled`, job dự phòng, sự kiện trùng, hai bản service và việc chạy lặp MUST cùng cho kết quả **hoàn kho đúng một lần**: ở cơ sở dữ liệu là trong mọi trường hợp; ở Redis là trong mọi trường hợp trừ hạn chế ở A10 (Redis đã cộng nhưng giao dịch không commit được, và khách giữ lại cùng món trước lần thử lại).
 - **FR-208**: Job MUST xử lý theo lô có giới hạn, mỗi lượt giữ một giao dịch riêng, để lỗi của một lượt không ảnh hưởng lượt khác. Lượt lỗi liên tục MUST NOT làm các lượt khác không bao giờ được xử lý.
-- **FR-209**: Khi Redis mất kết nối hoặc hết giờ lúc hoàn kho, giao dịch MUST được hoàn tác. Bên nhận sự kiện MUST thử lại không giới hạn số lần, có khoảng chờ cấu hình được, và MUST NOT đẩy thông điệp vào topic thông điệp hỏng; job dự phòng thử lại ở nhịp sau. Lỗi khác MUST được thử tối đa 3 lần rồi vào topic thông điệp hỏng. Không trường hợp nào được dẫn tới bán vượt: khi Redis thừa suất tạm thời (A10), ràng buộc của cơ sở dữ liệu MUST vẫn chặn.
+- **FR-209**: Khi Redis mất kết nối hoặc hết giờ lúc hoàn kho, giao dịch MUST được hoàn tác. Bên nhận sự kiện của flashsale-service MUST thử lại không giới hạn số lần, có khoảng chờ cấu hình được (mặc định 3 giây), và MUST NOT đẩy thông điệp vào topic thông điệp hỏng; job dự phòng thử lại ở nhịp sau. Bên nhận này MUST xử lý như vậy cả khi không lấy được kết nối cơ sở dữ liệu hoặc kết nối bị mất (SQLState nhóm `08` hoặc `57P`), với mọi loại sự kiện. Lỗi khác MUST được thử tối đa 3 lần rồi vào topic thông điệp hỏng. Không trường hợp nào được dẫn tới bán vượt: khi Redis thừa suất tạm thời (A10), ràng buộc của cơ sở dữ liệu MUST vẫn chặn.
 - **FR-210**: Sau khi suất được hoàn, chính khách đó MUST mua lại được món đó nếu phiên còn mở, theo đúng luật mua của 014.
 
 **Đối soát và dọn Redis (P3, flashsale-service)**
@@ -216,7 +222,7 @@ Sau khi phiên kết thúc, mọi lượt giữ đã qua hạn và đã chờ th
 - **FR-301**: Phiên MUST chỉ được đối soát khi đủ các điều kiện: `status = ENDED`; bây giờ ≥ giờ kết thúc + H + khoảng đệm (cấu hình, mặc định 2 phút); mọi lượt giữ của phiên đã qua hạn; không còn lượt `RESERVED`.
 - **FR-302**: Với mỗi món được bán trong phiên (A5), MUST ghi đúng một dòng `flash_sale_reconciliations`: `total_quantity`, `redis_remaining` đọc từ Redis, `db_active_count` = tổng `quantity` của các lượt giữ chưa hoàn kho.
 - **FR-303**: Chênh lệch khác 0 MUST được ghi cảnh báo kèm mã phiên, mã món và ba con số. Hệ thống MUST NOT tự sửa số liệu.
-- **FR-304**: Sau khi kết quả đã được lưu: mọi món đều khớp thì khóa Redis của phiên MUST được xóa. Có ít nhất một món lệch thì khóa của **cả phiên** MUST được giữ và tự hết hạn theo thời hạn sẵn có (1 ngày sau giờ kết thúc); phiên vẫn tính là đã đối soát.
+- **FR-304**: Sau khi kết quả đã được lưu: mọi món đều khớp thì khóa Redis của phiên MUST được xóa. Có ít nhất một món lệch thì khóa của **cả phiên** MUST được giữ và tự hết hạn theo thời hạn sẵn có (1 ngày sau giờ kết thúc); phiên vẫn tính là đã đối soát. Món đã bán mà khóa số suất trên Redis đã mất thì MUST NOT ghi dòng cho món đó và MUST có cảnh báo; các khóa còn lại của cả phiên được giữ như phiên lệch, và phiên tính là đã xử lý.
 - **FR-305**: Mỗi phiên MUST được đối soát đúng một lần, kể cả khi có hai bản service, chạy lặp, hoặc khởi động lại ở bất kỳ bước nào. Phiên đã xử lý MUST NOT bị quét lại mãi.
 - **FR-306**: Hoàn kho và đối soát chạy đồng thời trên cùng một món MUST NOT tạo ra chênh lệch giả.
 - **FR-307**: Không đọc được Redis MUST khác với khóa không tồn tại. Không đọc được thì không ghi gì và thử lại. Khóa không tồn tại thì theo quy tắc của điều kiện 5, không được ghi như thể số đó đọc được từ Redis.
@@ -273,7 +279,7 @@ Sau khi phiên kết thúc, mọi lượt giữ đã qua hạn và đã chờ th
 - **A9**: Không gồm: giao diện (016); gỡ món khỏi phiên UC35.3; WebSocket và notification-service; load test k6; thanh toán lại sau khi thất bại; tự sửa chênh lệch khi đối soát; công cụ phát lại thông điệp hỏng.
 - **A10** *(hạn chế chấp nhận)*: Nếu Redis đã cộng suất mà giao dịch cơ sở dữ liệu không commit được, Redis thừa suất tạm thời tới lần thử lại. Nếu đúng trong khoảng đó khách giữ lại cùng món, lần thử lại có thể cộng thêm lần nữa và Redis lệch tới khi đối soát. Cơ sở dữ liệu vẫn chặn bán vượt.
 - **A11** *(hạn chế chấp nhận)*: Đơn đã trả tiền có thể bị hủy sau khi phiên đã đối soát. Khi đó `sold_quantity` và lượt giữ thay đổi, còn dòng đối soát giữ số liệu tại `checked_at`, nên hai bên khác nhau là bình thường.
-- **A12** *(hạn chế chấp nhận)*: Thử lại tại chỗ làm các thông điệp sau trong cùng partition phải chờ: tối đa tới `expiresAt` của lượt đang thử ở bên tạo đơn (FR-111), và tới khi Redis trở lại ở bên hoàn kho (FR-209).
+- **A12** *(hạn chế chấp nhận)*: Thử lại tại chỗ làm các thông điệp sau trong cùng partition phải chờ: tối đa tới `expiresAt` của lượt đang thử ở bên tạo đơn (FR-111), và tới khi Redis hoặc cơ sở dữ liệu trở lại ở bên nhận của flashsale-service (FR-209).
 
 ### Điều kiện cho plan (ghi lại, không tự quyết ở spec)
 

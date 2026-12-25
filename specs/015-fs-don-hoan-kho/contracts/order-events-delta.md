@@ -42,12 +42,15 @@ Ví dụ `OrderCancelled` của đơn Flash Sale:
 
 **Trường bắt buộc với bên nhận này:** `eventId`, `eventType`, `orderType` (`NORMAL` hoặc `FLASH_SALE`) với mọi sự kiện. Với ba loại được xử lý của đơn `FLASH_SALE`: thêm `orderId` nguyên dương và `reservationId` dạng UUID; `OrderCancelled` thêm `cancelReason` là một trong năm giá trị đã có. Thiếu hoặc sai là thông điệp hỏng.
 
+**Mã đơn không khớp:** lượt giữ đã gắn với mã đơn khác `orderId` của sự kiện thì không đổi gì, không đụng Redis, có cảnh báo; không phải lỗi.
+
 **Topic thông điệp hỏng mới** (mục 3): `order-events.flashsale-service.DLT`, 3 partition.
 
 | Lỗi | Xử lý |
 |---|---|
 | thông điệp hỏng | vào topic ngay lần đầu |
 | Redis không dùng được khi hoàn kho | thử lại mỗi 3 giây, không giới hạn, **không** vào topic |
+| không lấy được kết nối cơ sở dữ liệu, hoặc SQLState nhóm `08`, `57P` | như dòng trên, với mọi loại sự kiện |
 | lỗi khác | tối đa 3 lần, cách 1 giây, rồi vào topic |
 
 payment-service không đổi: nó bỏ qua trường nó không biết.

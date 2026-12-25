@@ -34,6 +34,6 @@ Một phần tử cho **mỗi** mã được hỏi:
 | `found = true`, `CANCELLED` | hoàn kho |
 | `found = false` | không có đơn: hoàn kho `ORDER_NOT_CREATED` |
 | mã vắng mặt, `found = true` mà thiếu mã đơn, trạng thái lạ, `CANCELLED` thiếu lý do | **không trả lời được**: không đổi lượt giữ đó |
-| HTTP khác 200 (gồm **404** của bản cũ), hết giờ, mạch mở, JSON hỏng | **không trả lời được**: dừng cả lượt |
+| HTTP khác 200 (gồm **404** của bản cũ), hết giờ, mạch mở, JSON hỏng | **không trả lời được**: mọi mã của trang là `UNKNOWN`, không đổi lượt giữ nào; dừng lượt sau trang này |
 
 Bên gọi dùng OpenFeign: nối 1 giây, đọc 2 giây, mạch riêng.

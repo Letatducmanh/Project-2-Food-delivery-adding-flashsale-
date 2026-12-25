@@ -20,9 +20,9 @@ Các quyết định nằm ở [research.md](research.md), D224 đến D245.
 
 **Primary Dependencies**: không thêm thư viện ngoài. flashsale-service dùng thêm module nội bộ `event-consumer-common`. Đã kiểm trên jar: `spring-kafka` 4.1.2, `spring-boot-kafka` 4.1.2, `lettuce-core` 7.5.2.
 
-**Storage**: PostgreSQL 16. order-service không có migration; flashsale-service có `V2` thêm một cột ở P3, chờ duyệt. Redis 8, không thêm khóa. Kafka, thêm hai topic thông điệp hỏng.
+**Storage**: PostgreSQL 16. order-service không có migration; flashsale-service có `V2` thêm một cột ở P3, SQL đã duyệt. Redis 8, không thêm khóa. Kafka, thêm hai topic thông điệp hỏng.
 
-**Testing**: JUnit 5, AssertJ, Testcontainers (PostgreSQL 16, Redis 8, Kafka 4.3.1), đồng hồ giả, máy chủ HTTP giả, relay TCP cho Redis, đột biến thủ công.
+**Testing**: JUnit 5, AssertJ, Testcontainers (PostgreSQL 16, Redis 8, Kafka 4.3.1), đồng hồ giả, máy chủ HTTP giả, relay TCP cho Redis và PostgreSQL, đột biến thủ công.
 
 **Target Platform**: container Linux qua Docker Compose; chạy từ IDE Windows với `-Duser.timezone=UTC`.
 
@@ -43,9 +43,9 @@ Các quyết định nằm ở [research.md](research.md), D224 đến D245.
 | I | Ranh giới service và dữ liệu riêng | Đạt | mỗi service chỉ đọc và ghi database của mình; `order_id` và `flash_sale_reservation_id` là tham chiếu logic, không khóa ngoại |
 | II | Sự kiện cho ghi, REST cho đọc | Đạt | đổi trạng thái liên service đi qua outbox, Kafka và Idempotent Consumer; hai đường OpenFeign (`order-lookup`, `flash-sale-orders`) chỉ đọc |
 | III | Xác thực tập trung tại Gateway | Đạt | service đọc `X-User-Id`, `X-User-Roles`; đường nội bộ bị Gateway chặn; không publish cổng |
-| IV | Schema do Flyway | Đạt, chờ duyệt SQL | không sửa `V1`; thay đổi duy nhất là `V2` mới của flashsale-service (D238) |
+| IV | Schema do Flyway | Đạt | không sửa `V1`; thay đổi duy nhất là `V2` mới của flashsale-service (D238) |
 | V | Spec-Driven, có duyệt | Đạt | dừng sau plan; test cũ cần đổi được liệt kê bên dưới |
-| VI | Hỏi, không đoán | Đạt | các điểm cần chọn được liệt kê ở mục "Điểm cần sinh viên duyệt"; API thư viện đã kiểm trên jar |
+| VI | Hỏi, không đoán | Đạt | các điểm cần chọn đã được sinh viên duyệt (mục cuối); API thư viện đã kiểm trên jar |
 
 **Kiểm lại sau Phase 1:** không phát sinh vi phạm, không cần Complexity Tracking.
 
@@ -81,10 +81,11 @@ order-service/src/main/java/vn/giaodoan/order/
 │   ├── FlashSaleReservedEvent.java             # P1: đọc và kiểm trường
 │   ├── FlashSaleOrderService.java              # P1: trình tự D225, chạy lại khi trùng
 │   ├── FlashSaleOrderWriter.java               # P1: phần trong giao dịch, giới hạn thời gian
-│   └── FlashSaleOrderLookupController.java     # P2: đường nội bộ
+│   ├── FlashSaleDependencyUnavailableException.java, FlashSaleEventFailedException.java   # P1: lỗi đã làm sạch
+│   └── FlashSaleOrderLookupController.java, FlashSaleOrderLookupReader.java   # P2: đường nội bộ
 ├── config/FlashSaleOrderProperties.java        # P1
 ├── config/FlashSaleEventConsumerConfig.java    # P1: factory riêng, topic
-├── config/KafkaTopicConfig.java (hoặc lớp cấu hình cạnh nó)   # P1: ProducerListener
+├── config/KafkaProducerConfig.java             # P1: ProducerListener
 ├── order/Order.java, OrderItem.java            # P1: ánh xạ hai cột, hàm tạo Flash Sale
 └── outbox/OrderEventWriter.java                # P1: reservationId
 
@@ -93,16 +94,20 @@ flashsale-service/
 └── src/main/java/vn/giaodoan/flashsale/
     ├── orderevent/                             # MỚI
     │   ├── OrderEventListener.java, OrderEventHandler.java    # P1; P2 thêm OrderCancelled
+    │   ├── OrderEventFailedException.java      # P1: lỗi khác đã làm sạch
     │   └── ReservationTransitions.java         # P1: cập nhật có điều kiện
     ├── reservation/ReservationStatusReader.java               # P1; ReservationController thêm GET
     ├── release/                                # MỚI, P2
-    │   ├── ReservationReleaser.java, RedisUnavailableException.java
+    │   ├── ReservationReleaser.java, DependencyFailureClassifier.java, DependencyUnavailableException.java
     │   ├── ReservationSweepService.java, ReservationSweepScheduler.java
-    │   └── OrderLookupClient.java, OrderLookup.java           # OpenFeign
+    │   └── OrderLookupClient.java, OrderLookup.java, OrderAnswer.java   # OpenFeign
     ├── reconcile/                              # MỚI, P3
     │   ├── ReconciliationService.java, ReconciliationRepository.java
     │   └── ReconciliationScheduler.java
-    └── config/                                 # properties riêng cho từng nhóm
+    └── config/
+        ├── OrderEventConsumerConfig.java       # P1: bộ xử lý lỗi, topic
+        ├── OrderEventRetryProperties.java, ReservationSweepProperties.java   # P2
+        └── properties của đối soát             # P3
 
 database/flashsale-service/V2__session_reconciled_at.sql       # P3, sau khi duyệt
 docker-compose.yml, scripts/smoke-015.ps1
@@ -121,18 +126,18 @@ Chỉ có **hai**, cùng ở `flashsale-service/src/test/java/vn/giaodoan/flashs
 
 Chú thích Javadoc đầu lớp ("ĐÚNG V1") sửa chữ theo.
 
-**Không đổi khẳng định, chỉ thêm ca hoặc cấu hình:** `application-test.yml` của flashsale-service (tắt bộ nghe và hai job). `PaymentEventConsumerWiringTest`, `PaymentEventConsumerKafkaTest`, `ErrorEnvelopeTest`, `ReservationPathVariantsTest`, `BuildWiringTest` giữ nguyên. Nếu implement gặp khẳng định khác bị đỏ thì **dừng và hỏi**.
+**Không đổi khẳng định, chỉ thêm ca hoặc cấu hình:** `application-test.yml` của flashsale-service (tắt bộ nghe và hai job). Công cụ test của flashsale-service có thêm hàm, hàm cũ giữ nguyên: `FlashSaleIntegrationTest` đúng một hàm `protected` trả địa chỉ PostgreSQL, `TcpRelay` hai hàm chặn và mở lại, `KafkaTestSupport` một hàm tạo container riêng. `PaymentEventConsumerWiringTest`, `PaymentEventConsumerKafkaTest`, `ErrorEnvelopeTest`, `ReservationPathVariantsTest`, `BuildWiringTest` giữ nguyên. Nếu implement gặp khẳng định khác bị đỏ thì **dừng và hỏi**.
 
 ## Đột biến
 
-Mỗi dòng phải làm đỏ ít nhất một test đã nêu. Cột "SC-010" đánh dấu bảy điểm bắt buộc. **[SV]** là đề xuất cho sinh viên tự chạy.
+Mỗi dòng phải làm đỏ ít nhất một test đã nêu. Cột "SC-010" đánh dấu bảy điểm bắt buộc. **[SV]** là sinh viên tự chạy.
 
 | Mã | Thay đổi cố ý | Test dự kiến đỏ | SC-010 | Phase |
 |---|---|---|---|---|
 | O1 **[SV]** | ghi mã giữ chỗ ngẫu nhiên thay cho `reservationId` | `FlashSaleOrderDuplicateTest` (hai đơn) | hai đơn cho một lượt giữ | P1 |
-| O2 | bỏ xử lý trùng `uq_orders_reservation` | `FlashSaleOrderDuplicateTest` (vào topic thông điệp hỏng) | | P1 |
+| O2 | bỏ xử lý trùng `uq_orders_reservation` | `FlashSaleOrderDuplicateTest` (ca đua: service ném ngoại lệ thay vì bỏ qua) | | P1 |
 | O3 | bỏ kiểm hạn trong giao dịch | `FlashSaleOrderDeadlineTest` (hạn trôi qua khi tra phí) | đơn cho lượt quá hạn | P1 |
-| O4 | `expiresAt < bây giờ` thay cho `<=` ở cả hai chỗ | `FlashSaleOrderDeadlineTest` (đúng ranh giới) | đơn cho lượt quá hạn | P1 |
+| O4 | `expiredAt` dùng `<` thay cho `<=` (một hàm dùng cho cả hai lần kiểm) | `FlashSaleOrderDeadlineTest` (đúng ranh giới) | đơn cho lượt quá hạn | P1 |
 | O5 | bỏ kiểm ngân sách W | `FlashSaleOrderTimeBudgetTest` | | P1 |
 | O6 | phụ thuộc tạm thời cũng chỉ thử 3 lần | `FlashSaleOrderRetryTest` | | P1 |
 | K1 | khai báo bộ xử lý lỗi mới thành bean | `PaymentEventsErrorHandlingTest` | | P1 |
@@ -140,7 +145,9 @@ Mỗi dòng phải làm đỏ ít nhất một test đã nêu. Cột "SC-010" đ
 | H1 **[SV]** | gọi `ROLLBACK` và giảm `sold_quantity` cả khi không đổi được trạng thái | `ReservationReleaseTest`, `ReleaseRaceTest` | hoàn kho hai lần | P2 |
 | H2 | hoàn 1 suất thay cho `quantity` | `ReservationReleaseTest` | hoàn sai số lượng | P2 |
 | H3 | nuốt lỗi Redis rồi commit | `ReleaseRedisDownTest` | | P2 |
-| H4 | khóa lượt giữ trước dòng món | `ReleaseVersusPurchaseRaceTest` | | P2 |
+| H4 | khóa lượt giữ trước dòng món | `ReservationReleaseTest` (ca thứ tự khóa) | | P2 |
+| H5 | bỏ điều kiện mã đơn trong câu cập nhật khi hoàn kho | `ReservationReleaseTest` (ca mã đơn khác) | | P2 |
+| H6 | mất kết nối cơ sở dữ liệu cũng chỉ thử 3 lần | `ReleaseDatabaseDownTest` | | P2 |
 | J1 | hoàn kho cả khi `found = true` | `ReservationSweepTest` | job hoàn nhầm lượt đã có đơn | P2 |
 | J2 **[SV]** | lỗi khi hỏi được coi là không có đơn | `SweepOrderServiceDownTest` | "không hỏi được" thành "không có đơn" | P2 |
 | J3 | mã vắng mặt được coi là không có đơn | `SweepOrderServiceDownTest` | như J2 | P2 |
@@ -186,9 +193,9 @@ Mỗi Phase dừng để sinh viên commit. P1 và P2 không biết gì về P3.
 | P3 | 14 | 5 | 5 | 24 |
 | **Cộng** | **62** | **21** | **12** | **95** |
 
-Vượt mốc 80. **Đề xuất tách tasks thành hai lượt, giữ nguyên một spec và một plan:**
+Vượt mốc 80. Sau `/speckit-tasks` lượt 1, số thật là P1 42 và P2 41 task (gồm hai đột biến và các test thêm khi duyệt plan). **Đã duyệt: tách tasks thành hai lượt, giữ nguyên một spec và một plan:**
 
-- Lượt 1: `/speckit-tasks` cho P1 và P2, khoảng 71 task. Kết thúc là một tính năng dùng được, có smoke và tài liệu.
+- Lượt 1: `/speckit-tasks` cho P1 và P2, 83 task. Kết thúc là một tính năng dùng được, có smoke và tài liệu.
 - Lượt 2: sau khi commit P2, `/speckit-tasks` cho P3, khoảng 24 task, hoặc cắt P3.
 
 Phương án khác: tách P3 thành spec riêng. Cách này tốn thêm một vòng specify và clarify cho phần đã clarify xong, nên không đề xuất.
@@ -198,19 +205,19 @@ Phương án khác: tách P3 thành spec riêng. Cách này tốn thêm một v�
 | Mã | Rủi ro | Xử lý |
 |---|---|---|
 | D226 | `COMMIT` treo hơn 15 giây, hoặc đồng hồ lệch hơn 15 giây | không chặn tuyệt đối được; có cảnh báo khi xảy ra |
-| D244 | PostgreSQL của flashsale-service ngừng hơn khoảng 11 giây đúng lúc nhận `OrderCancelled` | mặc định vào topic thông điệp hỏng và suất không được hoàn; có đề xuất sửa |
+| D244 | PostgreSQL của flashsale-service ngừng lúc nhận sự kiện | đã xử lý: thử lại mỗi 3 giây, không giới hạn. Còn lại: partition phải chờ tới khi cơ sở dữ liệu trở lại (A12) |
 | D235 | Redis chậm làm đường mua chờ | có giới hạn khoảng 1 giây mỗi lượt; có test |
 | D239 | món mất hết khóa và chưa có lượt giữ nào | không phân biệt được với món chưa nạp |
 | A10, A11, A12 | xem spec | đã chấp nhận ở clarify |
 | D243 | test nặng chập chờn khi máy tải cao | nhãn riêng, chạy từng module |
 
-## Điểm cần sinh viên duyệt
+## Sinh viên đã duyệt (2026-12-25)
 
-1. **SQL `V2`** của flashsale-service, nguyên văn ở D238.
-2. **Hai khẳng định cũ** ở `SchemaMigrationTest`.
-3. **D244:** có coi mất kết nối cơ sở dữ liệu ở bên nhận của flashsale-service là lỗi tạm thời hay không. Đề xuất: có. Đây là thay đổi FR-209.
-4. **D226:** có thêm khóa advisory để loại phần `COMMIT` khỏi phép tính hay không. Đề xuất: không.
-5. **D239:** quy tắc cho khóa đã mất, món chưa nạp, phiên không có món.
-6. **Tách tasks thành hai lượt** vì ước lượng 95 task.
-7. **Câu chữ FR-203** đã chỉnh trong spec.
-8. **Bốn đột biến [SV]**: O1, H1, J2, D1.
+1. SQL `V2` ở D238, nguyên văn; tệp chỉ được tạo ở P3.
+2. Hai khẳng định cũ ở `SchemaMigrationTest`; chỉ đổi ở P3.
+3. D244: mất kết nối cơ sở dữ liệu ở bên nhận của flashsale-service là lỗi tạm thời.
+4. D226: không thêm khóa advisory.
+5. D239: quy tắc cho khóa đã mất, món chưa nạp, phiên không có món.
+6. Tách tasks thành hai lượt: P1 và P2 trước, P3 sau khi commit P2.
+7. Câu chữ FR-203.
+8. Đột biến O1, H1, J2, D1 do sinh viên tự chạy.

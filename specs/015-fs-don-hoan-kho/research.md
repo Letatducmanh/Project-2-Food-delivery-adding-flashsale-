@@ -49,8 +49,10 @@ Trong giao dịch, qua `IdempotentEventProcessor.process`:
 8. Đặt ba giới hạn thời gian cho riêng giao dịch này (D226).
 9. Tra lại đơn theo mã giữ chỗ. Đã có thì kết thúc, giữ dấu đã xử lý.
 10. Đọc đồng hồ. `expiresAt <= bây giờ` thì kết thúc, không tạo đơn.
-11. Ghi đơn, dòng món, mốc lịch sử, `OrderCreated`.
-12. Kiểm ngân sách thời gian (D226), rồi trả về để commit.
+11. Ghi đơn, dòng món, mốc lịch sử, `OrderCreated`, rồi gọi `flush()` để **mọi** câu ghi đã xuống PostgreSQL.
+12. Kiểm ngân sách thời gian (D226), rồi trả về. Sau bước này chỉ còn `COMMIT`, không còn câu SQL nào.
+
+Bước 11 phải `flush()` tường minh: Hibernate hoãn câu chèn của entity có mã gán sẵn (dòng outbox có mã UUID) tới lúc commit. Không flush thì câu chèn đó chạy sau bước 12 và nằm ngoài phép tính ở D226. Có test đọc bảng bằng chính kết nối của giao dịch ngay tại bước 12.
 
 **Lý do:** không giữ kết nối cơ sở dữ liệu trong lúc chờ mạng. Bước 10 chạy sau khi đã có kết nối, nên thời gian chờ pool không nằm giữa lúc kiểm hạn và lúc commit. Phí giao lấy trước mã đơn, nên khi restaurant-service ngừng lâu, các lần thử lại không đốt mã đơn (mỗi ngày có 9.999 mã).
 
@@ -73,7 +75,7 @@ Cộng thêm **ngân sách ghi W = 10 giây** ở phía ứng dụng: bước 12
 **Phép tính.** Gọi E là `expiresAt`, δ là số giây đồng hồ flashsale-service chạy nhanh hơn order-service, C là thời gian PostgreSQL xử lý `COMMIT`.
 
 - Kiểm hạn đạt, nên thời điểm kiểm < E.
-- Câu lệnh cuối xong trước E + W = E + 10.
+- Mọi câu ghi, kể cả `OrderCreated`, đã được flush trước bước 12, nên câu lệnh cuối xong trước E + W = E + 10.
 - `COMMIT` phải tới PostgreSQL trong I giây sau câu cuối, nếu không phiên bị cắt: trước E + 15.
 - Đơn nhìn thấy được trước E + 15 + C, theo đồng hồ order-service.
 - Job dự phòng chỉ hỏi khi đồng hồ flashsale-service ≥ E + 30, tức đồng hồ order-service ≥ E + 30 − δ.
@@ -89,7 +91,7 @@ Nếu xảy ra, một lượt giữ đã hoàn kho lại có đơn. `OrderCreate
 
 **Bảo vệ cấu hình:** order-service không khởi động nếu W + I > 15 giây; flashsale-service không khởi động nếu ân hạn < 20 giây. Một test đọc `application.yml` của cả hai service và kiểm ân hạn ≥ W + I + 15 giây.
 
-**Phương án có thể thêm (chưa đưa vào, cần sinh viên quyết):** giao dịch tạo đơn giữ khóa `pg_advisory_xact_lock` theo mã giữ chỗ; đường đọc nội bộ thử `pg_try_advisory_xact_lock_shared`, không lấy được thì coi mã đó là chưa trả lời được. Cách này loại hẳn C khỏi phép tính, còn δ thì phải nhỏ hơn 30 giây. Giá: khoảng 2 task và một cơ chế khóa mới trong đồ án. Đề xuất: **không thêm**, vì cần đĩa treo hơn 15 giây mới xảy ra.
+**Phương án đã loại (sinh viên quyết 2026-12-25: không thêm):** giao dịch tạo đơn giữ khóa `pg_advisory_xact_lock` theo mã giữ chỗ; đường đọc nội bộ thử `pg_try_advisory_xact_lock_shared`, không lấy được thì coi mã đó là chưa trả lời được. Cách này loại hẳn C khỏi phép tính, còn δ thì phải nhỏ hơn 30 giây. Giá: khoảng 2 task và một cơ chế khóa mới trong đồ án. Không thêm vì cần đĩa treo hơn 15 giây mới xảy ra.
 
 **Đã loại:** `connectionInitSql` hoặc đổi vai trò cơ sở dữ liệu (ảnh hưởng mọi đường của order-service); `@Transactional(timeout)` (chỉ áp cho câu lệnh, không áp cho khoảng nghỉ và commit); tăng ân hạn lên vài phút (suất nằm chờ lâu, SC-007 xấu đi).
 
@@ -100,7 +102,9 @@ Nếu xảy ra, một lượt giữ đã hoàn kho lại có đơn. `OrderCreate
 - `uq_orders_reservation` (hai bản cùng ghi): gọi lại `process(...)` một lần. Lần này bước 9 thấy đơn, nên bỏ qua và ghi dấu.
 - `uq_orders_code`: lấy mã mới rồi gọi lại, tối đa 3 lần như 008.
 
-Kiểm hạn được làm lại ở mỗi lần gọi. Hàm sẵn có `OrderWriter.constraintName` nhận ra tên ràng buộc qua ngoại lệ Hibernate; `OrderWriter` không đổi.
+Kiểm hạn được làm lại ở mỗi lần gọi.
+
+`FlashSaleOrderWriter` có hàm riêng để nhận ra ràng buộc: duyệt chuỗi nguyên nhân, lấy `getConstraintName()` của `ConstraintViolationException` (Hibernate) và so với hai tên trên. Hàm chỉ so tên; thông báo lỗi gốc không được đưa vào nhật ký hay ngoại lệ, và ngoại lệ mới không kèm `cause`. Không dùng lại `OrderWriter.constraintName`: hàm đó chỉ thấy được trong gói `order`, và nhánh dự phòng của nó không biết `uq_orders_reservation`. `OrderWriter` không đổi (sinh viên quyết 2026-12-25).
 
 **Đã loại:** `INSERT ... ON CONFLICT DO NOTHING` (phải bỏ JPA cho bảng `orders`, và nuốt cả trùng mã đơn nếu không nêu ràng buộc); savepoint (thêm trạng thái, không lợi gì so với chạy lại).
 
@@ -154,7 +158,7 @@ Kiểm hạn được làm lại ở mỗi lần gọi. Hàm sẵn có `OrderWri
 | Thông điệp hỏng | `InvalidEventException` | vào topic thông điệp hỏng ngay |
 | Lỗi khác | không có quán trong kết quả tra, lỗi 4xx của `order-lookup`, hết mã đơn, lỗi cơ sở dữ liệu, quá ngân sách W | tối đa 3 lần, cách 1 giây, rồi vào topic thông điệp hỏng |
 
-Bên nhận ném hai lớp ngoại lệ riêng, một cho phụ thuộc tạm thời và một cho lỗi khác. Thông báo chỉ gồm mã giữ chỗ, `eventId`, tên lớp lỗi gốc và SQLState, **không kèm `cause`**.
+Bên nhận ném hai lớp ngoại lệ riêng: `FlashSaleDependencyUnavailableException` cho phụ thuộc tạm thời và `FlashSaleEventFailedException` cho lỗi khác. Ở flashsale-service, hai lớp tương ứng là `DependencyUnavailableException` và `OrderEventFailedException`. Thông báo chỉ gồm mã giữ chỗ, `eventId`, tên lớp lỗi gốc và SQLState, **không kèm `cause`**.
 
 **Lý do làm sạch:** bộ xử lý lỗi in cả vết ngăn xếp, và topic thông điệp hỏng mang thông báo lỗi trong header. Lỗi PostgreSQL có thể chứa "Failing row contains (...)" với tên và địa chỉ; lỗi phân tích JSON có thể chứa một đoạn nội dung. Phong bì hỏng vì vậy cũng được bọc lại, không giữ thông báo của Jackson. Giá trị của thông điệp trong topic thông điệp hỏng vẫn là nguyên bản, vì đó là dữ liệu chứ không phải nhật ký.
 
@@ -176,7 +180,7 @@ Bên nhận ném hai lớp ngoại lệ riêng, một cho phụ thuộc tạm th
 - Service chỉ có một bên nhận nên dùng một bean `CommonErrorHandler` và factory mặc định.
 - Profile test đặt `spring.kafka.listener.auto-startup: false`, như order-service.
 
-**Phân loại lỗi:** Redis không dùng được **trong lúc chạy script hoàn kho** thì chờ 3 giây, không giới hạn số lần; thông điệp hỏng vào topic ngay; còn lại 3 lần cách 1 giây.
+**Phân loại lỗi:** hai nhóm sau thì chờ 3 giây (một khoảng chờ dùng chung), không giới hạn số lần, không vào topic thông điệp hỏng: Redis không dùng được **trong lúc chạy script hoàn kho**, và mất kết nối cơ sở dữ liệu (D244). Thông điệp hỏng vào topic ngay; còn lại 3 lần cách 1 giây.
 
 "Redis không dùng được" gồm: không nối được, hết giờ, kết nối đứt giữa chừng, Redis đang nạp dữ liệu (`RedisLoadingException`), Redis bận vì script khác (`RedisBusyException`). Lỗi chạy lệnh khác, ví dụ sai kiểu khóa, là "lỗi khác". Việc phân loại chỉ bọc quanh lời gọi script, nên lỗi cơ sở dữ liệu không bị nhận nhầm.
 
@@ -186,7 +190,7 @@ Bên nhận ném hai lớp ngoại lệ riêng, một cho phụ thuộc tạm th
 
 | Sự kiện | Điều kiện | Ghi |
 |---|---|---|
-| `OrderCreated` | `status = 'RESERVED'` | `ORDERED`, `order_id`, `ordered_at` |
+| `OrderCreated` | `status = 'RESERVED'` và `order_id` trống hoặc trùng | `ORDERED`, `order_id`, `ordered_at` |
 | `OrderCompleted` | `status IN ('RESERVED','ORDERED')` và `order_id` trống hoặc trùng | `COMPLETED`, `order_id`, `ordered_at` nếu còn trống, `completed_at` |
 | `OrderCancelled` | theo D234 | `RELEASED` |
 | `OrderConfirmed`, `OrderDelivering`, loại lạ, đơn thường | không | chỉ ghi dấu đã xử lý |
@@ -211,11 +215,13 @@ Không trường hợp nào ở trên là lỗi, nên không thử lại. Giờ 
 1. Đọc lượt giữ theo mã, không khóa, để lấy `item_id`.
 2. `SELECT ... FROM flash_sale_items WHERE id = ? FOR NO KEY UPDATE`.
 3. `SELECT ... FROM flash_sale_reservations WHERE id = ? FOR UPDATE`, lấy trạng thái, số lượng, mã khách.
-4. `UPDATE ... SET status = 'RELEASED' ... WHERE status IN (...)`. Sự kiện cho phép `RESERVED` và `ORDERED`; job chỉ cho phép `RESERVED`. Không có dòng nào đổi thì dừng, **không gọi Redis**.
+4. `UPDATE ... SET status = 'RELEASED' ... WHERE id = ? AND status IN (...) AND (order_id IS NULL OR order_id = ?)`. Sự kiện cho phép `RESERVED` và `ORDERED`; job chỉ cho phép `RESERVED`. Job hoàn kho vì không có đơn thì đòi `order_id IS NULL`. Không có dòng nào đổi thì dừng, **không gọi Redis**.
 5. Giảm `sold_quantity` đúng bằng `quantity` của lượt giữ.
 6. Chạy `ROLLBACK` trên Redis. Đây là việc cuối cùng; sau đó chỉ còn commit.
 
 Khi đến từ sự kiện, `IdempotentEventProcessor` ghi dấu đã xử lý ở **đầu** giao dịch. Thư viện giữ nguyên. FR-203 đã được chỉnh câu chữ: điều bắt buộc là thứ tự khóa và Redis chạy sau cùng, còn dấu đã xử lý chỉ cần nằm trong cùng giao dịch và trước script.
+
+**Lượt giữ gắn với đơn khác:** điều kiện mã đơn nằm ngay trong câu `UPDATE`, không kiểm riêng ở trước. Mã đơn khác thì 0 dòng đổi, không đụng `sold_quantity` và Redis, ghi cảnh báo theo bảng ở D233. Quy tắc này áp cho mọi bước chuyển trạng thái, từ sự kiện lẫn từ job.
 
 **Vì sao không khóa chết:** đường mua của 014 khóa dòng món bằng `UPDATE` trước, rồi mới chèn lượt giữ. Hoàn kho cũng khóa dòng món trước. Các câu `UPDATE` ở D233 chỉ khóa lượt giữ và không cần khóa dòng món, nên không tạo vòng chờ.
 
@@ -252,10 +258,12 @@ Gateway đã chặn `/api/*/internal` và `/api/*/internal/**`, nên cấu hình
 **Quyết định:** `ReservationSweepService.runOnce(now)`, cách mẫu `OrderExpiryService`:
 
 1. Lấy một trang tối đa 50 lượt `RESERVED` có `expires_at <= now − ân hạn`, theo khóa `(expires_at, id)`, bắt đầu sau phần tử cuối của trang trước. Dùng chỉ mục sẵn có `idx_flash_sale_reservations_expiring`.
-2. Hỏi order-service một lần cho cả trang, **ngoài** giao dịch. Không hỏi được: dừng lượt, không đổi gì.
-3. Xử lý từng lượt trong giao dịch riêng: có đơn chưa hủy thì đổi như D233; đơn đã hủy hoặc không có đơn thì hoàn kho như D234.
-4. Lỗi ở một lượt: ghi nhật ký, đi tiếp lượt sau. Redis không dùng được: dừng lượt.
-5. Lặp tới khi hết trang.
+2. Hỏi order-service một lần cho cả trang, **ngoài** giao dịch. Kết quả có một câu trả lời cho mỗi mã và một cờ "có hỏi tới được". Không hỏi tới được thì mọi câu trả lời là `UNKNOWN`.
+3. Xử lý từng câu trả lời, mỗi lượt giữ một giao dịch riêng. `UNKNOWN`: không đổi gì. Trả lời được: có đơn chưa hủy thì đổi như D233; đơn đã hủy hoặc không có đơn thì hoàn kho như D234. Cùng điều kiện mã đơn: lượt giữ đã gắn đơn khác thì không đổi, có cảnh báo.
+4. Lỗi ở một lượt: ghi nhật ký, đi tiếp lượt sau. Redis hoặc cơ sở dữ liệu không dùng được: dừng lượt.
+5. Xử lý **hết** câu trả lời của trang rồi mới xét cờ: không hỏi tới được thì dừng lượt, ngược lại sang trang sau, tới khi hết trang.
+
+Cờ chỉ được xét sau khi xử lý trang. Nếu dừng ngay khi thấy cờ thì câu trả lời của trang không được dùng tới, và đột biến J2 (lỗi khi hỏi thành "không có đơn") sẽ sống sót.
 
 **Lý do:** đi theo khóa nên các lượt lỗi vĩnh viễn ở đầu danh sách không chặn các lượt phía sau. Hai bản cùng chạy sẽ hỏi trùng nhưng chỉ một bên đổi được trạng thái.
 
@@ -359,7 +367,7 @@ Không ghi 0 thay cho khóa đã mất, vì `redis_remaining` phải là số đ
 
 **Lý do:** mỗi tác vụ dùng `fixedDelay` nên chiếm tối đa một luồng. Đủ luồng cho mọi tác vụ thì không tác vụ nào phải chờ tác vụ khác, kể cả khi Redis hoặc order-service chậm. Pool kết nối 30 vẫn đủ: 20 cho Bulkhead mua, 3 cho bên nhận, 5 cho bộ lập lịch.
 
-Test: đếm số phương thức `@Scheduled` trong ngữ cảnh và khẳng định không lớn hơn cỡ pool; chặn job dự phòng bằng máy chủ giả không trả lời, rồi kiểm phiên vẫn mở đúng nhịp.
+Test: quét lớp của mã chính để đếm phương thức `@Scheduled` (hết P2 là 4, hết P3 là 5) và khẳng định không lớn hơn cỡ pool; không đếm trong ngữ cảnh, vì profile test tắt mọi bộ lập lịch nên sẽ ra 0; chặn job dự phòng bằng máy chủ giả không trả lời, rồi kiểm phiên vẫn mở đúng nhịp.
 
 **Đã loại:** bean `TaskScheduler` thứ hai (Boot sẽ thôi tạo bộ lập lịch mặc định, dễ làm các tác vụ cũ đổi hành vi); luồng ảo cho bộ lập lịch (đổi cách chạy của tác vụ cũ, chưa kiểm).
 
@@ -382,25 +390,32 @@ Test: đếm số phương thức `@Scheduled` trong ngữ cảnh và khẳng đ
 **Hai mức:**
 
 - **Test nghiệp vụ** gọi thẳng lớp xử lý với PostgreSQL và Redis thật, đồng hồ giả, không cần Kafka. Phần lớn kịch bản nằm ở đây.
-- **Test qua Kafka thật** chỉ kiểm phần nối: nhóm, thử lại, topic thông điệp hỏng, đọc từ đầu topic. Mỗi service có ít lớp loại này và dùng chung container.
+- **Test qua Kafka thật** chỉ kiểm phần nối: nhóm, thử lại, topic thông điệp hỏng, đọc từ đầu topic. Mỗi service có ít lớp loại này. Lớp mới bật bộ nghe thì dùng **container Kafka riêng** và `@DirtiesContext`, container đóng sau lớp đó: các ngữ cảnh Spring trong một module cùng nhóm bên nhận, nên dùng chung một Kafka sẽ giành partition của nhau.
 
 **Tách test nặng:** nhãn JUnit `concurrency` (đã có từ 014) cho test đồng thời và nhãn `kafka` cho test qua broker. Trong lúc làm chỉ chạy nhóm cần thiết. Ở cổng của Phase chạy đủ, **từng module một**, vì 014 đã thấy chạy hai module cùng lúc gây test chập chờn. Test chờ theo điều kiện với giới hạn rộng, không khẳng định thời gian ngắn; đồng hồ giả lo phần hạn.
 
 **Hai bản service:** dựng hai bộ đối tượng xử lý trong một JVM trên cùng cơ sở dữ liệu và Redis, theo mẫu `PurchaseTwoInstancesTest`.
 
-**Gây lỗi:** `TcpRelay` cho Redis đứt hoặc mất phản hồi; máy chủ HTTP giả cho order-service và restaurant-service (503, treo, 404, thiếu mã, trạng thái lạ); trigger cơ sở dữ liệu cho lỗi lúc commit.
+**Gây lỗi:** `TcpRelay` cho Redis đứt hoặc mất phản hồi, và cho PostgreSQL bị chặn rồi mở lại (thêm `block()`, `unblock()`); container Redis riêng, tạm dừng rồi chạy tiếp, cho ca không lấy được mã đơn; máy chủ HTTP giả cho order-service và restaurant-service (503, treo, 404, thiếu mã, trạng thái lạ); trigger cơ sở dữ liệu cho lỗi lúc commit.
 
 **Đột biến:** bảng ở [plan.md](plan.md) mục "Đột biến".
 
-## D244. PostgreSQL ngừng lúc xử lý sự kiện (cần sinh viên quyết)
+## D244. PostgreSQL ngừng lúc xử lý sự kiện (đã duyệt 2026-12-25)
 
-**Vấn đề:** theo FR-209, mọi lỗi ngoài Redis chỉ được thử 3 lần. Nếu PostgreSQL của flashsale-service ngừng lâu hơn khoảng 11 giây (3 lần chờ kết nối 3 giây và 2 lần nghỉ 1 giây), `OrderCancelled` vào topic thông điệp hỏng. Lượt giữ đang `ORDERED` sẽ **không bao giờ** được hoàn kho: job dự phòng chỉ xét `RESERVED`, và 015 không có công cụ phát lại. Đối soát cũng không báo, vì Redis và cơ sở dữ liệu vẫn khớp nhau.
+**Vấn đề:** nếu mọi lỗi ngoài Redis chỉ được thử 3 lần, và PostgreSQL của flashsale-service ngừng lâu hơn khoảng 11 giây (3 lần chờ kết nối 3 giây và 2 lần nghỉ 1 giây), thì `OrderCancelled` vào topic thông điệp hỏng. Khi đó lượt giữ đang `ORDERED` sẽ **không bao giờ** được hoàn kho: job dự phòng chỉ xét `RESERVED`, và 015 không có công cụ phát lại. Đối soát cũng không báo, vì Redis và cơ sở dữ liệu vẫn khớp nhau.
 
 `OrderCreated` bị mất theo cách này thì không sao: job dự phòng tự gắn lại đơn. Ở order-service, `FlashSaleReserved` bị mất thì job dự phòng hoàn kho; khách mất lượt mua nhưng suất không mất.
 
-**Đề xuất:** ở **bên nhận của flashsale-service**, coi mất kết nối cơ sở dữ liệu như Redis mất kết nối: chờ 3 giây, không giới hạn số lần. Chỉ tính các lỗi không lấy được kết nối hoặc SQLState nhóm `08` và `57P`. Cần thêm một câu vào FR-209 và khoảng 1 task.
+**Quyết định:** ở **bên nhận của flashsale-service**, mất kết nối cơ sở dữ liệu được xử lý như Redis mất kết nối: chờ 3 giây, thử lại không giới hạn, không vào topic thông điệp hỏng. Áp cho mọi loại sự kiện của bên nhận này. Nhận biết bằng một trong hai dấu hiệu:
 
-**Mặc định nếu không duyệt:** làm đúng spec hiện tại, ghi thành hạn chế.
+- không lấy được kết nối hoặc không mở được giao dịch, kể cả khi pool cạn;
+- SQLState trong chuỗi nguyên nhân thuộc nhóm `08` hoặc `57P`.
+
+Mất kết nối đúng lúc commit thì không biết giao dịch đã ghi hay chưa. Thử lại vẫn an toàn: nếu đã ghi thì dấu đã xử lý chặn lần sau; nếu chưa ghi thì làm lại từ đầu, và Redis theo A10.
+
+FR-209 và A12 đã sửa theo. Bên nhận của order-service **không đổi** (vẫn theo FR-111), vì mất `FlashSaleReserved` ở đó không làm mất suất.
+
+**Đã loại:** giữ mức 3 lần (mất suất mà không có cảnh báo); mở rộng job dự phòng sang lượt `ORDERED` (phải hỏi order-service về mọi đơn đang chạy ở mỗi nhịp).
 
 ## D245. Việc cố ý không làm ở 015
 

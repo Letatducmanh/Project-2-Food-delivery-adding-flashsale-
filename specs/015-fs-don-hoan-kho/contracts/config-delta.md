@@ -23,7 +23,7 @@ Lỗi khác dùng lại `app.consumer.retry` (`1s`, `3`). Các khóa đang có k
 |---|---|---|---|
 | `app.consumer.retry.interval` | | `1s` | ≥ 0 |
 | `app.consumer.retry.max-attempts` | | `3` | ≥ 1 |
-| `app.flashsale.release.redis-retry-interval` | `FLASHSALE_RELEASE_RETRY_INTERVAL` | `3s` | > 0 |
+| `app.flashsale.order-events.dependency-retry-interval` | `FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL` | `3s`, dùng chung khi Redis hoặc cơ sở dữ liệu không dùng được | > 0 |
 | `app.flashsale.sweep.enabled` | | `true` | |
 | `app.flashsale.sweep.interval` | `FLASHSALE_SWEEP_INTERVAL` | `10s` | > 0 |
 | `app.flashsale.sweep.grace` | `FLASHSALE_SWEEP_GRACE` | `30s` | ≥ 20 giây |
@@ -34,7 +34,7 @@ Lỗi khác dùng lại `app.consumer.retry` (`1s`, `3`). Các khóa đang có k
 | `app.flashsale.reconcile.batch-size` (P3) | | `10` | ≥ 1 |
 | `spring.task.scheduling.pool.size` | | `5` (trước là 2) | |
 
-Thêm khối `spring.kafka.consumer` (`group-id: flashsale-service`, `auto-offset-reset: earliest`, hai bộ giải mã chuỗi), `spring.kafka.listener` (`ack-mode: record`, `concurrency: 3`), và client Feign `order-service` (nối 1000 ms, đọc 2000 ms).
+Thêm khối `spring.kafka.consumer` (`group-id: flashsale-service`, `auto-offset-reset: earliest`, hai bộ giải mã chuỗi), `spring.kafka.listener` (`ack-mode: record`, `concurrency: 3`), và client Feign `order-service` (nối 1000 ms, đọc 2000 ms). Không khai `resilience4j.circuitbreaker.instances`: client mới dùng cấu hình `default` đang có.
 
 ## 3. Profile test
 

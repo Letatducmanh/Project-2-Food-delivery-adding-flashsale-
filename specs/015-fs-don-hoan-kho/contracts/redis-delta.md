@@ -4,7 +4,7 @@ Căn cứ: [research.md](../research.md) D234, D239. Nội dung ba script không
 
 ## 1. `specs/014-fs-giu-suat/contracts/redis-scripts.md`
 
-- **Mục 3:** `ROLLBACK` có thêm bên gọi thứ hai là `ReservationReleaser` (hoàn kho). Bên gọi phải vừa chuyển được lượt giữ sang `RELEASED` trong giao dịch **đang mở**, và truyền đúng `quantity`, `customer_id` của lượt giữ đó. `NOT_BUYER` và `STOCK_GONE` là kết quả bình thường.
+- **Mục 3:** `ROLLBACK` có thêm bên gọi thứ hai là `ReservationReleaser` (hoàn kho). Bên gọi phải vừa chuyển được lượt giữ sang `RELEASED` trong giao dịch **đang mở** (lượt giữ gắn với đơn khác thì không chuyển được, nên không gọi), và truyền đúng `quantity`, `customer_id` của lượt giữ đó. `NOT_BUYER` và `STOCK_GONE` là kết quả bình thường.
 - **Mục 4:** 015 đọc `fs:stock` để đối soát và xóa sớm khóa của phiên khớp. Vẫn không thêm khóa nào.
 
 ## 2. `specs/013-fs-phien/contracts/redis-keys.md`

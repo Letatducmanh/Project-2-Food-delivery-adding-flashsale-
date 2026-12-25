@@ -1,6 +1,6 @@
 # Mô hình dữ liệu 015
 
-Nguồn chuẩn cấu trúc bảng là `database/<service>/V*.sql`. order-service **không có migration mới**. flashsale-service có `V2` thêm một cột, chờ duyệt SQL ở [research.md](research.md) D238.
+Nguồn chuẩn cấu trúc bảng là `database/<service>/V*.sql`. order-service **không có migration mới**. flashsale-service có `V2` thêm một cột (đã duyệt, tạo ở P3), SQL ở [research.md](research.md) D238.
 
 ## 1. `orders`, `order_items`, `order_status_history` (order-service, `V1`)
 
@@ -33,7 +33,7 @@ Nguồn chuẩn cấu trúc bảng là `database/<service>/V*.sql`. order-servic
       └────────────────► RELEASED ◄─────────────┘
 ```
 
-`RELEASED` và `COMPLETED` là trạng thái cuối.
+`RELEASED` và `COMPLETED` là trạng thái cuối. Mọi bước chuyển đòi `order_id` còn trống hoặc trùng mã đơn đang xử lý, kiểm ngay trong câu `UPDATE`.
 
 | Bước | `order_id` | Cột giờ | `release_reason` |
 |---|---|---|---|
