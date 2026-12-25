@@ -18,9 +18,9 @@ import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 /**
- * Sự kiện chờ phát (Transactional Outbox), bảng {@code outbox_events} (sao từ order-service). Ở tính năng 013 chỉ
- * {@code INSERT} ở trạng thái {@code PENDING}: KHÔNG có bộ phát lên Kafka (thuộc tính năng 014; contracts/flashsale-events.md,
- * research.md D199).
+ * Sự kiện chờ phát (Transactional Outbox), bảng {@code outbox_events} (sao từ order-service). Entity này chỉ
+ * dùng để {@code INSERT} ở trạng thái {@code PENDING} (013, research.md D199); bộ phát của 014 đọc và cập nhật dòng bằng JDBC
+ * ({@link OutboxRelayRepository}).
  */
 @Entity
 @Table(name = "outbox_events")

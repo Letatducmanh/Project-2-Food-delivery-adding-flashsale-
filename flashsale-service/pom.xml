@@ -12,9 +12,9 @@
 	<name>flashsale-service</name>
 	<description>Phiên Flash Sale, đăng ký và duyệt món, tự mở và đóng phiên (tính năng 013)</description>
 
-	<!-- Tính năng 013 (research.md D189): cùng khai báo với order-service, bỏ các thư viện sự kiện (013 chỉ ghi outbox,
-	     không phát và không nhận sự kiện). Mọi phiên bản theo BOM Spring Boot
-	     4.1.2 và Spring Cloud 2025.1.4, không ghi phiên bản ở đây. -->
+	<!-- Tính năng 013 (research.md D189): cùng khai báo với order-service, bỏ khung bên nhận sự kiện. Tính năng 014 thêm
+	     Kafka cho bộ phát outbox. Mọi phiên bản theo BOM Spring Boot 4.1.2 và Spring Cloud 2025.1.4, không ghi phiên bản
+	     ở đây. -->
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -70,6 +70,12 @@
 			<groupId>io.github.resilience4j</groupId>
 			<artifactId>resilience4j-bulkhead</artifactId>
 		</dependency>
+		<!-- Tính năng 014 (research.md D215, D220): bộ phát outbox lên Kafka. spring-kafka 4.1.2, kafka-clients 4.2.2 theo
+		     BOM của Boot 4.1.2. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
 		<!-- Không có spring-boot-starter-security (danh tính đọc từ header do Gateway gắn), không có WebClient/webflux. -->
 
 		<dependency>
@@ -110,6 +116,12 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- Kafka 4.3.1 thật cho test của bộ phát (D220); KHÔNG dùng spring-boot-starter-kafka-test. -->
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-kafka</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

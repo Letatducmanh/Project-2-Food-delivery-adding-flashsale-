@@ -7,9 +7,9 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Phiên Flash Sale, đăng ký và duyệt món, tự mở và đóng phiên (tính năng 013). Service không giải mã token: danh tính đến
- * từ header do api-gateway gắn. Thay đổi trạng thái chỉ nằm trong database của service này; sự kiện {@code
- * FlashSaleSessionStarted} chỉ được GHI vào bảng outbox (bộ phát lên Kafka thuộc tính năng 014). Đọc thông tin quán và
+ * Phiên Flash Sale, đăng ký và duyệt món, tự mở và đóng phiên (tính năng 013), giữ suất (014). Service không giải mã token: danh tính đến
+ * từ header do api-gateway gắn. Thay đổi trạng thái chỉ nằm trong database của service này; sự kiện được ghi vào
+ * bảng outbox trong cùng giao dịch rồi bộ phát ({@code OutboxPublisher}, 014) đưa lên Kafka. Đọc thông tin quán và
  * món của restaurant-service qua OpenFeign có Circuit Breaker và Bulkhead (research.md D193); không ghi sang service khác.
  */
 @SpringBootApplication

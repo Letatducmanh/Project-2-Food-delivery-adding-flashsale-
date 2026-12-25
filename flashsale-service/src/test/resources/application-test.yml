@@ -5,12 +5,20 @@ spring:
     hikari:
       # Mỗi ngữ cảnh test giữ pool riêng tới hết JVM; pool nhỏ để không vượt max_connections=300 của container test
       maximum-pool-size: 10
+  kafka:
+    admin:
+      # Ngữ cảnh thường không có Kafka: không tạo topic lúc khởi động. Test của bộ phát tự bật lại
+      auto-create: false
 
 eureka:
   client:
     enabled: false
 
 app:
+  outbox:
+    publisher:
+      # Test của bộ phát gọi OutboxRelay.runOnce() trực tiếp, hoặc tự bật bộ lập lịch
+      enabled: false
   flashsale:
     lifecycle:
       # Test gọi LifecycleService.runOnce(Instant) trực tiếp với MutableClock; LifecycleSchedulerTest tự bật lại

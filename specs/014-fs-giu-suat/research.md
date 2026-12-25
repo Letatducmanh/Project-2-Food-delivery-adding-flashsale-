@@ -225,6 +225,8 @@ SELECT … FROM flash_sale_reservations WHERE id = :reservationId;  -- câu mớ
         status-code: TOO_MANY_REQUESTS
 ```
 
+*(Cập nhật 2026-12-25: hai ngưỡng nay đọc qua `app.gateway.purchase-limit`, xem D223. Tên biến và mặc định không đổi.)*
+
 - **Bucket riêng đã được xác nhận từ mã thật:** khóa Redis của bộ giới hạn có dạng `request_rate_limiter.{<routeId>.<khóa>}.tokens` (`RateLimitTest.counterLivesInRedisUnderRouteAndUserKey`: `{order-service.user:rl-redis}`), tức **có mã route**; route mua có mã riêng nên bucket riêng với route `flashsale-service` dù dùng chung `principalOrIpKeyResolver`. Không cần resolver mới. (Đã kiểm lại chuỗi `request_rate_limiter.{` trong `RedisRateLimiter.class` của `spring-cloud-gateway-server-webflux-5.0.4`.)
 - Giới hạn 2/giây, dồn 5 theo yêu cầu (e); hai giá trị lấy từ biến môi trường (FR-401). Script giới hạn của Gateway tính theo giây nguyên (ghi chú của `RateLimitTest`), nên trần đo được ≤ `burst + rate × (số ranh giới giây + 1)`.
 - Chỉ `POST` ở đúng đường này vào route chặt; mọi phương thức/đường khác của flashsale-service vẫn qua route chung 10/20. 16KB đủ cho thân (thông tin giao dưới 1KB) và chặn thân lớn.
@@ -330,6 +332,35 @@ Cùng lúc *(ĐÃ DUYỆT)*: `spring.datasource.hikari.maximum-pool-size` = `${F
 ## D222. Việc cố ý không làm ở 014
 
 Tạo đơn từ `FlashSaleReserved`, nhận `flashsale-events`, hoàn kho, job lượt giữ quá hạn, chuyển `ORDERED`, đối soát, xóa khóa khi đóng phiên (015); gỡ món UC35.3; giao diện (016); k6; notification-service; khóa chống trùng `Idempotency-Key` (quyết định (d)); cơ chế dọn suất rò (quyết định (b)); module bộ phát dùng chung; migration `V2` (trừ khi D216 buộc); sửa `fs:item` hay script nạp của 013; gọi restaurant-service hay identity-service trên đường mua; `GET /reservations/{id}`.
+
+## D223. Kiểm ngưỡng giới hạn đường mua lúc Gateway khởi động (FR-201, FR-401)
+
+Ngày 2026-12-25, sinh viên chọn phương án A sau khi rà T092 (G3).
+
+**Quyết định:** thêm nhóm `app.gateway.purchase-limit` (`rate`, `burst`) vào `GatewayProperties`. Cần `rate` ≥ 1 và `burst` ≥ `rate`; sai thì Gateway không khởi động, lỗi nêu tên hai biến và giá trị nhận được. Route `flashsale-service-purchase` đọc `${app.gateway.purchase-limit.rate}` và `${app.gateway.purchase-limit.burst}`. Tên biến `FLASHSALE_PURCHASE_RATE`, `FLASHSALE_PURCHASE_BURST` và mặc định 2, 5 giữ nguyên. Giới hạn chung 10/20 và các route khác không đổi.
+
+**Lý do:** trước thay đổi này, thư viện không chặn mọi giá trị sai. Hành vi đo được, mỗi giá trị một Gateway riêng, 40 lượt mua liên tiếp của một khách:
+
+| `rate`, `burst` | Trước D223 | Sau D223 |
+|---|---|---|
+| 2, 5 (mặc định, đối chứng) | chạy; 8 lượt qua trong 3,3 giây | chạy, vẫn giới hạn |
+| 0, 5 và -1, 5 | không khởi động: `BindValidationException` | không khởi động, lỗi nêu hai biến |
+| abc, 5 và 2, abc | không khởi động: `NumberFormatException` | không khởi động, lỗi nêu khóa bị sai và giá trị `abc` |
+| 2, -1 | không khởi động: `BurstCapacity(-1) must be greater than or equal than replenishRate(0)` | không khởi động, lỗi nêu hai biến |
+| **2, 0** | **vẫn chạy**; 0/40 lượt qua, không ai mua được | không khởi động, lỗi nêu hai biến |
+| **5, 4** | **vẫn chạy**; 8/40 lượt qua trong 1,3 giây, còn giới hạn nhưng chỉ khoảng 4 lượt mỗi giây | không khởi động, lỗi nêu hai biến |
+| **5, 2** | **vẫn chạy**; 40/40 lượt qua trong 1,6 giây, **mất hẳn giới hạn** | không khởi động, lỗi nêu hai biến |
+
+- **Vì sao `5, 2` mất giới hạn** (đọc từ `request_rate_limiter.lua` trong jar 5.0.4): script lưu số lượt còn lại với thời hạn `floor(burst / rate * 2)` giây và chỉ lưu khi thời hạn lớn hơn 0. `burst` nhỏ hơn nửa `rate` thì thời hạn bằng 0, Redis không lưu gì và yêu cầu nào cũng thấy đủ lượt.
+- **Vì sao thư viện không chặn lúc khởi động** (**suy đoán**, chưa đọc mã lớp cấu hình của thư viện): lỗi của ca `2, -1` ghi `replenishRate(0)` dù `rate` là 2, nên có thể thư viện kiểm `burst` khi `rate` chưa được nạp.
+- Giá trị không phải số bị chặn khi đọc cấu hình, trước phép kiểm của nhóm, nên lỗi chỉ nêu khóa bị sai.
+
+**Phương án đã loại:**
+
+- **B, một bean riêng kiểm cấu hình của route lúc khởi động:** thêm một lớp, trong khi `GatewayProperties` đã là chỗ của cấu hình riêng của cổng.
+- **C, không sửa mã, ghi thành hạn chế:** trái FR-401 (giá trị sai phải làm service không khởi động); cấu hình nhầm sẽ mất giới hạn mà không có cảnh báo.
+
+**Kiểm:** `PurchaseRateLimitConfigTest` (kết quả đỏ, xanh ở T092).
 
 ---
 

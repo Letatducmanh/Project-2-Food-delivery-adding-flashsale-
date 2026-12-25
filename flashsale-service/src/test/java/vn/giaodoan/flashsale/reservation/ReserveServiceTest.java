@@ -210,6 +210,24 @@ class ReserveServiceTest extends FlashSaleIntegrationTest {
                 .containsExactly(stateOfA.stock(), stateOfA.buyers(), stateOfA.soldQuantity());
     }
 
+    /** Giá trong Redis lệch cơ sở dữ liệu (Edge Cases): phản hồi, lượt giữ và sự kiện đều theo cơ sở dữ liệu. */
+    @Test
+    void thePriceAlwaysComesFromTheDatabaseEvenWhenRedisDisagrees() {
+        redis.opsForHash().put("fs:item:" + itemA, "salePrice", "11111");
+        redis.opsForHash().put("fs:item:" + itemA, "originalPrice", "99999");
+        jdbc.update("UPDATE flash_sale_items SET sale_price = 27000, original_price = 45000 WHERE id = ?", itemA);
+
+        ReservationWriter.Reservation held = service.purchase(CUSTOMER, order(itemA, 2));
+
+        assertThat(held.unitPrice()).isEqualTo(27000);
+        assertThat(jdbc.queryForObject("SELECT unit_price FROM flash_sale_reservations WHERE item_id = ?", Long.class,
+                itemA)).isEqualTo(27000);
+        assertThat(jdbc.queryForMap("""
+                SELECT (payload ->> 'salePrice')::bigint AS sale, (payload ->> 'originalPrice')::bigint AS original
+                FROM outbox_events WHERE event_type = 'FlashSaleReserved'"""))
+                .containsEntry("sale", 27000L).containsEntry("original", 45000L);
+    }
+
     @Test
     void anItemThatWasNeverLoadedIsNotFoundWithoutAWarning() {
         jdbc.update("UPDATE flash_sale_sessions SET status = 'SCHEDULED' WHERE id = ?", session.id());

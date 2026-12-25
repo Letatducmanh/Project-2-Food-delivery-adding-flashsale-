@@ -362,7 +362,7 @@
   - `PurchaseTwoInstancesTest.raceBoth`: hai khẳng định "nhận một nửa" chuyển xuống sau `assertNoRollback` và `assertInvariants`, nội dung giữ nguyên. Đây đúng là thứ tự đã dùng ở vòng chẩn đoán L8 của T062.
   - `flashsale-service/src/test/java/vn/giaodoan/flashsale/support/FlashSaleIntegrationTest.java`: mở một kết nối Redis làm nóng riêng, giới hạn chờ 30 giây, ngay sau khi container chạy. `spring.data.redis.timeout` của service vẫn 500 ms.
   - Chạy lại `./mvnw -pl flashsale-service clean test`: 660 test, 0 trượt, 0 lỗi, 0 bỏ qua; Maven 7 phút 31 giây.
-  **Hạn chế**: lượt mua đầu tiên của service vừa khởi động có thể nhận `503 RESERVATION_UNAVAILABLE`, vì kết nối Redis đầu tiên của JVM test mất 784 đến 1276 ms, vượt giới hạn 500 ms. Chưa đo trên service thật; đo khi chạy Docker ở P3 (T089) và ghi vào mục hạn chế của T090.
+  **Hạn chế**: khi service khởi động lại giữa lúc một phiên đang `ACTIVE`, lượt mua đầu tiên có thể nhận `503 RESERVATION_UNAVAILABLE`, vì kết nối Redis đầu tiên của JVM test mất 784 đến 1276 ms, vượt giới hạn 500 ms. Luồng thường không gặp: bộ lập lịch đã nối Redis khi nạp suất, trước khi phiên mở. Chưa đo trên service thật, và smoke của T089 không đo được; ghi vào mục hạn chế của T090.
 
 ---
 
@@ -374,43 +374,113 @@
 
 ### Nối Kafka
 
-- [ ] T068 [US3] Sửa ba khẳng định đã duyệt trong `<ftest>/build/BuildWiringTest.java` đúng như plan.md: khối Compose có `kafka:` và `KAFKA_BOOTSTRAP_SERVERS: kafka:19092`; pom có `spring-boot-starter-kafka` và `testcontainers-kafka`, không ghim `kafka-clients`; `KafkaTemplate` có trên classpath; cập nhật Javadoc. Thấy đỏ. FR-405.
-- [ ] T069 [US3] Thêm `spring-boot-starter-kafka` và `testcontainers-kafka` (test) vào `flashsale-service/pom.xml`, **không ghi phiên bản** (BOM); sửa chú thích cũ nói không có Kafka. Chạy `dependency:tree`, đối chiếu `spring-kafka` 4.1.2, `kafka-clients` 4.2.2, `testcontainers-kafka` 2.0.5; lệch thì **dừng và hỏi**. FR-403.
-- [ ] T070 [US3] Thêm `spring.kafka` và `app.outbox.publisher` vào `<fres>/application.yml` (sao từ order-service, bỏ `consumer` và `listener`); thêm `spring.kafka.admin.auto-create: false` và `app.outbox.publisher.enabled: false` vào `<ftres>/application-test.yml` (đã duyệt). Mọi test cũ vẫn xanh khi không có Kafka.
-- [ ] T071 [US3] Sửa khối `flashsale-service` của `docker-compose.yml` theo contracts/config-delta.md mục 2: `depends_on` `kafka` `service_healthy`, `KAFKA_BOOTSTRAP_SERVERS`, `FLASHSALE_RESERVATION_HOLD`, `FLASHSALE_PURCHASE_MAX_CONCURRENT`, `FLASHSALE_READBACK_LOCK_TIMEOUT`, `FLASHSALE_DB_POOL_SIZE`; vẫn không `ports:`; sửa chú thích đầu khối. T068 xanh. FR-404.
+- [X] T068 [US3] Sửa ba khẳng định đã duyệt trong `<ftest>/build/BuildWiringTest.java` đúng như plan.md: khối Compose có `kafka:` và `KAFKA_BOOTSTRAP_SERVERS: kafka:19092`; pom có `spring-boot-starter-kafka` và `testcontainers-kafka`, không ghim `kafka-clients`; `KafkaTemplate` có trên classpath; cập nhật Javadoc. Thấy đỏ. FR-405.
+  Kết quả (25/12): đỏ 3/4 bằng khẳng định: `composeServiceFollowsD188`, `modulePomDeclaresKafkaStarterAndTestcontainers`, `kafkaTemplateIsOnTheClasspath`.
+- [X] T069 [US3] Thêm `spring-boot-starter-kafka` và `testcontainers-kafka` (test) vào `flashsale-service/pom.xml`, **không ghi phiên bản** (BOM); sửa chú thích cũ nói không có Kafka. Chạy `dependency:tree`, đối chiếu `spring-kafka` 4.1.2, `kafka-clients` 4.2.2, `testcontainers-kafka` 2.0.5; lệch thì **dừng và hỏi**. FR-403.
+  Kết quả (25/12): `spring-boot-starter-kafka` 4.1.2, `spring-kafka` 4.1.2, `kafka-clients` 4.2.2, `testcontainers-kafka` 2.0.5: khớp dự kiến.
+- [X] T070 [US3] Thêm `spring.kafka` và `app.outbox.publisher` vào `<fres>/application.yml` (sao từ order-service, bỏ `consumer` và `listener`); thêm `spring.kafka.admin.auto-create: false` và `app.outbox.publisher.enabled: false` vào `<ftres>/application-test.yml` (đã duyệt). Mọi test cũ vẫn xanh khi không có Kafka.
+  Kết quả (25/12): đã thêm. Test cũ xanh khi không có Kafka (xem T088).
+- [X] T071 [US3] Sửa khối `flashsale-service` của `docker-compose.yml` theo contracts/config-delta.md mục 2: `depends_on` `kafka` `service_healthy`, `KAFKA_BOOTSTRAP_SERVERS`, `FLASHSALE_RESERVATION_HOLD`, `FLASHSALE_PURCHASE_MAX_CONCURRENT`, `FLASHSALE_READBACK_LOCK_TIMEOUT`, `FLASHSALE_DB_POOL_SIZE`; vẫn không `ports:`; sửa chú thích đầu khối. T068 xanh. FR-404.
+  Kết quả (25/12): `BuildWiringTest` 4/4 xanh; `docker compose --profile gateway config -q` không lỗi. Chưa dựng lại container.
 
 ### Bộ phát
 
-- [ ] T072 [US3] Tạo `<ftest>/support/KafkaTestSupport.java` và `<ftest>/support/OutboxKafkaIntegrationTest.java` (sao mẫu cùng tên ở `<otest>/support`), image `apache/kafka:4.3.1`; container riêng cho lớp cần `pause`.
-- [ ] T073 [P] [US3] Viết `<ftest>/outbox/SendFailureClassifierTest.java` và `<ftest>/outbox/OutboxPropertiesTest.java` (sao mẫu từ order-service và payment-service). FR-302, FR-401.
-- [ ] T074 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherTest.java`: khóa = `aggregate_id`, giá trị tương đương `payload`; `SENT` và `sent_at` chỉ sau khi Kafka xác nhận; đánh dấu `SENT` lỗi thì gửi lại; dòng sau cùng khóa không vượt dòng trước chưa `SENT`; dòng `FlashSaleSessionStarted` `PENDING` cũ được phát như mọi dòng. US3-1, US3-4, US3-5, US3-8, FR-307.
-- [ ] T075 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherMessageErrorTest.java`: lỗi thông điệp tăng `retry_count`, `last_error` ≤ 500 ký tự, tới 10 lần thì `FAILED`; dòng khác vẫn phát; nhật ký có mã dòng, loại, mã tổng hợp, lỗi. **Quét toàn bộ nhật ký, gồm cả logger của Spring Kafka**, với payload có tên, điện thoại, địa chỉ, chỉ dẫn đánh dấu: không có giá trị đánh dấu nào, và không có chuỗi `payload=` hay `"dishId"` (Spring Kafka chỉ in 100 ký tự đầu nên chỉ tìm giá trị đánh dấu là chưa đủ). Thêm ca lượt phát hỏng vì cơ sở dữ liệu từ chối `UPDATE` với thông báo chứa cả dòng: nhật ký chỉ có tên lớp lỗi. US3-3, US3-9, FR-113, FR-308, SC-009.
-- [ ] T076 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherKafkaDownTest.java`: Kafka `pause` thì dòng giữ `PENDING`, `retry_count` không tăng; `unpause` thì phát hết, 0 mất, trong 10 giây. Quét nhật ký **trong lúc Kafka ngừng** như T075: không giá trị đánh dấu, không `payload=`, không `"dishId"`. US3-2, FR-303, FR-308, SC-007, SC-009.
-- [ ] T077 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherConcurrencyTest.java`: hai bộ phát cùng chạy, mỗi dòng được một bản nhận trong một lượt, không chờ nhau. US3-6, FR-304.
-- [ ] T078 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherStartupTest.java`: service khởi động khi không có Kafka; job chạy theo lịch và tắt được bằng cấu hình; topic `flashsale-events` có 3 partition khi Kafka chạy. FR-305, FR-306.
-- [ ] T079 [US3] Tạo `<fmain>/config/OutboxProperties.java`, `<fmain>/config/KafkaTopicConfig.java`, `<fmain>/outbox/SendFailureClassifier.java` (sao mẫu order-service) và `<fmain>/config/KafkaProducerConfig.java` (**mới**: bean `ProducerListener` là `LoggingProducerListener` với `setIncludeContents(false)`, D215). T073 xanh.
-- [ ] T080 [US3] Tạo `<fmain>/outbox/OutboxRelayRepository.java`, `<fmain>/outbox/OutboxRelay.java`, `<fmain>/outbox/OutboxPublisher.java` (sao mẫu, giữ nguyên thuật toán và SQL). **Nhật ký không sao nguyên** (D215): `OutboxPublisher` chỉ ghi tên lớp ngoại lệ, không truyền đối tượng ngoại lệ; dùng "mã tổng hợp" thay cho "đơn"; trỏ `specs/014-fs-giu-suat/quickstart.md` mục 7. T074 đến T078 xanh. FR-301, FR-308.
-- [ ] T081 [US3] Viết `<ftest>/reservation/PurchaseToKafkaTest.java`: mua qua API rồi nhận **đúng một** thông điệp `FlashSaleReserved` khóa = mã giữ chỗ, khớp hợp đồng; Kafka `pause` thì mua vẫn `201` và không bước nào của yêu cầu gọi Kafka; `unpause` thì sự kiện tới và dòng `SENT`. US3-2, SC-007, SC-008.
+- [X] T072 [US3] Tạo `<ftest>/support/KafkaTestSupport.java` và `<ftest>/support/OutboxKafkaIntegrationTest.java` (sao mẫu cùng tên ở `<otest>/support`), image `apache/kafka:4.3.1`; container riêng cho lớp cần `pause`.
+  Kết quả (25/12): đã tạo. Thêm hai lớp hỗ trợ ngoài danh sách: `support/OutboxFixtures.java` (chèn dòng outbox với dữ liệu đánh dấu) và `support/LogCapture.java` (quét nhật ký). `OutboxPublisherKafkaDownTest` và `PurchaseToKafkaTest` dùng chung một container Kafka được tạm dừng, tách khỏi container của các lớp còn lại.
+- [X] T073 [P] [US3] Viết `<ftest>/outbox/SendFailureClassifierTest.java` và `<ftest>/outbox/OutboxPropertiesTest.java` (sao mẫu từ order-service và payment-service). FR-302, FR-401.
+  Kết quả (25/12): với khung rỗng, T073 đến T078 đỏ 35/38 ca, đều bằng khẳng định. Ba ca xanh ngay từ đầu: `theDefaultsAreTheAgreedValues`, `thePublisherCanBeSwitchedOff`, `theServiceStartsSellsAndKeepsTheEventPending`.
+- [X] T074 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherTest.java`: khóa = `aggregate_id`, giá trị tương đương `payload`; `SENT` và `sent_at` chỉ sau khi Kafka xác nhận; đánh dấu `SENT` lỗi thì gửi lại; dòng sau cùng khóa không vượt dòng trước chưa `SENT`; dòng `FlashSaleSessionStarted` `PENDING` cũ được phát như mọi dòng. US3-1, US3-4, US3-5, US3-8, FR-307.
+  Kết quả (25/12): đỏ trước (xem T073), xanh sau T080: 5/5.
+- [X] T075 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherMessageErrorTest.java`: lỗi thông điệp tăng `retry_count`, `last_error` ≤ 500 ký tự, tới 10 lần thì `FAILED`; dòng khác vẫn phát; nhật ký có mã dòng, loại, mã tổng hợp, lỗi. **Quét toàn bộ nhật ký, gồm cả logger của Spring Kafka**, với payload có tên, điện thoại, địa chỉ, chỉ dẫn đánh dấu: không có giá trị đánh dấu nào, và không có chuỗi `payload=` hay `"dishId"` (Spring Kafka chỉ in 100 ký tự đầu nên chỉ tìm giá trị đánh dấu là chưa đủ). Thêm ca lượt phát hỏng vì cơ sở dữ liệu từ chối `UPDATE` với thông báo chứa cả dòng: nhật ký chỉ có tên lớp lỗi. US3-3, US3-9, FR-113, FR-308, SC-009.
+  Kết quả (25/12): đỏ trước, xanh 3/3. Sau khi sao nguyên nhật ký của order-service, hai ca quét nhật ký vẫn đỏ vì Spring Kafka in `payload=`; xanh sau khi áp D215.
+- [X] T076 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherKafkaDownTest.java`: Kafka `pause` thì dòng giữ `PENDING`, `retry_count` không tăng; `unpause` thì phát hết, 0 mất, trong 10 giây. Quét nhật ký **trong lúc Kafka ngừng** như T075: không giá trị đánh dấu, không `payload=`, không `"dishId"`. US3-2, FR-303, FR-308, SC-007, SC-009.
+  Kết quả (25/12): đỏ trước, xanh 1/1. Với nhật ký sao nguyên, ca này cũng đỏ vì `payload=`. Test đặt `max-retries` bằng 2 và chạy 3 lượt khi Kafka ngừng, nên coi nhầm lỗi mạng là lỗi thông điệp sẽ thành `FAILED`. Mọi dòng `SENT` sau 175 ms kể từ khi Kafka chạy tiếp.
+- [X] T077 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherConcurrencyTest.java`: hai bộ phát cùng chạy, mỗi dòng được một bản nhận trong một lượt, không chờ nhau. US3-6, FR-304.
+  Kết quả (25/12): đỏ trước, xanh 2/2.
+- [X] T078 [P] [US3] Viết `<ftest>/outbox/OutboxPublisherStartupTest.java`: service khởi động khi không có Kafka; job chạy theo lịch và tắt được bằng cấu hình; topic `flashsale-events` có 3 partition khi Kafka chạy. FR-305, FR-306.
+  Kết quả (25/12): ca khởi động không có Kafka xanh ngay từ đầu (xem T073); các ca còn lại đỏ trước, xanh sau T080.
+- [X] T079 [US3] Tạo `<fmain>/config/OutboxProperties.java`, `<fmain>/config/KafkaTopicConfig.java`, `<fmain>/outbox/SendFailureClassifier.java` (sao mẫu order-service) và `<fmain>/config/KafkaProducerConfig.java` (**mới**: bean `ProducerListener` là `LoggingProducerListener` với `setIncludeContents(false)`, D215). T073 xanh.
+  Kết quả (25/12): đã tạo; T073 xanh.
+- [X] T080 [US3] Tạo `<fmain>/outbox/OutboxRelayRepository.java`, `<fmain>/outbox/OutboxRelay.java`, `<fmain>/outbox/OutboxPublisher.java` (sao mẫu, giữ nguyên thuật toán và SQL). **Nhật ký không sao nguyên** (D215): `OutboxPublisher` chỉ ghi tên lớp ngoại lệ, không truyền đối tượng ngoại lệ; dùng "mã tổng hợp" thay cho "đơn"; trỏ `specs/014-fs-giu-suat/quickstart.md` mục 7. T074 đến T078 xanh. FR-301, FR-308.
+  Kết quả (25/12): đã tạo; T074 đến T078 xanh. Sửa thêm chú thích cũ (nói 013 chưa có bộ phát) ở năm tệp: `FlashSaleServiceApplication`, `OutboxEvent`, `OutboxEventRepository`, `OutboxStatus`, `FlashSaleEventWriter`; không đổi mã.
+- [X] T081 [US3] Viết `<ftest>/reservation/PurchaseToKafkaTest.java`: mua qua API rồi nhận **đúng một** thông điệp `FlashSaleReserved` khóa = mã giữ chỗ, khớp hợp đồng; Kafka `pause` thì mua vẫn `201` và không bước nào của yêu cầu gọi Kafka; `unpause` thì sự kiện tới và dòng `SENT`. US3-2, SC-007, SC-008.
+  Kết quả (25/12): xanh. Viết sau mã chính nên chưa từng đỏ vì hành vi. Lần chạy đầu đỏ do lỗi của test: `verifyNoInteractions` đếm cả lời gọi lúc Spring khởi động; đã thêm `clearInvocations` trước lượt mua.
 
 ### Đột biến P3
 
-- [ ] T082 [US3] **ĐỘT BIẾN P1**: `<fmain>/outbox/OutboxRelay.java` đánh `SENT` trước khi Kafka xác nhận → `OutboxPublisherTest` hoặc `OutboxPublisherKafkaDownTest` đỏ.
-- [ ] T083 [US3] **ĐỘT BIẾN P2**: `<fmain>/outbox/SendFailureClassifier.java` coi mất kết nối là lỗi thông điệp → `OutboxPublisherKafkaDownTest` đỏ.
+- [X] T082 [US3] **ĐỘT BIẾN P1**: `<fmain>/outbox/OutboxRelay.java` đánh `SENT` trước khi Kafka xác nhận → `OutboxPublisherTest` hoặc `OutboxPublisherKafkaDownTest` đỏ.
+  Kết quả (25/12): đỏ 1/6, 0 lỗi: `OutboxPublisherKafkaDownTest.rowsStayPendingWithoutRetriesAndAreAllPublishedWithinTenSecondsAfterKafkaReturns` (mong `PENDING`, nhận `SENT`); hoàn nguyên, chạy lại xanh 6/6. `OutboxPublisherTest` vẫn xanh lúc đột biến.
+  - `OutboxRelay.java`: `c480430fcb9900ab2c79fa936e6f779c520976a1` → `67619a83cfe01491e14526723435a861b58ec94f` → `c480430fcb9900ab2c79fa936e6f779c520976a1`
+- [X] T083 [US3] **ĐỘT BIẾN P2**: `<fmain>/outbox/SendFailureClassifier.java` coi mất kết nối là lỗi thông điệp → `OutboxPublisherKafkaDownTest` đỏ.
+  Kết quả (25/12): đỏ 7/16, 0 lỗi: `OutboxPublisherKafkaDownTest.rowsStayPendingWithoutRetriesAndAreAllPublishedWithinTenSecondsAfterKafkaReturns` (`retry_count` mong 0, nhận 1); `SendFailureClassifierTest.retriableKafkaErrorsAreTemporaryEvenWhenWrapped` (6 ca); hoàn nguyên, chạy lại xanh 16/16.
+  - `SendFailureClassifier.java`: `94d14a7c1b84006b66645326b6af77ec281d10c0` → `331f166dfded8795439841fae123ee53c484d597` → `94d14a7c1b84006b66645326b6af77ec281d10c0`
 
 ### Đo, smoke, tài liệu
 
-- [ ] T084 Đo câu chọn lô của `<fmain>/outbox/OutboxRelayRepository.java` như D144 (200.000 dòng, 2.500 `PENDING`, `LIMIT 50`) trên PostgreSQL của Testcontainers; ghi kết quả vào `specs/014-fs-giu-suat/tasks.md`. **Trên 150 ms thì dừng và hỏi**, không tự thêm `V2`. D216.
-- [ ] T085 [P] Viết `scripts/smoke-014.ps1` theo quickstart.md mục 3 (mẫu `scripts/smoke-013.ps1`), hai món A và B với đúng số liệu ở đó: không mật khẩu hay token cứng, không in dữ liệu cá nhân, dùng phiên riêng và tự dọn. **Chỉ viết, chưa chạy.**
-- [ ] T086 [P] Thêm mục 14 "Tính năng 014" vào `docs/phien-ban-cong-nghe.md`: phiên bản thực từ `dependency:tree`. FR-403.
-- [ ] T087 [P] Viết `specs/014-fs-giu-suat/giai-thich-kiem-thu.md` (một trang): bảng truy vết yêu cầu → test → đột biến.
-- [ ] T088 Chạy toàn bộ test của repo (`.\mvnw.cmd test`), ghi số test và thời gian từng module vào `specs/014-fs-giu-suat/tasks.md`; test cũ chỉ đổi ở T004, T068, T070. SC-010.
-- [ ] T089 **Hỏi sinh viên** trước, rồi chạy `scripts/smoke-014.ps1` một lần ở chế độ Docker; xem topic `flashsale-events` trên Kafka UI (US3-7); đếm dòng `FlashSaleSessionStarted` `PENDING` trước và sau (US3-8). Ghi kết quả vào `specs/014-fs-giu-suat/tasks.md`. Sinh viên chưa đồng ý thì để trống.
-  Đo thêm: lượt mua đầu tiên ngay sau khi `flashsale-service` khởi động có nhận `503` không (hạn chế ghi ở T067).
-- [ ] T090 Viết `specs/014-fs-giu-suat/tinh-nang-014-ket-qua.md`: kết quả test, số đo, kết quả đột biến, bảng biến dạng đường (T027), và hạn chế: A10; D211 (quá `lock_timeout`); D212 (suất kẹt, và `ROLLBACK` gửi lại sau khi khách mua lại xóa nhầm lượt mới trên Redis); tối đa khoảng 5 giây đầu phiên khách có thể nhận "phiên chưa mở" vì bộ lập lịch quét mỗi 5 giây, và người khác có thể thấy hết suất tạm thời (D209; khi demo đặt `FLASHSALE_LIFECYCLE_INTERVAL=1s`); lượt giữ chưa được hoàn kho cho tới 015.
-  Thêm vào hạn chế: lượt mua đầu của service vừa khởi động (T067, số đo ở T089).
-- [ ] T091 Cập nhật `docs/tien-do-thiet-ke-csdl.md`: 014 đã xong gì, quyết định mới D205–D222, việc chuyển sang 015 (điều kiện bên nhận ở contracts/flashsale-reserved-event.md mục 4, FR-131).
-- [ ] T092 Rà yêu cầu: mỗi FR, SC, kịch bản của `specs/014-fs-giu-suat/spec.md` có test hoặc bằng chứng trong bảng của T087; thiếu thì bổ sung.
-- [ ] T093 **⏸ ĐIỂM DỪNG CUỐI**: so `git status` với T001 để bảo đảm không đụng tệp ngoài phạm vi; liệt kê tệp của P3 theo tên; báo sinh viên những task [SV] còn mở trong `specs/014-fs-giu-suat/tasks.md`. Commit gợi ý (khi được yêu cầu): `feat(014): bộ phát outbox Kafka cho flashsale-service, Compose, tài liệu (P3)`. Sau đó mới `/speckit-converge`.
+- [X] T084 Đo câu chọn lô của `<fmain>/outbox/OutboxRelayRepository.java` như D144 (200.000 dòng, 2.500 `PENDING`, `LIMIT 50`) trên PostgreSQL của Testcontainers; ghi kết quả vào `specs/014-fs-giu-suat/tasks.md`. **Trên 150 ms thì dừng và hỏi**, không tự thêm `V2`. D216.
+  Kết quả (25/12): **dưới ngưỡng 150 ms, không cần `V2`.** Container `postgres:16` tạm như D144 (không phải Testcontainers, đã xóa), bảng tạo từ `V1`, 200.000 dòng, 2.500 `PENDING`, `LIMIT 50`, `EXPLAIN (ANALYZE, BUFFERS)`, mỗi trường hợp 12 lần (nửa kế hoạch riêng, nửa kế hoạch chung).
+  - Mỗi dòng một khóa (như dữ liệu thật của 014, bảng 165 MB): 61,0 đến 90,3 ms. Mỗi khóa 2 đến 3 dòng `PENDING` (gần D144, bảng 151 MB): 56,6 đến 72,6 ms. Không còn dòng `PENDING`: dưới 0,5 ms.
+  - Kế hoạch: Nested Loop Anti Join, một lần `Seq Scan` toàn bảng lọc `status <> 'SENT'`, phía ngoài đọc `idx_outbox_events_pending`. Thời gian tăng theo số dòng `SENT` vì chúng không bị xóa.
+- [X] T085 [P] Viết `scripts/smoke-014.ps1` theo quickstart.md mục 3 (mẫu `scripts/smoke-013.ps1`), hai món A và B với đúng số liệu ở đó: không mật khẩu hay token cứng, không in dữ liệu cá nhân, dùng phiên riêng và tự dọn. **Chỉ viết, chưa chạy.**
+  Kết quả (25/12): đã viết, PowerShell phân tích cú pháp 0 lỗi. **Chưa chạy.** Bước dừng Kafka chỉ chạy khi có tham số `-StopKafka` (quickstart mục 3 đã ghi theo).
+- [X] T086 [P] Thêm mục 14 "Tính năng 014" vào `docs/phien-ban-cong-nghe.md`: phiên bản thực từ `dependency:tree`. FR-403.
+  Kết quả (25/12): đã thêm mục 14.
+- [X] T087 [P] Viết `specs/014-fs-giu-suat/giai-thich-kiem-thu.md` (một trang): bảng truy vết yêu cầu → test → đột biến.
+  Kết quả (25/12): đã viết.
+- [X] T088 Chạy toàn bộ test của repo (`.\mvnw.cmd test`), ghi số test và thời gian từng module vào `specs/014-fs-giu-suat/tasks.md`; test cũ chỉ đổi ở T004, T068, T070. SC-010.
+  Kết quả (25/12): `./mvnw -B -fae -T 2 clean test` (hai module cùng lúc), BUILD SUCCESS, 16 phút 27 giây. **5231 test, 0 trượt, 0 lỗi, 4 bỏ qua.** Thời gian dưới đây là thời gian module theo Maven, có tranh máy với module chạy cùng.
+
+  | Module | Test | Bỏ qua | Thời gian |
+  |---|---|---|---|
+  | `discovery-server` | 2 | 0 | 1:01 |
+  | `api-gateway` | 669 | 1 | 3:55 |
+  | `identity-service` | 174 | 0 | 1:16 |
+  | `restaurant-service` | 2424 | 0 | 8:07 |
+  | `order-service` | 621 | 0 | 6:00 |
+  | `event-consumer-common` | 18 | 0 | 0:35 |
+  | `payment-service` | 623 | 3 | 4:41 |
+  | `flashsale-service` | 700 | 0 | 6:19 |
+
+  `flashsale-service` từ 660 (T067) lên 700 test. Ở P3 chỉ hai tệp test cũ đổi: `BuildWiringTest.java` (T068) và `application-test.yml` (T070).
+
+- [X] T089 **Hỏi sinh viên** trước, rồi chạy `scripts/smoke-014.ps1` một lần ở chế độ Docker; xem topic `flashsale-events` trên Kafka UI (US3-7); đếm dòng `FlashSaleSessionStarted` `PENDING` trước và sau (US3-8). Ghi kết quả vào `specs/014-fs-giu-suat/tasks.md`. Sinh viên chưa đồng ý thì để trống.
+  Lượt mua đầu trong smoke **không** đo được hạn chế `503` ở T067: bộ lập lịch đã nối Redis khi nạp suất, trước khi phiên mở.
+  Kết quả phần US3-8 (25/12, smoke chưa chạy): dòng `FlashSaleSessionStarted` trước khi bản 014 chạy là 1 `PENDING`, 0 `SENT`; sau khi chạy là 0 `PENDING`, 1 `SENT`, `retry_count` 0. Topic `flashsale-events` có 3 partition và 1 thông điệp.
+  Kết quả smoke (25/12, **sinh viên chạy tay**, chế độ Docker, `-StopKafka`): 31 bước kiểm, 31 đạt, 0 trượt, 108 giây. Lần chạy trước đó dừng ở V1 vì nhập sai mật khẩu Admin (`401`), chưa tạo dữ liệu.
+  - Mua A 2 suất rồi 1 suất đều `201`; `fs:stock` của A = 0; `sold_quantity` của A, B = 3, 0 (trước bước dừng Kafka).
+  - Từ chối đúng mã: `ALREADY_RESERVED`, `LIMIT_EXCEEDED`, `SOLD_OUT`, `401`, `403`. 8 yêu cầu cùng lúc: 3 lần `429`, 5 lần `409`.
+  - Topic có 2 `FlashSaleReserved` và 1 `FlashSaleSessionStarted` của phiên thử (đếm trước bước dừng Kafka).
+  - Kafka dừng: mua B `201` (620 ms), dòng outbox `PENDING`, `retry_count` 0; bật lại: `SENT`, `retry_count` 0, sau 8,9 giây kể từ lệnh start.
+  - Nhật ký: 0 dấu hiệu lộ thông tin nhận hàng. Phiên thử đã dọn.
+  - Lượt mua đầu 521 ms: chỉ ghi nhận, không dùng để kết luận về hạn chế `503`.
+  - US3-7: sinh viên xem Kafka UI, thấy 5 thông điệp trên `flashsale-events`.
+- [X] T090 Viết `specs/014-fs-giu-suat/tinh-nang-014-ket-qua.md`: kết quả test, số đo, kết quả đột biến, bảng biến dạng đường (T027), và hạn chế: A10; D211 (quá `lock_timeout`); D212 (suất kẹt, và `ROLLBACK` gửi lại sau khi khách mua lại xóa nhầm lượt mới trên Redis); tối đa khoảng 5 giây đầu phiên khách có thể nhận "phiên chưa mở" vì bộ lập lịch quét mỗi 5 giây, và người khác có thể thấy hết suất tạm thời (D209; khi demo đặt `FLASHSALE_LIFECYCLE_INTERVAL=1s`); lượt giữ chưa được hoàn kho cho tới 015.
+  Thêm vào hạn chế: lượt mua đầu có thể nhận `503` khi service khởi động lại giữa phiên đang `ACTIVE` (T067); chưa đo trên service thật.
+  Kết quả (25/12): đã viết. Thêm hạn chế: thời gian câu chọn lô outbox tăng theo số dòng `SENT` (số đo ở T084).
+- [X] T091 Cập nhật `docs/tien-do-thiet-ke-csdl.md`: 014 đã xong gì, quyết định mới D205–D222, việc chuyển sang 015 (điều kiện bên nhận ở contracts/flashsale-reserved-event.md mục 4, FR-131).
+  Kết quả (25/12): thêm một dòng "Cập nhật 2026-12-25" ở đầu tệp và mục 24; các phần khác không đổi.
+- [X] T092 Rà yêu cầu: mỗi FR, SC, kịch bản của `specs/014-fs-giu-suat/spec.md` có test hoặc bằng chứng trong bảng của T087; thiếu thì bổ sung.
+  Kết quả rà lần đầu (25/12), khi đó còn mở, chờ sinh viên quyết: mọi FR, SC và kịch bản đều có test hoặc bằng chứng trong bảng của T087, trừ bốn chỗ thiếu một phần dưới đây. Chưa thêm test, chưa sửa mã chính.
+  - G1 (SC-003): các ca `400`, `401`, `403`, `404` không khẳng định cơ sở dữ liệu không đổi; `401`, `403` chỉ kiểm `fs:stock`.
+  - G2 (US3-9, FR-308): không test nào khẳng định dòng nhật ký tổng kết của lượt phát (số dòng đã phát, số dòng lỗi). Chỉ có bằng chứng là nhật ký khi chạy Docker.
+  - G3 (FR-401): không test nào kiểm Gateway từ chối khởi động khi `FLASHSALE_PURCHASE_RATE` hoặc `FLASHSALE_PURCHASE_BURST` sai, hay hai biến này đổi được ngưỡng.
+  - G4 (Edge Cases, giá lệch): không test nào đặt giá trong Redis khác giá trong cơ sở dữ liệu. Mã lấy đơn giá từ `RETURNING i.sale_price`, không đọc giá ở Redis.
+  Kết quả sau khi bổ sung (25/12), sinh viên duyệt thêm test cho cả bốn và phương án A cho G3 (D223): **đủ G1 đến G4**.
+  - G1: `ReservationControllerTest`, năm test của `400`, `401`, `403`, `404` khẳng định thêm `fs:stock`, `fs:buyers`, `sold_quantity`, số lượt giữ và số dòng outbox không đổi. Xanh ngay từ đầu, **chưa từng đỏ**.
+  - G2: `OutboxPublisherTest` và `OutboxPublisherMessageErrorTest` mỗi lớp thêm 1 ca, `OutboxPublisherKafkaDownTest` thêm khẳng định: dòng tổng kết đúng số dòng đã phát và số dòng lỗi, không có nội dung sự kiện. Xanh ngay từ đầu, **chưa từng đỏ**.
+  - G4: `ReserveServiceTest` thêm 1 ca: giá trong `fs:item` lệch thì phản hồi, lượt giữ và sự kiện outbox vẫn lấy giá trong cơ sở dữ liệu. Xanh ngay từ đầu, **chưa từng đỏ**.
+  - G3: `PurchaseRateLimitConfigTest` (mới, 10 ca). **Đỏ trước khi sửa mã:** `2,0`, `5,4`, `5,2` vì Gateway vẫn khởi động (0/40, 8/40 và 40/40 lượt mua qua; `5,2` mất hẳn giới hạn). Năm ca `0,5`, `-1,5`, `2,-1`, `abc,5`, `2,abc` không khởi động sẵn, nhưng đỏ khi test đòi lỗi nêu đúng cấu hình này. **Sau khi sửa** `GatewayProperties.java` và `application.yml`: 10/10 xanh. Hai ca giá trị hợp lệ và giá trị mặc định chưa từng đỏ vì mã chính.
+  - Chạy lại toàn bộ (25/12, số của Maven): `flashsale-service` 703, 0 lỗi. `api-gateway` 679, 1 bỏ qua: lượt đầu 2 lỗi `SocketException` ở `PurchasePathVariantsTest` (test của P1, chạy trước lớp mới), lượt thứ hai 0 lỗi, lặp riêng lớp đó 6 lần đều xanh. Coi là chập chờn, chưa sửa test; xem mục 3 của `giai-thich-kiem-thu.md`.
+- [X] T093 **⏸ ĐIỂM DỪNG CUỐI**: so `git status` với T001 để bảo đảm không đụng tệp ngoài phạm vi; liệt kê tệp của P3 theo tên; báo sinh viên những task [SV] còn mở trong `specs/014-fs-giu-suat/tasks.md`. Commit gợi ý (khi được yêu cầu): `feat(014): bộ phát outbox Kafka cho flashsale-service, Compose, tài liệu (P3)`. Sau đó mới `/speckit-converge`.
+  Kết quả (25/12): so với T001, ngoài các tệp dưới đây không có tệp nào khác đổi. Không còn task [SV] mở. Danh sách cập nhật sau T092 và D223: thêm 8 tệp (36 lên 44).
+  Tệp của P3 (44):
+  - Mã chính, sửa: `flashsale-service/pom.xml`, `flashsale-service/src/main/resources/application.yml`; chỉ chú thích, trong `flashsale-service/src/main/java/vn/giaodoan/flashsale/`: `FlashSaleServiceApplication.java`, `outbox/FlashSaleEventWriter.java`, `outbox/OutboxEvent.java`, `outbox/OutboxEventRepository.java`, `outbox/OutboxStatus.java`.
+  - Mã chính, mới, trong `flashsale-service/src/main/java/vn/giaodoan/flashsale/`: `config/KafkaProducerConfig.java`, `config/KafkaTopicConfig.java`, `config/OutboxProperties.java`, `outbox/OutboxPublisher.java`, `outbox/OutboxRelay.java`, `outbox/OutboxRelayRepository.java`, `outbox/SendFailureClassifier.java`.
+  - Gateway (D223), sửa: `api-gateway/src/main/java/vn/giaodoan/gateway/config/GatewayProperties.java`, `api-gateway/src/main/resources/application.yml`; test, mới: `api-gateway/src/test/java/vn/giaodoan/gateway/ratelimit/PurchaseRateLimitConfigTest.java`.
+  - Test, sửa: `flashsale-service/src/test/java/vn/giaodoan/flashsale/build/BuildWiringTest.java`, `flashsale-service/src/test/resources/application-test.yml`; sửa ở T092: `flashsale-service/src/test/java/vn/giaodoan/flashsale/reservation/ReservationControllerTest.java`, `flashsale-service/src/test/java/vn/giaodoan/flashsale/reservation/ReserveServiceTest.java`.
+  - Test, mới, trong `flashsale-service/src/test/java/vn/giaodoan/flashsale/`: `outbox/OutboxPropertiesTest.java`, `outbox/OutboxPublisherConcurrencyTest.java`, `outbox/OutboxPublisherKafkaDownTest.java`, `outbox/OutboxPublisherMessageErrorTest.java`, `outbox/OutboxPublisherStartupTest.java`, `outbox/OutboxPublisherTest.java`, `outbox/SendFailureClassifierTest.java`, `reservation/PurchaseToKafkaTest.java`, `support/KafkaTestSupport.java`, `support/LogCapture.java`, `support/OutboxFixtures.java`, `support/OutboxKafkaIntegrationTest.java`.
+  - Gốc: sửa `docker-compose.yml`; mới `scripts/smoke-014.ps1`.
+  - Tài liệu, sửa: `docs/phien-ban-cong-nghe.md`, `docs/tien-do-thiet-ke-csdl.md`, `specs/014-fs-giu-suat/quickstart.md`, `specs/014-fs-giu-suat/tasks.md`, `specs/014-fs-giu-suat/research.md`, `specs/014-fs-giu-suat/contracts/gateway-delta.md`, `specs/014-fs-giu-suat/contracts/config-delta.md`; mới: `specs/014-fs-giu-suat/giai-thich-kiem-thu.md`, `specs/014-fs-giu-suat/tinh-nang-014-ket-qua.md`.
 
 ---
 

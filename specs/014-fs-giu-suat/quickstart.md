@@ -31,7 +31,7 @@ Chế độ Docker, **một lần** (cat-giam-pham-vi mục 6 điều 4). Điề
 7. Khách 1 gửi 8 yêu cầu mua món A liên tiếp trong 1 giây → có `429` (Gateway); các yêu cầu còn lại `409`, không sinh lượt giữ mới.
 8. Kiểm trong `flashsale_db` (qua `docker compose exec postgres psql`): món A có `sold_quantity` = 3, hai dòng `flash_sale_reservations` (2 suất và 1 suất), hai dòng outbox `FlashSaleReserved`; món B có `sold_quantity` = 0.
 9. Kiểm Kafka: `docker compose exec kafka` đọc topic `flashsale-events`: có đúng hai thông điệp `FlashSaleReserved` của phiên smoke (và thông điệp `FlashSaleSessionStarted` của phiên); không có `recipientPhone` trong **nhật ký** của service.
-10. Dừng Kafka (`docker compose stop kafka`), khách 2 mua món **B** `quantity = 1` → vẫn `201`; dòng outbox `PENDING`; bật lại Kafka → trong ít giây thành `SENT`.
+10. Chỉ chạy khi có tham số `-StopKafka` (mặc định tắt, vì các service khác dùng Kafka cũng bị gián đoạn): dừng Kafka (`docker compose stop kafka`), khách 2 mua món **B** `quantity = 1` → vẫn `201`; dòng outbox `PENDING`; bật lại Kafka → trong ít giây thành `SENT`.
 11. Dọn: xóa dữ liệu smoke (cách 013).
 
 Script in từng bước PASS/FAIL, không in token. Cần giữ sạch dữ liệu: smoke tạo phiên có tiền tố tên riêng để dọn được.

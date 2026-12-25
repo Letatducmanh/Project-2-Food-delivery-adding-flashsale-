@@ -143,6 +143,7 @@ spring:
             # Đường mua Flash Sale (tính năng 014, specs/014-fs-giu-suat/contracts/gateway-delta.md, research.md D217) đứng
             # TRƯỚC route chung của flashsale-service để khớp trước: chỉ POST, đúng đường này. Giới hạn chặt hơn (mặc định 2
             # yêu cầu/giây, dồn 5, theo khách) và thân tối đa 16KB. Khóa đếm mang mã route nên không chung với route chung.
+            # Hai ngưỡng lấy từ app.gateway.purchase-limit để GatewayProperties kiểm lúc khởi động (D223).
             - id: flashsale-service-purchase
               uri: lb://flashsale-service
               predicates:
@@ -155,8 +156,8 @@ spring:
                     maxSize: 16KB
                 - name: RequestRateLimiter
                   args:
-                    redis-rate-limiter.replenishRate: ${FLASHSALE_PURCHASE_RATE:2}
-                    redis-rate-limiter.burstCapacity: ${FLASHSALE_PURCHASE_BURST:5}
+                    redis-rate-limiter.replenishRate: ${app.gateway.purchase-limit.rate}
+                    redis-rate-limiter.burstCapacity: ${app.gateway.purchase-limit.burst}
                     redis-rate-limiter.requestedTokens: 1
                     key-resolver: "#{@principalOrIpKeyResolver}"
                     status-code: TOO_MANY_REQUESTS
@@ -302,6 +303,10 @@ app:
     cors:
       # Nhiều nguồn gốc ngăn cách bằng dấu phẩy
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    # Giới hạn tốc độ của đường mua Flash Sale (014, D223): rate >= 1 và burst >= rate, sai thì cổng không khởi động
+    purchase-limit:
+      rate: ${FLASHSALE_PURCHASE_RATE:2}
+      burst: ${FLASHSALE_PURCHASE_BURST:5}
 
 server:
   port: 8080

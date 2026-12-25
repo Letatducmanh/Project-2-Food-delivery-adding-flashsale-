@@ -58,6 +58,17 @@ class ReservationControllerTest extends FlashSaleIntegrationTest {
                 .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
+    /**
+     * Yêu cầu bị từ chối không đổi gì: {@code fs:stock}, {@code fs:buyers}, {@code sold_quantity}, số lượt giữ và số dòng
+     * outbox (SC-003).
+     */
+    private void assertNothingChanged(SaleState before) {
+        assertThat(before).extracting(SaleState::stock, SaleState::soldQuantity, SaleState::reservations,
+                SaleState::outboxRows).containsExactly("3", 0, 0, 0);
+        assertThat(before.buyers()).isEmpty();
+        assertThat(saleState(itemId)).isEqualTo(before);
+    }
+
     @Test
     void aSuccessIs201WithExactlyTheFieldsOfTheContractAndNoLocation() throws Exception {
         String response = buy(CUSTOMER, order(itemId, 2))
@@ -100,36 +111,49 @@ class ReservationControllerTest extends FlashSaleIntegrationTest {
 
     @Test
     void invalidFieldsAre400WithOneEntryPerField() throws Exception {
+        SaleState before = saleState(itemId);
         ResultActions result = buy(CUSTOMER, "{\"itemId\":" + itemId + "}");
 
         assertError(result, 400, "VALIDATION_ERROR");
         result.andExpect(jsonPath("$.errors[?(@.field == 'quantity')]").exists())
                 .andExpect(jsonPath("$.errors[?(@.field == 'recipientPhone')]").exists());
+        assertNothingChanged(before);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "{", "[1]", "abc"})
     void aBodyThatIsNotAJsonObjectIs400(String content) throws Exception {
+        SaleState before = saleState(itemId);
         assertError(buy(CUSTOMER, content), 400, "VALIDATION_ERROR");
+        assertNothingChanged(before);
     }
 
     @Test
     void withoutAUserIdItIs401() throws Exception {
+        SaleState before = saleState(itemId);
         assertError(mvc.perform(json(post("/reservations"), order(itemId, 1)).header("X-User-Roles", "CUSTOMER")), 401,
                 "UNAUTHENTICATED");
         assertThat(saleState(itemId).stock()).isEqualTo("3");
+        assertNothingChanged(before);
     }
 
     @Test
     void aRoleOtherThanCustomerIs403() throws Exception {
+        SaleState before = saleState(itemId);
         assertError(mvc.perform(asMerchant(77, json(post("/reservations"), order(itemId, 1)))), 403, "FORBIDDEN");
         assertError(mvc.perform(asAdmin(json(post("/reservations"), order(itemId, 1)))), 403, "FORBIDDEN");
         assertThat(saleState(itemId).stock()).isEqualTo("3");
+        assertNothingChanged(before);
     }
 
     @Test
     void anUnknownItemIs404() throws Exception {
+        SaleState before = saleState(itemId);
         assertError(buy(CUSTOMER, order(999_999, 1)), 404, "ITEM_NOT_FOUND");
+        assertNothingChanged(before);
+        assertThat(redis.hasKey("fs:stock:999999")).isFalse();
+        assertThat(redis.hasKey("fs:buyers:999999")).isFalse();
+        assertThat(fixtures.reservationCount(999_999)).isZero();
     }
 
     @Test

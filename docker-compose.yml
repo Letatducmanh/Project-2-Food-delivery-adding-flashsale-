@@ -306,10 +306,11 @@ services:
       start_period: 40s
 
   flashsale-service:
-    # Tính năng 013. Cùng nhóm service ứng dụng: chỉ dựng khi dùng --profile gateway. KHÔNG publish cổng:
+    # Tính năng 013, 014. Cùng nhóm service ứng dụng: chỉ dựng khi dùng --profile gateway. KHÔNG publish cổng:
     # chỉ Gateway trong mạng Docker nối tới (8092 là API, 8093 là cổng quản trị cho healthcheck).
     # Gọi restaurant-service qua Eureka (OpenFeign, lb://restaurant-service; không có biến riêng cho Feign) khi đăng ký món và
-    # nạp suất; không cần chờ nó lúc khởi động. Không phụ thuộc broker nhắn tin: 013 chỉ ghi outbox, chưa phát sự kiện.
+    # nạp suất; không cần chờ nó lúc khởi động. Phát outbox lên Kafka (014); chờ Kafka chỉ để có thứ tự khởi động, khi chạy
+    # thì Kafka ngừng không làm hỏng đường mua.
     profiles: ["gateway"]
     build:
       context: .
@@ -319,6 +320,8 @@ services:
         condition: service_healthy
       # Redis giữ dữ liệu phiên (fs:session, fs:item, fs:stock)
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
@@ -333,6 +336,12 @@ services:
       # có thể đặt ngắn hơn qua .env mà không sửa mặc định của service
       FLASHSALE_LIFECYCLE_INTERVAL: ${FLASHSALE_LIFECYCLE_INTERVAL:-5s}
       FLASHSALE_PRELOAD_WINDOW: ${FLASHSALE_PRELOAD_WINDOW:-5m}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      # Đường mua (014; D218, D219): thời hạn giữ chỗ, số yêu cầu mua đồng thời, thời gian chờ khi đọc lại, pool kết nối
+      FLASHSALE_RESERVATION_HOLD: ${FLASHSALE_RESERVATION_HOLD:-5m}
+      FLASHSALE_PURCHASE_MAX_CONCURRENT: ${FLASHSALE_PURCHASE_MAX_CONCURRENT:-20}
+      FLASHSALE_READBACK_LOCK_TIMEOUT: ${FLASHSALE_READBACK_LOCK_TIMEOUT:-1s}
+      FLASHSALE_DB_POOL_SIZE: ${FLASHSALE_DB_POOL_SIZE:-30}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8093/actuator/health"]
       interval: 10s

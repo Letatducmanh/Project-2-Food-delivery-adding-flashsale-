@@ -1,7 +1,7 @@
 package vn.giaodoan.flashsale.build;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,12 +15,14 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * Kiểm cách nối module flashsale-service vào Docker, Compose và hợp đồng (tính năng 013, tasks.md T004; research.md D188).
+ * Kiểm cách nối module flashsale-service vào Docker, Compose và hợp đồng (tính năng 013, tasks.md T004; research.md D188;
+ * phần Kafka đổi ở tính năng 014, T068).
  * Đọc tệp từ GỐC kho mã: thư mục làm việc của surefire là thư mục module nên gốc là {@code ..}.
  * <ul>
  *   <li>(a) mọi module của pom gốc có dòng {@code COPY <module>/pom.xml <module>/} trong cả bảy Dockerfile;</li>
- *   <li>(b) dịch vụ {@code flashsale-service} trong docker-compose.yml đúng D188 (không publish cổng, không phụ thuộc Kafka);</li>
- *   <li>(c) pom của module không nhắc tới Kafka; (d) lớp Kafka không có trên classpath (013 chỉ ghi outbox, FR-401).</li>
+ *   <li>(b) dịch vụ {@code flashsale-service} trong docker-compose.yml đúng D188 (không publish cổng) và phụ thuộc Kafka;</li>
+ *   <li>(c) pom của module có starter Kafka, không ghim {@code kafka-clients}; (d) lớp Kafka có trên classpath (014 phát
+ *       outbox).</li>
  * </ul>
  */
 class BuildWiringTest {
@@ -78,7 +80,8 @@ class BuildWiringTest {
         assertThat(block).as("không publish cổng nào ra máy host").doesNotContain("ports:");
         assertThat(block).contains("dockerfile: flashsale-service/Dockerfile");
         assertThat(block).contains("postgres:").contains("redis:").contains("discovery-server:");
-        assertThat(block).as("013 không phụ thuộc Kafka").doesNotContainIgnoringCase("kafka");
+        assertThat(block).as("014 phụ thuộc Kafka").contains("kafka:")
+                .contains("KAFKA_BOOTSTRAP_SERVERS: kafka:19092");
         assertThat(block).contains("http://localhost:8093/actuator/health");
         for (String variable : List.of("FLASHSALE_DB_URL", "FLASHSALE_DB_PASSWORD", "REDIS_HOST", "REDIS_PORT",
                 "EUREKA_URL")) {
@@ -87,13 +90,14 @@ class BuildWiringTest {
     }
 
     @Test
-    void modulePomHasNoKafka() throws IOException {
-        assertThat(read("flashsale-service/pom.xml")).doesNotContainIgnoringCase("kafka");
+    void modulePomDeclaresKafkaStarterAndTestcontainers() throws IOException {
+        String pom = read("flashsale-service/pom.xml");
+        assertThat(pom).contains("spring-boot-starter-kafka").contains("testcontainers-kafka");
+        assertThat(pom).as("phiên bản theo BOM").doesNotContain("<artifactId>kafka-clients</artifactId>");
     }
 
     @Test
-    void kafkaClassesAreNotOnTheClasspath() {
-        assertThatThrownBy(() -> Class.forName("org.springframework.kafka.core.KafkaTemplate"))
-                .isInstanceOf(ClassNotFoundException.class);
+    void kafkaTemplateIsOnTheClasspath() {
+        assertThatCode(() -> Class.forName("org.springframework.kafka.core.KafkaTemplate")).doesNotThrowAnyException();
     }
 }

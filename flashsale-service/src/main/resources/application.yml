@@ -1,4 +1,4 @@
-# flashsale-service (tính năng 013). Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
+# flashsale-service (tính năng 013, 014). Chạy từ IDE/mvnw trên Windows PHẢI thêm VM option -Duser.timezone=UTC
 # (múi giờ Asia/Saigon bị PostgreSQL 16 từ chối). Trong Docker (Linux, UTC) không cần.
 spring:
   application:
@@ -35,7 +35,8 @@ spring:
   task:
     scheduling:
       pool:
-        # Hai luồng cho @Scheduled: chừa chỗ cho bộ phát outbox của tính năng 014 (research.md D204)
+        # Hai luồng cho @Scheduled: bộ lập lịch phiên và bộ phát outbox (tính năng 014), để bộ phát bị chặn khi Kafka ngừng
+        # không làm phiên mở trễ (research.md D204, D215)
         size: 2
   cloud:
     openfeign:
@@ -65,6 +66,22 @@ spring:
       # Không dùng kho Redis (repository); tắt để Spring Data không quét cạnh JPA
       repositories:
         enabled: false
+  # Tính năng 014: bộ phát outbox lên topic flashsale-events (research.md D215), cùng giá trị với order-service
+  kafka:
+    # localhost:9094 là listener HOST của Kafka trong Docker Compose; Compose đặt kafka:19092 cho container
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      # Chỉ đánh SENT khi mọi bản sao đã nhận (FR-301)
+      acks: all
+      properties:
+        # Không ghi trùng do client tự gửi lại (mặc định của client 4.x, ghi rõ để không phụ thuộc mặc định)
+        enable.idempotence: true
+        # Chờ metadata tối đa 5 giây khi Kafka ngừng, để một lượt phát không bị chặn lâu
+        max.block.ms: 5000
+        # Chờ phản hồi của broker tối đa 5 giây cho mỗi yêu cầu
+        request.timeout.ms: 5000
+        # Tổng thời gian tối đa cho một thông điệp; cũng là chặn trên của giao dịch giữ khóa dòng outbox (D132)
+        delivery.timeout.ms: 10000
 
 # Resilience4j (research.md D193; cùng giá trị với order-service). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do
 # Feign báo. Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500. Một mạch
@@ -151,3 +168,16 @@ app:
         lock-timeout: ${FLASHSALE_READBACK_LOCK_TIMEOUT:1s}
         attempts: 2
         backoff: 100ms
+  # Bộ phát outbox (tính năng 014, research.md D215). Sai giá trị thì service không khởi động (OutboxProperties).
+  outbox:
+    publisher:
+      # Tắt ở profile test: test cũ không cần Kafka; test của bộ phát gọi từng lượt trực tiếp
+      enabled: true
+      # Lượt sau bắt đầu 1 giây sau khi lượt trước xong (fixedDelay, không chồng lượt)
+      interval: 1s
+      # Tối đa 50 dòng mỗi lượt, mỗi mã tổng hợp tối đa một dòng (giữ thứ tự theo khóa, FR-304)
+      batch-size: 50
+      # Lỗi của chính thông điệp tới lần thứ 10 thì FAILED (FR-302); mất kết nối Kafka không tính (FR-303)
+      max-retries: 10
+      # Nhịp ghi cảnh báo tóm tắt các mã tổng hợp bị giữ sau một dòng FAILED (FR-308)
+      held-log-interval: 60s

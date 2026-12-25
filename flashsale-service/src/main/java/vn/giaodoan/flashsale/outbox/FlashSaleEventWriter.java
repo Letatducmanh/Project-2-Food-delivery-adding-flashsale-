@@ -13,7 +13,7 @@ import vn.giaodoan.flashsale.session.FlashSaleSession;
 
 /**
  * Ghi sự kiện {@code FlashSaleSessionStarted} vào {@code outbox_events} (contracts/flashsale-events.md, research.md D199).
- * CHỈ GHI, không phát lên Kafka. Bắt buộc chạy trong giao dịch mở phiên ({@code MANDATORY}): chuyển phiên sang
+ * CHỈ GHI; {@link OutboxPublisher} phát lên Kafka sau. Bắt buộc chạy trong giao dịch mở phiên ({@code MANDATORY}): chuyển phiên sang
  * {@code ACTIVE} và dòng sự kiện cùng thành công hoặc cùng rollback; gọi ngoài giao dịch thì ném
  * {@code IllegalTransactionStateException}.
  */
