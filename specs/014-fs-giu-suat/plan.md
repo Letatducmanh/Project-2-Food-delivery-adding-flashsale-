@@ -71,7 +71,7 @@ Hai điều nữa là hệ quả cần biết, không phải lựa chọn: Gatew
 ```text
 specs/014-fs-giu-suat/
 ├── plan.md                              # tệp này
-├── research.md                          # D205–D222 (+ hai rủi ro D211, D212)
+├── research.md                          # D205–D223 (+ hai rủi ro D211, D212)
 ├── data-model.md                        # bảng, khóa Redis, chuyển trạng thái
 ├── quickstart.md                        # cách kiểm chứng (chưa chạy gì)
 ├── contracts/

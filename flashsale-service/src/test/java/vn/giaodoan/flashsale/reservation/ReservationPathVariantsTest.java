@@ -63,17 +63,16 @@ class ReservationPathVariantsTest extends FlashSaleIntegrationTest {
     }
 
     private int send(String rawPath) {
-        byte[] body = body("itemId", itemId, "quantity", 1, "recipientName", "An", "recipientPhone", "0901234567",
-                "deliveryStreet", "12", "deliveryWard", "Ben Nghe", "deliveryProvince", "HCM")
-                .getBytes(StandardCharsets.UTF_8);
+        String body = body("itemId", itemId, "quantity", 1, "recipientName", "An", "recipientPhone", "0901234567",
+                "deliveryStreet", "12", "deliveryWard", "Ben Nghe", "deliveryProvince", "HCM");
         String head = "POST " + rawPath + " HTTP/1.1\r\nHost: localhost:" + port + "\r\n"
                 + "X-User-Id: 501\r\nX-User-Roles: CUSTOMER\r\nContent-Type: application/json\r\n"
-                + "Content-Length: " + body.length + "\r\nConnection: close\r\n\r\n";
+                + "Content-Length: " + body.getBytes(StandardCharsets.UTF_8).length + "\r\nConnection: close\r\n\r\n";
         try (Socket socket = new Socket("localhost", port)) {
             socket.setSoTimeout(30_000);
             OutputStream out = socket.getOutputStream();
-            out.write(head.getBytes(StandardCharsets.US_ASCII));
-            out.write(body);
+            // Một lần ghi: máy chủ có thể từ chối và đóng kết nối ngay sau phần tiêu đề, ghi thân riêng sẽ gặp SocketException
+            out.write((head + body).getBytes(StandardCharsets.UTF_8));
             out.flush();
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             socket.getInputStream().transferTo(buffer);

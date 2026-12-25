@@ -74,15 +74,15 @@ class PurchasePathVariantsTest extends GatewayIntegrationTest {
     }
 
     private Response send(String rawPath) {
-        byte[] body = "{}".getBytes(StandardCharsets.US_ASCII);
+        String body = "{}";
         String head = "POST " + rawPath + " HTTP/1.1\r\nHost: localhost:" + port() + "\r\nAuthorization: Bearer "
                 + TestTokenFactory.valid("7", "CUSTOMER") + "\r\nContent-Type: application/json\r\nContent-Length: "
-                + body.length + "\r\nConnection: close\r\n\r\n";
+                + body.length() + "\r\nConnection: close\r\n\r\n";
         try (Socket socket = new Socket("localhost", port())) {
             socket.setSoTimeout(10_000);
             OutputStream out = socket.getOutputStream();
-            out.write(head.getBytes(StandardCharsets.US_ASCII));
-            out.write(body);
+            // Một lần ghi: máy chủ có thể từ chối và đóng kết nối ngay sau phần tiêu đề, ghi thân riêng sẽ gặp SocketException
+            out.write((head + body).getBytes(StandardCharsets.US_ASCII));
             out.flush();
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             socket.getInputStream().transferTo(buffer);
