@@ -10,6 +10,18 @@ Sau lần chạy đó, `flashsale-service` thêm 3 ca và `api-gateway` thêm 10
 
 - Lượt chạy lại đầu tiên của `api-gateway` có 2 lỗi chập chờn ở `PurchasePathVariantsTest` (test có từ P1); lượt thứ hai xanh. Chi tiết ở mục 3 của [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md).
 
+**Chạy lại hai module sau khi commit P3 (2026-12-25), ba lượt: hai lượt đầu có test trượt, lượt thứ ba xanh hết** (T095 của [tasks.md](tasks.md)):
+
+| Lượt | `api-gateway` (679, 1 bỏ qua) | `flashsale-service` (703) | Test trượt |
+|---|---|---|---|
+| 1, lúc rà `/speckit-converge`, hai module cùng lúc | 0 trượt | 1 trượt | `RestaurantLookupClientTest`, ca 21 lời gọi đồng thời |
+| 2, sau khi sửa ca đó, hai module cùng lúc | 1 trượt | 1 trượt | `CorrelationIdWebFilterTest.generatesUuidWhenHeaderMissing`; `LoadSkipsLoadedItemsTest.ifTheSecondBatchFailsNothingIsWrittenToRedisNotEvenTheFirstBatch` |
+| 3, không sửa gì thêm, chạy **lần lượt**, máy đã giảm tải (RAM trống 3865 MB) | 0 trượt | 0 trượt | không có |
+
+- Cả ba test có từ trước 014. Ca 21 lời gọi đồng thời đã sửa: test không còn coi lời gọi hết giờ là bị Bulkhead từ chối. Vì sao có lời gọi hết giờ thì chưa rõ, lặp lại 11 lần không tái hiện.
+- Hai test trượt ở lượt 2 không sửa và xanh ở lượt 3. Ở Gateway, nhật ký ghi lỗi kết nối Redis. Ở `LoadSkipsLoadedItemsTest`, bộ nạp lỗi trước khi gọi restaurant-service; nguyên nhân chưa chứng minh.
+- **SC-010 đạt ở lượt chạy cả repo nêu ở đầu mục này (T088), và đạt lại cho hai module này ở lượt 3**, với điều kiện chạy lần lượt trên máy đã giảm tải. Sau T094 chưa có lượt nào chạy hai module cùng lúc mà cả hai cùng xanh.
+
 Bảng dưới là số của lần chạy cả repo, trừ hai dòng ghi số mới.
 
 | Module | Test | Bỏ qua | So với 013 |
@@ -23,7 +35,7 @@ Bảng dưới là số của lần chạy cả repo, trừ hai dòng ghi số m
 | `payment-service` | 623 | 3 | không đổi |
 | `flashsale-service` | 700, nay 703 | 0 | thêm 271 (432 lên 617 ở P1, 660 ở P2, 703 ở P3) |
 
-Bốn ca bỏ qua có từ trước 014. Test cũ của 013 bị đổi khẳng định: `ErrorEnvelopeTest` (tập mã lỗi, T004) và `BuildWiringTest` (Kafka, T068), đều đã được sinh viên duyệt.
+Bốn ca bỏ qua có từ trước 014. Test cũ của 013 bị đổi khẳng định: `ErrorEnvelopeTest` (tập mã lỗi, T004), `BuildWiringTest` (Kafka, T068) và `RestaurantLookupClientTest` (một ca về Bulkhead, T095), đều đã được sinh viên duyệt.
 
 ## 2. Smoke với Docker
 
@@ -111,6 +123,7 @@ Ngoài đột biến, tám ca giá trị sai của `PurchaseRateLimitConfigTest`
 6. **Service khởi động lại giữa phiên đang `ACTIVE`.** Lượt mua đầu tiên có thể nhận `503`, vì kết nối Redis đầu tiên trong test mất 784 đến 1276 ms, vượt giới hạn 500 ms. Chưa đo trên service thật. Luồng thường không gặp vì bộ lập lịch đã nối Redis khi nạp suất.
 7. **Câu chọn lô outbox chậm dần.** Dòng `SENT` không bị xóa, mà mỗi lượt quét đọc cả bảng khi còn dòng `PENDING`, nên thời gian tăng theo số dòng `SENT` (61,0 đến 90,3 ms ở 200.000 dòng, T084). Ứng viên khắc phục là chỉ mục một phần ở D216, cần `V2` và sinh viên duyệt.
 8. **Chưa có load test.** Test đồng thời chứng minh các bất biến trên một máy, không đo thông lượng.
+9. **Test có thể đỏ khi máy quá tải.** Giới hạn nối Redis là 500 ms, nên máy chậm có thể làm test nhận lỗi Redis; ở `CorrelationIdWebFilterTest`, nhật ký ghi đúng lỗi kết nối Redis. Nguyên nhân bảy lời gọi chậm của `RestaurantLookupClientTest` và lỗi của `LoadSkipsLoadedItemsTest` (mục 1, T095) **chưa chứng minh được**. Nên chạy hai module lần lượt, trên máy đã đóng bớt ứng dụng.
 
 ## 7. Việc để lại cho 015
 

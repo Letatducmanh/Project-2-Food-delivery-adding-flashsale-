@@ -35,5 +35,5 @@
 - **SC kỹ thuật:** SC-001 đến SC-005 đo bằng bất biến dữ liệu và test (trọng tâm kiểm thử của đồ án), không bằng thời gian phản hồi; load test k6 nằm ngoài phạm vi.
 - **Đã clarify 2026-12-23:** sáu điểm (a)–(f) và hai chỗ sửa thêm đã ghi vào mục Clarifications và áp vào FR-104, FR-107, FR-109, FR-110, FR-115 đến FR-117, FR-201 đến FR-203, FR-307, SC-003 đến SC-005, SC-007, Edge Cases, kịch bản US1-2, 6, 8, 11, 12, 17, 18, US2-1, 4, 5, 8, 11, US3-2, 8. Mục "Câu hỏi để lại" đã bỏ. Không còn dấu [NEEDS CLARIFICATION] hay câu hỏi mở.
 - **Chi tiết kỹ thuật có chủ ý** (cùng cách viết với 010, 013): FR-115 đến FR-117 và SC-004 nêu thẳng tên script Lua và tập `fs:buyers` vì đó là hành vi sinh viên đã chốt; ngưỡng 2/5/20 nằm ở FR-201, FR-202 là giá trị mặc định lấy từ cấu hình.
-- **Ba chỗ diễn giải cần sinh viên xem lại:** A11 (ánh xạ phiên `CANCELLED` sang "phiên đã kết thúc"), A12 (409 "đã mua" không kèm mã giữ chỗ khi không tra được), A13 (cách đọc lại lượt giữ sau lỗi). A10 ghi hạn chế đã chấp nhận của (b).
+- **Ba chỗ diễn giải, sinh viên đã duyệt (2026-12-23):** A11 (ánh xạ phiên `CANCELLED` sang "phiên đã kết thúc"), A12 (409 "đã mua" không kèm mã giữ chỗ khi không tra được), A13 (cách đọc lại lượt giữ sau lỗi). A10 ghi hạn chế đã chấp nhận của (b).
 - Kiểm hai vòng (sau specify và sau clarify), không có mục nào trượt.
