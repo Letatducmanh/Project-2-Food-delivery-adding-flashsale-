@@ -2,7 +2,7 @@
 
 Tư liệu cho báo cáo. Tính năng: quản lý phiên Flash Sale (UC34), đăng ký và duyệt món (UC27, UC35.1, UC35.2), nạp suất vào Redis, tự mở và đóng phiên (UC39, UC39.1), khách xem danh sách phiên (UC05). Chỉ backend, không có giao diện, không có Kafka. Giải thích cách kiểm thử và bảng truy vết SC nằm ở `giai-thich-kiem-thu.md`.
 
-Các việc sinh viên chạy tay (đột biến M7 và M8, script smoke) ghi "chưa chạy" cho tới khi sinh viên báo kết quả.
+Các việc sinh viên chạy tay đều đã chạy: đột biến M7 và M8 (2026-12-22) và script smoke T090 (2026-12-23).
 
 ## 1. Số test từng module
 
@@ -36,7 +36,7 @@ Số test của `flashsale-service` theo từng mốc làm việc: Phase 1 121; 
 | FR-401 đến FR-404 | cấu hình, hợp đồng 008, không đổi test cũ, phiên bản dependency | `FlashSalePropertiesTest`, `RestaurantInternalContractTest`, mục 1 và mục 5 của tài liệu này |
 | SC-001 đến SC-007, SC-010 đến SC-013 | xem bảng truy vết ở `giai-thich-kiem-thu.md` mục 2 | test tự động, xanh |
 | SC-008 | bốn điểm lõi có đột biến làm test đỏ | mục 6 của tài liệu này |
-| SC-009 | luồng đầy đủ | `FullFlowTest` xanh (tự động); `scripts/smoke-013.ps1` đã viết, **chưa chạy** |
+| SC-009 | luồng đầy đủ | `FullFlowTest` xanh (tự động); `scripts/smoke-013.ps1` đã chạy 2026-12-23 với Docker: 34 bước kiểm, 34 đạt, 0 trượt |
 
 ## 3. Giá trị cấu hình đã chốt (sinh viên duyệt, D186, D187, D191, D204)
 
@@ -56,7 +56,7 @@ Chỉ có `V1__init_schema.sql`, không sửa, không có `V2` (D203). `Lifecycl
 
 ## 6. Đột biến thủ công M1 đến M8 (SC-008)
 
-Các dòng dưới đây chép nguyên từ `tasks.md` (T079 đến T084 do sinh viên ghi; T033 và T034 chưa có kết quả).
+Các dòng dưới đây chép nguyên từ `tasks.md` (T033, T034 và T079 đến T084 do sinh viên chạy tay; Claude ghi lại từ nhật ký terminal).
 
 **M1** (T079): Kết quả (2026-12-22): **đỏ** (`LuaScriptsTest` 15 test, 9 trượt: `anExistingStockIsNeverOverwrittenWhenTheHashIsStillThere` ×3, `anExistingStockIsNeverOverwrittenWhenTheHashIsMissing` ×3, `bothItemKeysExpireAtTheSameAbsoluteInstantAndReloadingDoesNotChangeIt`, `loadItemReturnsOneWhenOnlyTheHashWasMissingAndTwoWhenOnlyTheStockWasMissing`, `loadItemReturnsThreeWhenItCreatesBothKeysAndZeroWhenBothAlreadyExist`; `LoadPartialTest` 5 test, 1 trượt: `aMissingHashIsPatchedAndTheDecrementedStockIsKept`; tổng 20 test, 10 trượt); đột biến: bước tạo `fs:stock` của `LOAD_ITEM_LUA` thành `SET` vô điều kiện. Hoàn nguyên rồi chạy lại: 20 test, 0 lỗi (13:28). Hai lần chạy đầu (12:53 và 13:13) báo lỗi môi trường `Could not find a valid Docker environment`, không tính là đỏ. Mã băm: trước = sau = `a977c44e1551afb139196686d0c297c221cb1116` (`FlashSaleScripts.java`, tính lại sau hoàn nguyên và trùng bản đã commit ở HEAD); mã băm lúc đột biến không được ghi lại khi chạy. Sinh viên chạy tay, Claude ghi lại từ nhật ký terminal sinh viên cung cấp.
 
@@ -70,13 +70,13 @@ Các dòng dưới đây chép nguyên từ `tasks.md` (T079 đến T084 do sinh
 
 **M6** (T084): Kết quả (2026-12-22): **đỏ** (`OutboxSameTransactionTest` 5 test, 2 trượt: `theWriterRefusesToRunOutsideATransaction`, `whenTheOpenRollsBackBecauseANewApprovalSlippedIn_theUpdateAndTheOutboxRowAreBothRolledBack`); đột biến: `FlashSaleEventWriter`, `Propagation.MANDATORY` thành `Propagation.REQUIRES_NEW`. Hoàn nguyên rồi chạy lại: 5 test, 0 lỗi (15:15). Mã băm: trước = sau = `8ecad1a449ce7d4e6cb8b6848ed1b7bf37eb0736` (`FlashSaleEventWriter.java`, tính lại sau hoàn nguyên và trùng bản đã commit ở HEAD); mã băm lúc đột biến không được ghi lại khi chạy. Sinh viên chạy tay, Claude ghi lại từ nhật ký terminal sinh viên cung cấp.
 
-**M7** (T033, không chồng giờ, truy vấn kiểm trước): chưa chạy (tasks.md chưa có dòng kết quả; sinh viên chạy tay).
+**M7** (T033, không chồng giờ, truy vấn kiểm trước): Kết quả (2026-12-22): **đỏ** (`SessionOverlapTest` 12 test, 1 trượt: `touchingAtTheBoundaryIsAllowedOnBothSides`, mong `201` nhưng nhận `409`); đột biến: `FlashSaleSessionRepository.findOverlapping`, `s.startAt < :end` thành `s.startAt <= :end` (chạm đầu mút bị coi là chồng giờ). Hoàn nguyên rồi chạy lại: 12 test, 0 lỗi (17:59). Mã băm: trước = sau = `ad42eec23d422c530c3935ce76085e852bae0921` (`FlashSaleSessionRepository.java`, tính lại sau hoàn nguyên và trùng bản đã commit ở HEAD); mã băm lúc đột biến không được ghi lại khi chạy. Sinh viên chạy tay, Claude ghi lại từ nhật ký terminal sinh viên cung cấp.
 
-**M8** (T034, không chồng giờ, ràng buộc cuối): chưa chạy (tasks.md chưa có dòng kết quả; sinh viên chạy tay).
+**M8** (T034, không chồng giờ, ràng buộc cuối): Kết quả (2026-12-22): **đỏ** (`SessionOverlapConstraintTest` 3 test, 2 trượt: `creatingAnOverlappingSessionIsRejectedByTheDatabaseConstraintAlone` và `editingIntoAnOverlappingFrameIsRejectedByTheDatabaseConstraintAlone`, cùng mong `409` nhưng nhận `500` do `DataIntegrityViolationException` không còn được dịch); đột biến: `SessionService.translate`, nhánh `isExclusionViolation` bị vô hiệu (`if (false && isExclusionViolation(ex))`). Hoàn nguyên rồi chạy lại: 3 test, 0 lỗi (18:05). Mã băm: trước = sau = `6336ab3c5182161f684229d23f749fa2e0f1a11f` (`SessionService.java`, tính lại sau hoàn nguyên và trùng bản đã commit ở HEAD); mã băm lúc đột biến không được ghi lại khi chạy. Sinh viên chạy tay, Claude ghi lại từ nhật ký terminal sinh viên cung cấp.
 
 ## 7. Script smoke
 
-`scripts/smoke-013.ps1` đã viết theo SC-009 và `quickstart.md` mục 4 (các bước V0 đến V7; chỉ đọc Redis và PostgreSQL qua `docker compose exec`; không chứa mật khẩu hay token cứng) và đã qua kiểm cú pháp bằng trình phân tích của PowerShell. **Chưa chạy** (T090 do sinh viên). `docker-compose.yml` đã thêm hai biến môi trường nhịp quét và cửa sổ nạp để script đặt được giá trị ngắn.
+`scripts/smoke-013.ps1` đã viết theo SC-009 và `quickstart.md` mục 4 (các bước V0 đến V7; chỉ đọc Redis và PostgreSQL qua `docker compose exec`; không chứa mật khẩu hay token cứng) và đã qua kiểm cú pháp bằng trình phân tích của PowerShell. **Đã chạy** (T090, sinh viên, 2026-12-23): 34 bước kiểm, **34 đạt, 0 trượt**, 258 giây. Chạy một lần ở chế độ Docker (`docker compose --profile gateway`), Eureka thấy `FLASHSALE-SERVICE` UP. V1 Gateway: `POST /sessions` không token `405`, `/internal/x` `403`, `/admin/sessions` không token `401`, `GET /sessions` không token `200`. V3 và V4: tạo phiên `201`, tạo lại khung giờ `409 SESSION_OVERLAP`, đăng ký hai món `201 PENDING`, món không tồn tại `404 DISH_NOT_FOUND`, duyệt một và từ chối một. V5: `fs:stock` của món đã duyệt xuất hiện sau 4,7 giây kể từ lúc duyệt, bằng 40 (số suất đăng ký), hạn khóa khớp giờ kết thúc cộng một ngày, món bị từ chối không có khóa, khách thấy phiên `SCHEDULED` không có `remaining`. V6: phiên `ACTIVE`, khách thấy món với `remaining` 40, đúng một dòng outbox `FlashSaleSessionStarted` `PENDING`. V7: phiên `ENDED` và biến khỏi danh sách công khai, khóa Redis còn, vẫn đúng một dòng outbox. Số đo: ACTIVE khoảng 0,1 giây sau giờ bắt đầu, ENDED khoảng 0,4 giây sau giờ kết thúc (hai số này phụ thuộc pha của nhịp quét 5 giây, tối đa lý thuyết khoảng 5 giây). Dữ liệu thử được giữ lại (phiên 1, đăng ký 1 và 2, chưa dọn). Sinh viên chạy tay, Claude ghi lại từ nhật ký terminal sinh viên cung cấp. `docker-compose.yml` đã thêm hai biến môi trường nhịp quét và cửa sổ nạp để script đặt được giá trị ngắn.
 
 ## 8. Cập nhật `docs/tien-do-thiet-ke-csdl.md`
 

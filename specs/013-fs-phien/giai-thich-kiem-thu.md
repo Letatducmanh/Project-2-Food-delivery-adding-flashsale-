@@ -43,10 +43,10 @@ Một bài test xanh chưa chứng minh bài test đó thật sự bắt đượ
 | M4 | Câu `UPDATE` đóng: `end_at <= ?` thành `end_at < ?` | `CloseThresholdTest` | đã chạy (2026-12-22) |
 | M5 | Câu `UPDATE` mở bỏ cả hai điều kiện `status = 'SCHEDULED'` và `version = ?` (biến thể (a), bắt buộc, vì hai điều kiện che nhau). Biến thể (b) chỉ bỏ `version` là tùy chọn, mang tính phòng thủ, test đỏ là phương thức (1) của `OpenVersusAdminEditTest` | `OpenTwoInstancesTest` | biến thể (a) đã chạy (2026-12-22); biến thể (b) không làm |
 | M6 | `FlashSaleEventWriter`: `Propagation.MANDATORY` thành `Propagation.REQUIRES_NEW` | `OutboxSameTransactionTest` | đã chạy (2026-12-22) |
-| M7 | Truy vấn chồng giờ: `<` hoặc `>` thành `<=` hoặc `>=` | `SessionOverlapTest` (ca chạm đầu mút phải được phép) | chưa |
-| M8 | Bỏ nhánh bắt SQLSTATE `23P01` ở `SessionService` | `SessionOverlapConstraintTest` (dùng spy ép bỏ qua kiểm trước để chỉ ràng buộc của database còn chặn). `SessionOverlapConcurrentTest` chỉ là kiểm phụ, vì khi đua nhau PostgreSQL có thể báo deadlock `40P01` và service thử lại | chưa |
+| M7 | Truy vấn chồng giờ: `<` hoặc `>` thành `<=` hoặc `>=` | `SessionOverlapTest` (ca chạm đầu mút phải được phép) | đã chạy (2026-12-22) |
+| M8 | Bỏ nhánh bắt SQLSTATE `23P01` ở `SessionService` | `SessionOverlapConstraintTest` (dùng spy ép bỏ qua kiểm trước để chỉ ràng buộc của database còn chặn). `SessionOverlapConcurrentTest` chỉ là kiểm phụ, vì khi đua nhau PostgreSQL có thể báo deadlock `40P01` và service thử lại | đã chạy (2026-12-22) |
 
-Chi tiết từng lần chạy (số test trượt, mã băm trước và sau) nằm ở các dòng "Kết quả" của T079 đến T084 trong `tasks.md`.
+Chi tiết từng lần chạy (số test trượt, mã băm trước và sau) nằm ở các dòng "Kết quả" của T033, T034 và T079 đến T084 trong `tasks.md`.
 
 ## 4. Việc cố ý không kiểm
 
@@ -54,4 +54,4 @@ Chi tiết từng lần chạy (số test trượt, mã băm trước và sau) n
 - Cấu hình (`application.yml`, Compose) chỉ kiểm bằng `FlashSalePropertiesTest` và `BuildWiringTest`, không kiểm bằng đột biến.
 - Gateway không có đột biến riêng; luật đường dẫn của Gateway được kiểm bằng `FlashSaleRoutesTest` (65 test) trong module `api-gateway`.
 - Kafka không có trong 013: dòng outbox chỉ được kiểm là có mặt đúng một lần, không kiểm việc phát.
-- `scripts/smoke-013.ps1` chưa chạy; sinh viên chạy một lần khi dựng Docker và ghi kết quả (T090).
+- `scripts/smoke-013.ps1` đã chạy một lần với Docker (2026-12-23): 34 bước kiểm, 34 đạt, 0 trượt (T090). Chi tiết ở dòng "Kết quả" của T090 trong `tasks.md`.
