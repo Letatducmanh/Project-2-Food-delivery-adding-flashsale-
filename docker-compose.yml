@@ -251,6 +251,8 @@ services:
       ORDER_PAYMENT_TIMEOUT: ${ORDER_PAYMENT_TIMEOUT:-10m}
       ORDER_CONFIRM_TIMEOUT: ${ORDER_CONFIRM_TIMEOUT:-7m}
       ORDER_PAYMENT_GRACE: ${ORDER_PAYMENT_GRACE:-30s}
+      # Tính năng 015: khoảng chờ thử lại của bên nhận flashsale-events khi phụ thuộc tạm thời không dùng được
+      ORDER_FS_RETRY_INTERVAL: ${ORDER_FS_RETRY_INTERVAL:-3s}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8087/actuator/health"]
       interval: 10s
