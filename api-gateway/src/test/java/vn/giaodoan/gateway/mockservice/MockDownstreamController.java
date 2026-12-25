@@ -44,7 +44,8 @@ public class MockDownstreamController {
      * {@code /cuisine-types}, {@code /restaurants/**} và {@code /admin/**} đóng vai restaurant-service;
      * {@code /cart/**}, {@code /orders/**}, {@code /merchant/**} đóng vai order-service (tính năng 008);
      * {@code /sessions} đóng vai đường công khai của flashsale-service (tính năng 013; {@code /admin/**} và
-     * {@code /merchant/**} dùng chung với các service khác);
+     * {@code /merchant/**} dùng chung với các service khác); {@code /reservations} và {@code /reservations/**} đóng vai
+     * đường mua của flashsale-service (tính năng 014);
      * {@code /vnpay/ipn} và {@code /payments}, {@code /payments/**} đóng vai payment-service (tính năng 011: IPN công
      * khai; liên kết thanh toán và trạng thái thanh toán của khách; {@code /vnpay/return} không còn ánh xạ, D158);
      * {@code /internal/**} đóng vai đường nội bộ (nếu Gateway lỡ chuyển tiếp thì test thấy 200 và bản ghi của
@@ -52,7 +53,7 @@ public class MockDownstreamController {
      */
     @RequestMapping({"/echo", "/vnpay/ipn", "/auth/**", "/cuisine-types", "/restaurants/**",
             "/admin/**", "/dishes/**", "/cart", "/cart/**", "/orders", "/orders/**", "/merchant/**", "/payments",
-            "/payments/**", "/sessions", "/internal", "/internal/**"})
+            "/payments/**", "/sessions", "/reservations", "/reservations/**", "/internal", "/internal/**"})
     public Mono<Map<String, Object>> echo(ServerHttpRequest request) {
         Map<String, Object> headers = new LinkedHashMap<>();
         request.getHeaders().forEach((name, values) -> headers.put(name.toLowerCase(), values));

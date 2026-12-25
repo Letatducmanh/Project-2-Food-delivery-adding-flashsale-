@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-25:** tính năng `014-fs-giu-suat` (flashsale-service: khách giữ suất món Flash Sale nguyên tử bằng Lua, giới hạn tốc độ và Bulkhead cho đường mua, bộ phát outbox lên topic `flashsale-events`; chỉ backend) đã làm xong phần cài đặt, kiểm thử và smoke (toàn repo 5231 test, 0 lỗi; sau đó thêm test và chạy lại riêng `flashsale-service` 703 và `api-gateway` 679, 0 lỗi; smoke 31/31 đạt, chạy trước D223). Còn mở: `/speckit-converge`. Kết quả, quyết định D205–D223 và việc chuyển sang 015 ở **mục 24**.
 > **Cập nhật 2026-12-22:** tính năng `013-fs-phien` (flashsale-service: quản lý phiên Flash Sale, đăng ký và duyệt món, nạp suất vào Redis, tự mở và đóng phiên, danh sách phiên công khai cho khách; chỉ backend) đã làm xong phần cài đặt, kiểm thử và tài liệu (432 test của `flashsale-service`, toàn repo 4936 test, 0 lỗi); các việc sinh viên chạy tay đã xong (đột biến M1 đến M8; smoke 34/34 đạt ngày 2026-12-23) và đã chạy một vòng hội tụ. Kết quả, quyết định D186–D204, quy ước cho 014 và hạn chế đã biết ở **mục 23**.
 > **Cập nhật 2026-12-15:** tính năng `011-vnpay-hoan-tien-qua-han` (thanh toán VNPay và IPN, hoàn tiền kể cả nhánh `LATE_PAYMENT`, sự kiện `payment-events`, bên nhận ở order-service, bộ hủy đơn quá hạn; `payment_db` thêm `V2` và `V3`) đã làm xong phần cài đặt, kiểm thử và smoke hai chế độ (host và container, 85/85); chỉ còn thử VNPay sandbox thật (T126, do sinh viên làm) và hội tụ. Kết quả, quyết định D145–D160, hạn chế và việc để lại ở **mục 21**.
 > **Cập nhật 2026-12-09:** tính năng `010-kafka-thanh-toan-nen` (phát outbox của order-service lên Kafka, thư viện Idempotent Consumer `event-consumer-common`, `payment-service` nền cho COD) đã làm xong phần cài đặt, kiểm thử, smoke và tài liệu (còn hội tụ và điểm dừng cuối); kết quả, quyết định D130–D144 và hạn chế đã biết ở **mục 20**.
@@ -1171,3 +1172,34 @@ Ghi đầy đủ ở `specs/012-giao-dien-thanh-toan/ket-qua.md` mục 16.5 (D18
 ### 23.5 Hạn chế đã biết và việc để lại
 
 Hạn chế đã biết (ảnh món không phải bản chụp, món đã nạp không bị rút khỏi Redis nếu sau đó bị gỡ, khóa mồ côi tối đa một nhịp quét, dòng outbox tích lại tới 014, mạch `order-lookup` dùng chung, `fs:session` không có `status`, nạp trước có thể bỏ đói phiên xa hơn khi có hơn `batch-size` phiên trong cửa sổ) nằm ở mục 9 của `specs/013-fs-phien/tinh-nang-013-ket-qua.md`. Việc để cho 014: bộ phát outbox lên topic `flashsale-events`, xử lý các dòng `FlashSaleSessionStarted` đã tích lại, giữ suất và đường mua. **Số migration kế tiếp của flashsale-service:** `V2` (013 không thêm migration).
+
+## 24. Tính năng 014-fs-giu-suat: đã xong phần cài đặt, kiểm thử và smoke (2026-12-25)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/014-fs-giu-suat/`. Số liệu, đột biến và hạn chế: `tinh-nang-014-ket-qua.md`; bảng truy vết yêu cầu: `giai-thich-kiem-thu.md` (cùng thư mục). Rà yêu cầu T092 đã xong. Còn mở: `/speckit-converge`.
+
+### 24.1 Đã làm
+
+- Khách giữ suất qua `POST /reservations` (Gateway: `/api/flashsale-service/reservations`, chỉ `CUSTOMER`): script Lua kiểm và trừ suất trong một lần gọi, rồi một giao dịch ghi lượt giữ, tăng `sold_quantity` và ghi outbox `FlashSaleReserved` (UC16, phần flashsale-service).
+- Lỗi ghi cơ sở dữ liệu: đọc lại lượt giữ có hàng rào khóa dòng, chỉ hoàn tác Redis khi chắc chắn không có lượt giữ.
+- Bảo vệ khi tải cao: Gateway giới hạn 2 yêu cầu/giây, dồn 5, theo từng khách; Bulkhead 20 yêu cầu đồng thời mỗi bản service.
+- Bộ phát outbox lên topic `flashsale-events` (3 partition). Dòng `FlashSaleSessionStarted` tồn từ 013 đã được phát.
+- Smoke `scripts/smoke-014.ps1 -StopKafka` do sinh viên chạy tay (2026-12-25): 31 bước kiểm, 31 đạt; chạy trước D223, với giới hạn mặc định 2 và 5. Mọi đột biến đã chạy và làm test đỏ.
+
+### 24.2 Quyết định đã chốt (D205–D223)
+
+- **Khung giờ kiểm trong Lua, phiên `ACTIVE` kiểm lại trong giao dịch** (D207, D209); phiên không `ACTIVE` thì hoàn tác Redis và từ chối.
+- **Đọc lại trước khi hoàn tác** (D210, D211); không đọc lại được thì không hoàn tác, chấp nhận suất kẹt tạm thời thay vì bán vượt.
+- **`FlashSaleReserved` mang đủ dữ liệu tạo đơn, trừ phí giao**; 015 tự tra phí giao (D213).
+- **Bộ phát sao mẫu từ order-service**, nhưng nhật ký không in nội dung thông điệp vì có dữ liệu cá nhân (D215).
+- **Không có `V2`** (D216): câu chọn lô 61,0 đến 90,3 ms ở 200.000 dòng, dưới ngưỡng 150 ms. **Số migration kế tiếp của flashsale-service vẫn là `V2`.**
+- **Gateway kiểm giới hạn đường mua lúc khởi động** (D223): cần `FLASHSALE_PURCHASE_RATE` ≥ 1 và `FLASHSALE_PURCHASE_BURST` ≥ `FLASHSALE_PURCHASE_RATE`, sai thì không khởi động. Trước đó `rate` 5, `burst` 2 làm mất hẳn giới hạn mà không có cảnh báo.
+- Dependency mới: `spring-boot-starter-kafka` và `testcontainers-kafka`, phiên bản theo BOM (D220; `docs/phien-ban-cong-nghe.md` mục 14).
+
+### 24.3 Hạn chế đã biết
+
+Chi tiết ở mục 6 của `tinh-nang-014-ket-qua.md`: suất có thể kẹt trên Redis khi service chết giữa chừng (A10); khoảng 5 giây đầu phiên khách có thể nhận "phiên chưa mở"; lượt giữ quá hạn chưa được hoàn kho; service khởi động lại giữa phiên đang `ACTIVE` có thể trả `503` cho lượt mua đầu (chưa đo trên service thật); câu chọn lô outbox chậm dần theo số dòng `SENT`.
+
+### 24.4 Việc chuyển sang 015
+
+- Bên nhận `FlashSaleReserved` ở order-service theo mục 4 của `contracts/flashsale-reserved-event.md` (FR-131): bỏ qua lượt giữ có `expiresAt` đã qua; chống trùng theo `eventId` và mã giữ chỗ; bỏ qua loại sự kiện không biết; không giả định thứ tự; tự tra phí giao.
+- Hoàn kho, xử lý lượt giữ quá hạn, chuyển trạng thái `ORDERED`, đối soát khi đóng phiên, xóa khóa Redis (D222).

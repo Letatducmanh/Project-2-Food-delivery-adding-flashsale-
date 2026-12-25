@@ -1,7 +1,8 @@
 package vn.giaodoan.flashsale.web;
 
 /**
- * Mã lỗi trong trường {@code code} của thân lỗi (contracts/common.md mục 3). Mã HTTP do {@link ApiException} mang theo.
+ * Mã lỗi trong trường {@code code} của thân lỗi (013 contracts/common.md mục 3; đường mua: 014
+ * contracts/purchase-api.md). Mã HTTP do {@link ApiException} mang theo.
  * Tập mã này khớp đúng bảng của hợp đồng; thêm hay bớt mã phải sửa hợp đồng và {@code ErrorEnvelopeTest}.
  */
 public enum ErrorCode {
@@ -34,5 +35,21 @@ public enum ErrorCode {
     /** 503: lời gọi {@code order-lookup} lỗi, hết giờ, mạch mở, bulkhead đầy (chỉ đường đăng ký). */
     RESTAURANT_SERVICE_UNAVAILABLE,
     /** 500: lỗi không dự kiến (kể cả {@code order-lookup} trả 4xx), thông báo chung. */
-    INTERNAL_ERROR
+    INTERNAL_ERROR,
+    /** 409 (mua): phiên chưa mở. */
+    SESSION_NOT_STARTED,
+    /** 409 (mua): phiên đã kết thúc hoặc đã hủy. */
+    SESSION_ENDED,
+    /** 409 (mua): suất bán đã bị gỡ hoặc không còn được duyệt. */
+    ITEM_WITHDRAWN,
+    /** 409 (mua): số lượng vượt số suất tối đa mỗi khách. */
+    LIMIT_EXCEEDED,
+    /** 409 (mua): khách đã giữ suất này; {@code details.reservationId}, {@code details.expiresAt} của chính khách. */
+    ALREADY_RESERVED,
+    /** 409 (mua): không còn đủ suất. */
+    SOLD_OUT,
+    /** 503 (mua): quá số yêu cầu mua xử lý đồng thời (Bulkhead, tính năng 014 Phase P2). */
+    PURCHASE_BUSY,
+    /** 503 (mua): chưa xác định được kết quả giữ suất, khách thử lại. */
+    RESERVATION_UNAVAILABLE
 }

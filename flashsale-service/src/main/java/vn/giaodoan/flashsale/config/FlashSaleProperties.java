@@ -16,13 +16,60 @@ import org.springframework.validation.annotation.Validated;
  * @param lifecycle  bộ lập lịch mở, đóng và nạp phiên
  * @param publicView đường công khai {@code GET /sessions} (khóa cấu hình {@code public})
  * @param paging     phân trang của danh sách Admin và Merchant (FR-101)
+ * @param purchase   đường mua (tính năng 014)
  */
 @ConfigurationProperties("app.flashsale")
 @Validated
 public record FlashSaleProperties(
         @DefaultValue Lifecycle lifecycle,
         @Name("public") @DefaultValue PublicView publicView,
-        @DefaultValue Paging paging) {
+        @DefaultValue Paging paging,
+        @DefaultValue Purchase purchase) {
+
+    /**
+     * Đường mua (tính năng 014, research.md D218, D219; FR-108, FR-401).
+     *
+     * @param hold          thời hạn giữ chỗ H (mặc định 5 phút); phải dương
+     * @param maxConcurrent số yêu cầu mua xử lý đồng thời mỗi bản (Bulkhead, không chờ; mặc định 20); phải từ 1
+     * @param readback      phép đọc lại lượt giữ sau khi giao dịch lỗi (D210, D211)
+     */
+    public record Purchase(
+            @DefaultValue("5m") @NotNull Duration hold,
+            @DefaultValue("20") int maxConcurrent,
+            @DefaultValue Readback readback) {
+
+        public Purchase {
+            if (hold != null && (hold.isNegative() || hold.isZero())) {
+                throw new IllegalArgumentException("app.flashsale.purchase.hold phải dương");
+            }
+            if (maxConcurrent < 1) {
+                throw new IllegalArgumentException("app.flashsale.purchase.max-concurrent phải từ 1");
+            }
+        }
+
+        /**
+         * @param lockTimeout thời gian chờ khóa dòng suất bán khi đọc lại (mặc định 1 giây); phải dương
+         * @param attempts    số lần đọc lại tối đa (mặc định 2); phải từ 1
+         * @param backoff     nghỉ giữa hai lần đọc lại (mặc định 100 ms); không âm
+         */
+        public record Readback(
+                @DefaultValue("1s") @NotNull Duration lockTimeout,
+                @DefaultValue("2") int attempts,
+                @DefaultValue("100ms") @NotNull Duration backoff) {
+
+            public Readback {
+                if (lockTimeout != null && (lockTimeout.isNegative() || lockTimeout.isZero())) {
+                    throw new IllegalArgumentException("app.flashsale.purchase.readback.lock-timeout phải dương");
+                }
+                if (attempts < 1) {
+                    throw new IllegalArgumentException("app.flashsale.purchase.readback.attempts phải từ 1");
+                }
+                if (backoff != null && backoff.isNegative()) {
+                    throw new IllegalArgumentException("app.flashsale.purchase.readback.backoff không được âm");
+                }
+            }
+        }
+    }
 
     /**
      * @param enabled         bật bộ lập lịch (mặc định bật; profile test tắt, test gọi {@code runOnce} trực tiếp)

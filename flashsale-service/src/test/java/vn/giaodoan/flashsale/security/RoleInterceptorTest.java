@@ -48,6 +48,11 @@ class RoleInterceptorTest {
             return "ok";
         }
 
+        @RequestMapping({"/reservations", "/reservations/{id}"})
+        String customerPaths() {
+            return "ok";
+        }
+
         /** Đường công khai: không đòi danh tính. */
         @GetMapping("/sessions")
         String publicSessions() {
@@ -198,6 +203,50 @@ class RoleInterceptorTest {
         mvc.perform(get("/probe/current-user").header("X-User-Roles", "ADMIN"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    // ----- CUSTOMER (đường mua, tính năng 014, FR-102) -----
+
+    static Stream<MockHttpServletRequestBuilder> customerRequests() {
+        return Stream.of(post("/reservations"), get("/reservations"), get("/reservations/1"), delete("/reservations/1"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("customerRequests")
+    void reservationPathsAreOpenToCustomers(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request.header("X-User-Id", "55").header("X-User-Roles", "CUSTOMER")).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MERCHANT", "ADMIN", "MERCHANT,ADMIN", "", "customer"})
+    void reservationPathsWithOtherRolesAre403(String roles) throws Exception {
+        for (RequestBuilder request : customerRequests()
+                .map(builder -> builder.header("X-User-Id", "55").header("X-User-Roles", roles))
+                .toList()) {
+            mvc.perform(request).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "-5", "abc"})
+    void reservationPathsWithoutAValidUserIdAre401BeforeTheRole(String userId) throws Exception {
+        for (RequestBuilder request : customerRequests()
+                .map(builder -> builder.header("X-User-Id", userId).header("X-User-Roles", "MERCHANT"))
+                .toList()) {
+            mvc.perform(request).andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/reservations/", "//reservations", "/reservations/1/"})
+    void alternativeSpellingsOfTheReservationPathNeverReachAHandlerWithoutTheRule(String path) throws Exception {
+        mvc.perform(get("/").with(request -> {
+                    request.setRequestURI(path);
+                    return request;
+                }))
+                .andExpect(result -> org.assertj.core.api.Assertions.assertThat(result.getResponse().getStatus())
+                        .as("đường %s", path).isIn(401, 404));
     }
 
     // ----- đường công khai và đường không có luật -----

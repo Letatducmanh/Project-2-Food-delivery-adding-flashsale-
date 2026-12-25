@@ -299,3 +299,16 @@ Ngày tra cứu: **2026-12-20**. Lệnh: `.\mvnw.cmd -B -q -pl flashsale-service
 | `testcontainers-junit-jupiter`, `testcontainers-postgresql` | 2.0.5 | `test` |
 
 **Xác nhận:** cây **không có** `spring-kafka`, `spring-boot-starter-kafka`, `kafka-clients`, `spring-boot-starter-security`, `spring-webflux`, Redisson, ShedLock, WireMock (tìm bằng `grep -ciE` trên tệp cây, kết quả 0). So với `order-service` đã bỏ `spring-boot-starter-kafka`, `event-consumer-common` và `testcontainers-kafka`. Redis trong test dùng `GenericContainer("redis:8")` (không thêm thư viện). 013 không thêm phiên bản nào ngoài BOM đã dùng.
+
+## 14. Tính năng 014 (flashsale-service: giữ suất, bộ phát outbox)
+
+Ngày tra cứu: **2026-12-25**. Lệnh: `./mvnw -pl flashsale-service dependency:tree`, BUILD SUCCESS. Nền tảng không đổi: Java 21, Spring Boot 4.1.2, Spring Cloud 2025.1.4. Chỉ thêm hai artifact vào `flashsale-service/pom.xml`, đều **không ghi phiên bản** (theo BOM), đúng D220 của `specs/014-fs-giu-suat/research.md` và khớp mục 11 (tính năng 010).
+
+| Thành phần | Phiên bản trong cây thật | Phạm vi |
+|------------|--------------------------|---------|
+| `spring-boot-starter-kafka` / `spring-boot-kafka` | 4.1.2 | `compile` |
+| `spring-kafka` | 4.1.2 | `compile` |
+| `kafka-clients` | 4.2.2 | `compile` |
+| `testcontainers-kafka` | 2.0.5 | `test` |
+
+**Ghi chú:** Bulkhead của đường mua dùng `resilience4j-bulkhead` 2.3.0 đã có từ 013. Test dùng image `apache/kafka:4.3.1`, cùng bản với Docker Compose. Không thêm `spring-kafka-test`, `spring-boot-starter-kafka-test`, WireMock hay Toxiproxy; `kafka-clients` không ghim phiên bản (`BuildWiringTest` kiểm điều này).

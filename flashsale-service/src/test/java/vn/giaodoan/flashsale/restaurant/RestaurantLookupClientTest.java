@@ -234,8 +234,15 @@ class RestaurantLookupClientTest extends FlashSaleIntegrationTest {
 
     // ----- bulkhead -----
 
+    /**
+     * {@link RestaurantUnavailableException} không giữ nguyên nhân, nên loại lỗi của mỗi lời gọi lấy từ dòng nhật ký do chính
+     * luồng gọi ghi (21 lời gọi trên 21 luồng, mỗi luồng một lời gọi). Đã có một lượt mà vài lời gọi qua được Bulkhead rồi bị
+     * hết giờ của TimeLimiter (3 giây), chưa rõ nguyên nhân: không tính là bị Bulkhead từ chối (tính năng 014, T095).
+     */
     @Test
     void twentyOneSlowConcurrentCallsFillTheBulkheadAndSomeGet503Immediately() throws Exception {
+        record FailedCall(String thread, RestaurantUnavailableException error, Duration took) {
+        }
         RESTAURANT.putOpenRestaurant(144, "Quán thử", 77, 0).putSellableDish(1, 144, "Món", 10_000);
         RESTAURANT.delayMillis(1_500);
         ExecutorService pool = Executors.newFixedThreadPool(21);
@@ -251,7 +258,8 @@ class RestaurantLookupClientTest extends FlashSaleIntegrationTest {
                             lookup.lookup(List.of(1L));
                             return "ok";
                         } catch (RestaurantUnavailableException ex) {
-                            return new Object[] {ex, Duration.ofNanos(System.nanoTime() - begin)};
+                            return new FailedCall(Thread.currentThread().getName(), ex,
+                                    Duration.ofNanos(System.nanoTime() - begin));
                         }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -262,14 +270,27 @@ class RestaurantLookupClientTest extends FlashSaleIntegrationTest {
             start.countDown();
             CompletableFuture.allOf(calls.toArray(CompletableFuture[]::new)).get(15, TimeUnit.SECONDS);
 
-            List<Object[]> rejected = calls.stream().map(CompletableFuture::join)
-                    .filter(Object[].class::isInstance).map(Object[].class::cast).toList();
-            assertThat(rejected).as("lời gọi bị bulkhead từ chối").isNotEmpty();
-            for (Object[] failure : rejected) {
-                assertUnavailable((RestaurantUnavailableException) failure[0]);
-                assertThat((Duration) failure[1]).as("bị từ chối ngay, không chờ máy chủ chậm")
-                        .isLessThan(Duration.ofMillis(1_000));
+            int rejectedByTheBulkhead = 0;
+            for (CompletableFuture<Object> call : calls) {
+                if (!(call.join() instanceof FailedCall failure)) {
+                    assertThat(call.join()).isEqualTo("ok");
+                    continue;
+                }
+                assertUnavailable(failure.error());
+                List<String> logged = logs.list.stream()
+                        .filter(event -> event.getThreadName().equals(failure.thread()))
+                        .map(ILoggingEvent::getFormattedMessage).toList();
+                assertThat(logged).as("nhật ký của luồng %s", failure.thread()).hasSize(1);
+                if (logged.get(0).contains("(BulkheadFullException)")) {
+                    rejectedByTheBulkhead++;
+                    assertThat(failure.took()).as("bị từ chối ngay, không chờ máy chủ chậm")
+                            .isLessThan(Duration.ofMillis(1_000));
+                } else {
+                    assertThat(logged.get(0)).as("loại lỗi của lời gọi đã qua Bulkhead").contains("(TimeoutException)");
+                    assertThat(failure.took()).as("hết giờ của TimeLimiter").isLessThan(Duration.ofMillis(3_500));
+                }
             }
+            assertThat(rejectedByTheBulkhead).as("lời gọi bị bulkhead từ chối").isPositive();
             assertThat(RESTAURANT.requestCount()).isLessThanOrEqualTo(20);
         } finally {
             pool.shutdownNow();

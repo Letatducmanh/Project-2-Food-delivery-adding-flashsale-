@@ -4,6 +4,6 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-/** Chỉ {@code save}: tính năng 013 không đọc, không phát, không xóa dòng outbox (bộ phát thuộc tính năng 014). */
+/** Chỉ {@code save}; bộ phát (014) dùng {@link OutboxRelayRepository}. */
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
 }

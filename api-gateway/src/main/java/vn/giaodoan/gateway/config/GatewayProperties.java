@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param deniedPaths  đường quản trị nội bộ, luôn bị từ chối (FR-033)
  * @param wsTokenPaths đường WebSocket được phép đọc token từ tham số {@code access_token}
  * @param cors         cấu hình CORS (FR-018)
+ * @param purchaseLimit giới hạn tốc độ của đường mua Flash Sale (014, D223); route flashsale-service-purchase đọc từ đây
  */
 @ConfigurationProperties("app.gateway")
 public record GatewayProperties(
@@ -20,7 +21,8 @@ public record GatewayProperties(
         @DefaultValue List<RoleRule> roleRules,
         @DefaultValue({"/api/*/actuator", "/api/*/actuator/**"}) List<String> deniedPaths,
         @DefaultValue("/api/*/ws/**") List<String> wsTokenPaths,
-        @DefaultValue Cors cors) {
+        @DefaultValue Cors cors,
+        @DefaultValue PurchaseLimit purchaseLimit) {
 
     /**
      * @param pattern mẫu Ant của đường dẫn
@@ -42,5 +44,23 @@ public record GatewayProperties(
                     "X-RateLimit-Replenish-Rate",
                     "X-RateLimit-Burst-Capacity",
                     "X-RateLimit-Requested-Tokens"}) List<String> exposedHeaders) {
+    }
+
+    /**
+     * Kiểm lúc khởi động vì thư viện không chặn mọi giá trị sai: {@code burst} bằng 0 thì không ai mua được, {@code burst}
+     * nhỏ hơn nửa {@code rate} thì mất hẳn giới hạn (specs/014-fs-giu-suat/research.md D223).
+     *
+     * @param rate  số yêu cầu mỗi giây của một khách, ít nhất 1
+     * @param burst số yêu cầu dồn tối đa, ít nhất bằng {@code rate}
+     */
+    public record PurchaseLimit(@DefaultValue("2") int rate, @DefaultValue("5") int burst) {
+
+        public PurchaseLimit {
+            if (rate < 1 || burst < rate) {
+                throw new IllegalArgumentException("Giới hạn đường mua Flash Sale sai: cần FLASHSALE_PURCHASE_RATE >= 1 và "
+                        + "FLASHSALE_PURCHASE_BURST >= FLASHSALE_PURCHASE_RATE, nhưng nhận FLASHSALE_PURCHASE_RATE = " + rate
+                        + ", FLASHSALE_PURCHASE_BURST = " + burst + ".");
+            }
+        }
     }
 }

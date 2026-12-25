@@ -18,16 +18,18 @@ import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 /**
- * Sự kiện chờ phát (Transactional Outbox), bảng {@code outbox_events} (sao từ order-service). Ở tính năng 013 chỉ
- * {@code INSERT} ở trạng thái {@code PENDING}: KHÔNG có bộ phát lên Kafka (thuộc tính năng 014; contracts/flashsale-events.md,
- * research.md D199).
+ * Sự kiện chờ phát (Transactional Outbox), bảng {@code outbox_events} (sao từ order-service). Entity này chỉ
+ * dùng để {@code INSERT} ở trạng thái {@code PENDING} (013, research.md D199); bộ phát của 014 đọc và cập nhật dòng bằng JDBC
+ * ({@link OutboxRelayRepository}).
  */
 @Entity
 @Table(name = "outbox_events")
 public class OutboxEvent implements Persistable<UUID> {
 
     static final String SESSION_AGGREGATE = "FlashSaleSession";
-    static final String SESSION_EVENTS_TOPIC = "flashsale-events";
+    /** {@code aggregate_type} của {@code FlashSaleReserved} (tính năng 014; ghi bằng JDBC ở {@code ReservationWriter}). */
+    public static final String RESERVATION_AGGREGATE = "FlashSaleReservation";
+    public static final String SESSION_EVENTS_TOPIC = "flashsale-events";
 
     /** Sinh trong ứng dụng; cũng là {@code payload.eventId}. */
     @Id
