@@ -1216,6 +1216,7 @@ Chi tiết ở mục 6 của `tinh-nang-014-ket-qua.md`: suất có thể kẹt 
 - Hoàn kho khi đơn bị hủy, và job dự phòng cho lượt quá hạn: hỏi order-service, chỉ hoàn khi chắc chắn không có đơn hoặc đơn đã hủy.
 - Biến cấu hình mới của flashsale-service: `FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL` (3 giây), `FLASHSALE_SWEEP_INTERVAL` (10 giây), `FLASHSALE_SWEEP_GRACE` (30 giây).
 - **Không có migration mới.** Số migration kế tiếp của flashsale-service vẫn là `V2`.
+- Sinh viên chạy ngày 2026-12-27: đột biến J2 đỏ rồi xanh lại; smoke `scripts/smoke-015.ps1` đạt 30/30 (SC-006: 3,6 giây; SC-007 đường đơn hủy: 40 giây sau hạn giữ chỗ; SC-011 đạt).
 
 ### 25.2 Quyết định đã chốt (D224 trở đi)
 
@@ -1227,7 +1228,7 @@ Chi tiết ở mục 6 của `tinh-nang-014-ket-qua.md`: suất có thể kẹt 
 ### 25.3 Còn mở
 
 - **P3 đối soát** (FR-301 đến FR-308) chưa có task và chưa làm.
-- Sinh viên chạy: đột biến J2 (T075), smoke `scripts/smoke-015.ps1` (T081).
+- SC-007 đường job dự phòng (lượt không có đơn) chưa đo trên hệ thống thật: không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
 - Cổng P2 đạt ngày 2026-12-26: `flashsale-service` 896 test xanh sau khi đổi đồng hồ ghim của bốn lớp test sang 2030 và sửa `OrderEventListener` (FR-209, đứt kết nối giữa giao dịch).
 - Chỗ cần sửa trong `dac-ta-use-case-chi-tiet-p4.md` và `-p5.md`: mục 8 của cùng tệp.
 - Hạn chế: A10, A11, A12, D226, D235; đứt kết nối đúng lúc ghi `processed_events` vẫn bị tính là lỗi thường (mục 6 của `tinh-nang-015-ket-qua.md`, muốn sửa phải sửa `event-consumer-common`).

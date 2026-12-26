@@ -54,7 +54,9 @@ Hai quy ước khi đọc test hoàn kho:
 | D240, FR-406: job treo không làm phiên mở trễ | `SchedulingPoolTest`, `SweepDoesNotDelayLifecycleTest` | |
 | FR-403, SC-012: nhật ký | `OrderEventLogLeakTest`, `OrderEventListenerLoggingTest` | |
 
-J2 là đột biến sinh viên tự chạy; chưa chạy tại thời điểm viết.
+J2 là đột biến sinh viên tự chạy (2026-12-27): đỏ 7/13 ở `SweepOrderServiceDownTest`, thêm 1 lỗi hạ tầng không tính (`aRunThatCannotReachOrderServiceStopsAfterItsFirstPage`, ca này chưa được J2 chứng minh); trả lại thì 13/13 xanh.
+
+Smoke `scripts/smoke-015.ps1` (sinh viên chạy, 2026-12-27) đạt 30/30: đo SC-006, SC-011 và SC-007 ở đường đơn hủy. Đường job dự phòng không nằm trong smoke. Số đo ở mục 5 của [tinh-nang-015-ket-qua.md](tinh-nang-015-ket-qua.md).
 
 ## 4. Chạy nhóm test nặng
 

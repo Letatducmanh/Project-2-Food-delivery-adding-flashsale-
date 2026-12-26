@@ -300,7 +300,7 @@ Không chạy hai đột biến cùng lúc, và không chạy test khác trong l
   - Sau cả năm đột biến (P2a), chạy lại `ReservationReleaseTest`, `ReleaseRedisDownTest`, `ReleaseDatabaseDownTest` một lượt: 13 test xanh. Mỗi đột biến đều có dòng biên dịch lại của Maven, không có "Nothing to compile".
 - [X] T074 [US2] **ĐỘT BIẾN J1**: `<fmain>/release/ReservationSweepService.java` xử lý lượt có đơn như không có đơn → `ReservationSweepTest` ca US2-6 đỏ. (SC-010: job hoàn nhầm)
   - Kết quả (P2b): lượt có đơn đang sống hoặc đã hoàn tất bị đổi thành "không có đơn" ngay trước `switch`. `ReservationSweepTest` 25 test, 7 trượt, 0 lỗi: `aDueReservationWithALiveOrderIsBoundToItAndKeepsItsStock` (6 ca) và `theCancellationArrivingAfterTheSweepBoundTheOrderGivesTheStockBack`, đều ở khẳng định `sold_quantity`. Mã băm: trước `8f51cb8d767e8d1832385944923e1109634e435d`, lúc đột biến `6aec50bf24c0c2925ab71d52e043c70bd26c5daf`, sau `8f51cb8d767e8d1832385944923e1109634e435d`. Trả lại rồi chạy 25/25 xanh.
-- [ ] T075 [US2] **ĐỘT BIẾN J2 [SV]**: `<fmain>/release/OrderLookup.java`, lỗi khi hỏi thành "không có đơn" → `SweepOrderServiceDownTest` đỏ vì lượt giữ bị hoàn. (SC-010: "không hỏi được" thành "không có đơn"). Chạy trong Git Bash ở gốc repo:
+- [X] T075 [US2] **ĐỘT BIẾN J2 [SV]**: `<fmain>/release/OrderLookup.java`, lỗi khi hỏi thành "không có đơn" → `SweepOrderServiceDownTest` đỏ vì lượt giữ bị hoàn. (SC-010: "không hỏi được" thành "không có đơn"). Chạy trong Git Bash ở gốc repo:
 
   ```bash
   F=flashsale-service/src/main/java/vn/giaodoan/flashsale/release/OrderLookup.java
@@ -316,6 +316,8 @@ Không chạy hai đột biến cùng lúc, và không chạy test khác trong l
   ./mvnw -pl flashsale-service -am test -Dtest=SweepOrderServiceDownTest -Dsurefire.failIfNoSpecifiedTests=false   # phải xanh
   ```
 
+  - Kết quả (sinh viên chạy tay, 2026-12-27): `SweepOrderServiceDownTest` 13 test, 7 trượt do khẳng định `sold_quantity`: `nothingChangesOverSeveralTicks` ở các ca `404`, `500`, `hang`, `broken-json`, `down`, `open-circuit` (mong 106, được 103) và `theBacklogIsClearedOnceOrderServiceIsBack` (mong 106, được 100). Thêm 1 lỗi hạ tầng **không tính**: `aRunThatCannotReachOrderServiceStopsAfterItsFirstPage`, Redis kết nối quá 500 ms ở bước chuẩn bị, nên ca này chưa được J2 chứng minh. Mã băm: trước `0027e08f80acf7302128fbb1b89e82b3502d35e3` (đo trước khi chạy, ngày 2026-12-26), lúc đột biến `e0fa26457949f294e41407c187942de4defe2cfc`, sau `0027e08f80acf7302128fbb1b89e82b3502d35e3`. Trả lại rồi chạy 13/13 xanh.
+
 - [X] T076 [US2] **ĐỘT BIẾN J3**: `<fmain>/release/OrderLookup.java`, mã vắng mặt trong phản hồi thành `NOT_FOUND` → `SweepOrderServiceDownTest` ca thiếu mã đỏ. (D236)
   - Kết quả (P2b): giá trị mặc định của mã vắng mặt trong phản hồi đổi từ `UNKNOWN` thành `NOT_FOUND`. `SweepOrderServiceDownTest` 13 test, 1 trượt, 0 lỗi: `nothingChangesOverSeveralTicks` ca `absent` (`sold_quantity` mong 106, được 100). Mã băm: trước `0027e08f80acf7302128fbb1b89e82b3502d35e3`, lúc đột biến `55f7719ebdf21c76f76d393e20abefe5cc09e45b`, sau `0027e08f80acf7302128fbb1b89e82b3502d35e3`. Trả lại rồi chạy 13/13 xanh.
 - [X] T077 [US2] **ĐỘT BIẾN J4**: `<fmain>/release/ReservationSweepService.java` bỏ ân hạn → `ReservationSweepTest` ca ranh giới đỏ. (FR-206)
@@ -326,13 +328,17 @@ Không chạy hai đột biến cùng lúc, và không chạy test khác trong l
 - [X] T078 [US2] Viết `scripts/smoke-015.ps1`, bước 0 đến 8 và bước dọn của [quickstart.md](quickstart.md) mục 3, theo mẫu `scripts/smoke-014.ps1`. Bước 0 kiểm biến `SEED_PASSWORD`, `SMOKE_ADMIN_PASSWORD`, rồi chờ tối đa 180 giây tới khi Gateway gọi được cả năm service; không đủ thì thoát mã 2, chưa tạo dữ liệu nào. Tham số `-WaitOnly` chỉ chạy bước 0. Bước dọn hủy đơn còn sống trước, chờ lượt giữ `RELEASED`, rồi mới xóa lượt giữ: làm ngược thì `OrderCancelled` tới sau gây cảnh báo "không có lượt giữ". Không in mật khẩu, token, thông tin nhận hàng, nội dung thông điệp. Chỉ kiểm cú pháp, **không chạy**. (SC-006, SC-011)
 - [X] T079 [P] Đưa delta vào hợp đồng gốc: `specs/008-order-service/contracts/outbox-events.md`, `specs/010-kafka-thanh-toan-nen/contracts/order-events.md`, và phần `ROLLBACK`, hoàn kho của `specs/014-fs-giu-suat/contracts/redis-scripts.md`, `specs/013-fs-phien/contracts/redis-keys.md`. Phần đối soát của [redis-delta.md](contracts/redis-delta.md) để P3. (FR-120)
 - [X] T080 [P] Viết `specs/015-fs-don-hoan-kho/giai-thich-kiem-thu.md`: cách kiểm, bảng yêu cầu → test → đột biến cho US1 và US2, cách chạy nhóm test nặng. (điều kiện 9)
-- [ ] T081 [US2] **SMOKE [SV]**, bước 0 đến 8 và bước dọn: **sinh viên tự chạy trong PowerShell 5.1** ở gốc repo, bằng khối lệnh ở [quickstart.md](quickstart.md) mục 3. Khối đó:
+- [X] T081 [US2] **SMOKE [SV]**, bước 0 đến 8 và bước dọn: **sinh viên tự chạy trong PowerShell 5.1** ở gốc repo, bằng khối lệnh ở [quickstart.md](quickstart.md) mục 3. Khối đó:
   1. kiểm `SEED_PASSWORD`, `SMOKE_ADMIN_PASSWORD`; chỉ sinh `VNPAY_HASH_SECRET` khi cửa sổ chưa có;
   2. dựng lại image `order-service`, `flashsale-service` và `api-gateway` (image `api-gateway` hiện có được dựng trước khi D223 của 014 vào mã), rồi `up -d` cả nhóm;
   3. chờ Gateway gọi được các service, rồi mới chạy `scripts/smoke-015.ps1`;
   4. bỏ `FLASHSALE_RESERVATION_HOLD` và `up -d` lại `flashsale-service`, **kể cả khi smoke trượt**.
 
   Sinh viên gửi lại kết quả để ghi vào T082, kèm commit và ngày dựng ba image. Chưa chạy thì ghi "chưa chạy". (SC-006, SC-007, SC-011)
+  - Kết quả (sinh viên chạy tay, 2026-12-27):
+    - Lần 1 trượt ở bước 1: Admin tạo phiên nhận `503 SERVICE_UNAVAILABLE`. Nhật ký `api-gateway`: `NotFoundException`, tức Gateway chưa thấy `flashsale-service` vì container vừa được dựng lại. Không phải lỗi mã 015; chưa tạo dữ liệu nào.
+    - Lần 2, chờ container khỏe rồi chờ thêm 120 giây: **30/30 đạt**, 208 giây. SC-006: có đơn sau 3,6 giây. SC-007: `RELEASED` 40 giây sau hạn giữ chỗ, **chỉ là đường đơn hủy** vì `PAYMENT_TIMEOUT`. Đường job dự phòng (lượt không có đơn) không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`. SC-011 đạt. Hai topic thông điệp hỏng không tăng.
+    - Commit của mã: `41b0429`. Ngày dựng image (`docker image inspect`, giờ UTC): `food-delivery-order-service` 2026-12-26T15:44:59Z, `food-delivery-flashsale-service` 2026-12-26T15:45:01Z, `food-delivery-api-gateway` 2026-12-26T15:44:53Z.
 - [X] T082 Viết `specs/015-fs-don-hoan-kho/tinh-nang-015-ket-qua.md` (số test, đột biến kèm mã băm, số đo, kết quả smoke, hạn chế A10, A11, A12, D226, D235; test chưa từng thấy đỏ kèm bằng chứng thay thế; nêu rõ đối soát chưa làm) và cập nhật `docs/tien-do-thiet-ke-csdl.md`. Tài liệu phải đủ để dừng hẳn ở P2. Đồng bộ đặc tả use case:
   - **Sửa** `docs/dac-ta-use-case-chi-tiet.md`: ĐC-12 (dòng 52), ĐM-04 (dòng 66), ĐM-14 (dòng 75) ghi là đã chốt ở spec 015. Phần đối soát của ĐM-04 ghi là làm ở P3.
   - **Không sửa** `docs/dac-ta-use-case-chi-tiet-p4.md` và `-p5.md`; chỉ ghi vào tài liệu kết quả danh sách chỗ cần sửa, như mục 8 của `specs/011-vnpay-hoan-tien-qua-han/ket-qua.md`: p4 dòng 153 (UC17 bước 7); p5 dòng 134 (UC39 6a), 163 (UC16 bước 8), 174 (UC16 10a), 197 (UC40 bước 6), 203 (UC40 6a). Kiểm lại số dòng lúc ghi.

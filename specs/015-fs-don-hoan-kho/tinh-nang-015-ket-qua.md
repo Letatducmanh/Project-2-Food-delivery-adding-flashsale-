@@ -1,16 +1,16 @@
 # Tính năng 015-fs-don-hoan-kho: kết quả (P1, P2)
 
-Ngày ghi: 2026-12-26. Giải thích cách kiểm: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md). Chi tiết từng task: [tasks.md](tasks.md).
+Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke). Giải thích cách kiểm: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md). Chi tiết từng task: [tasks.md](tasks.md).
 
 ## 0. Trạng thái
 
 | Phần | Trạng thái |
 |---|---|
 | P1: order-service tạo đơn Flash Sale từ lượt giữ; flashsale-service gắn đơn vào lượt giữ và cho khách theo dõi | xong, đã commit |
-| P2: hoàn kho khi đơn bị hủy, job dự phòng cho lượt quá hạn không có đơn | cài đặt và kiểm thử xong, cổng T083 đạt ngày 2026-12-26 |
+| P2: hoàn kho khi đơn bị hủy, job dự phòng cho lượt quá hạn không có đơn | xong, đã commit (P2a `33d16ce`, P2b `41b0429`); cổng T083 đạt ngày 2026-12-26 |
 | P3: đối soát tồn kho khi đóng phiên (FR-301 đến FR-308, SC-008) | **chưa làm**, chưa có task |
-| Đột biến J2 (T075, sinh viên tự chạy) | **chưa chạy** |
-| Smoke `scripts/smoke-015.ps1` (T081, sinh viên tự chạy) | **chưa chạy**, chỉ kiểm cú pháp |
+| Đột biến J2 (T075, sinh viên tự chạy) | đỏ rồi xanh lại, 2026-12-27 |
+| Smoke `scripts/smoke-015.ps1` (T081, sinh viên tự chạy) | 30/30 đạt ở lần chạy thứ hai, 2026-12-27 |
 
 Dừng hẳn ở P2 vẫn dùng được: suất được trả lại khi đơn hủy hoặc không tạo được, và không bán vượt. Phần thiếu khi dừng ở đây là không có dòng đối soát, khóa Redis của phiên tự hết hạn một ngày sau giờ kết thúc, và suất kẹt của 014 không được phát hiện.
 
@@ -63,9 +63,11 @@ Mã băm đầy đủ ở dòng "Kết quả" dưới T023 đến T030. Các đ�
 | H5 kiểm lại | bỏ điều kiện mã đơn | 1/11, ca mã đơn khác | `8c6d5660…`, `340db229e638ee2a5453c98b9c34fa943c4b0b80`, `8c6d5660…` |
 | H6 | mất kết nối cơ sở dữ liệu coi là lỗi khác | 1/1 `ReleaseDatabaseDownTest` | `69475215b4c275ea665c265b4f091bc6fe35bcfc`, `c00413fd5d359fdda17229371f56802ac90a12a3`, `69475215…` |
 | J1 | lượt có đơn coi như không có đơn | 7/25 `ReservationSweepTest` | `8f51cb8d767e8d1832385944923e1109634e435d`, `6aec50bf24c0c2925ab71d52e043c70bd26c5daf`, `8f51cb8d…` |
-| J2 (sinh viên) | lỗi khi hỏi thành "không có đơn" | **chưa chạy** | |
+| J2 (sinh viên chạy) | lỗi khi hỏi thành "không có đơn" | 7/13 `SweepOrderServiceDownTest`, thêm 1 lỗi hạ tầng không tính | `0027e08f80acf7302128fbb1b89e82b3502d35e3`, `e0fa26457949f294e41407c187942de4defe2cfc`, `0027e08f…` |
 | J3 | mã vắng mặt trong phản hồi thành "không có đơn" | 1/13 `SweepOrderServiceDownTest`, ca `absent` | `0027e08f80acf7302128fbb1b89e82b3502d35e3`, `55f7719ebdf21c76f76d393e20abefe5cc09e45b`, `0027e08f…` |
 | J4 | bỏ ân hạn | 1/25, ca ranh giới | `8f51cb8d…`, `1395744c74f198ce2e274c9158f1b54d24e2da41`, `8f51cb8d…` |
+
+J2 (2026-12-27): 7 trượt do khẳng định `sold_quantity`, gồm `nothingChangesOverSeveralTicks` ở các ca `404`, `500`, `hang`, `broken-json`, `down`, `open-circuit` (mong 106, được 103) và `theBacklogIsClearedOnceOrderServiceIsBack` (mong 106, được 100). Lỗi hạ tầng không tính là `aRunThatCannotReachOrderServiceStopsAfterItsFirstPage`: Redis kết nối quá 500 ms ở bước chuẩn bị, nên ca này chưa được J2 chứng minh. Mã băm trước đo ngày 2026-12-26, trước khi chạy. Trả lại rồi chạy 13/13 xanh.
 
 H1 đến H5 ở P2a chạy trên bản `68f1c659…` (kết quả cũ giữ nguyên trong `tasks.md`), và đã được chạy lại trên bản `8c6d5660…`.
 
@@ -104,7 +106,10 @@ Bảng 18 kịch bản US1 nằm ở dòng "Kết quả" dưới T042 trong `tas
 | SC-003 | `ReleaseRaceTest` |
 | SC-004 | `ResellInvariantTest`, `ReleaseRedisDownTest`, `ReleaseDatabaseDownTest` |
 | SC-005 | `ReleaseVersusPurchaseRaceTest`, `ResellInvariantTest` |
-| SC-010 (trừ đối soát) | đột biến ở mục 2; J2 chưa chạy |
+| SC-006 | smoke: có đơn sau 3,6 giây (giới hạn 10 giây) |
+| SC-007 | đường đơn hủy: smoke, `RELEASED` 40 giây sau hạn giữ chỗ; đường job dự phòng: `TimingBudgetTest` và test tự động, chưa đo trên hệ thống thật |
+| SC-010 (trừ đối soát) | đột biến ở mục 2, kể cả J2 |
+| SC-011 | smoke 30/30 |
 | SC-012 | `OrderEventLogLeakTest`, `OrderEventListenerLoggingTest`, `FlashSaleOrderLogLeakTest`, `FlashSaleEventListenerLoggingTest` |
 | SC-013 | cổng ở mục 1 |
 | SC-014 | `SweepOrderServiceDownTest` |
@@ -124,18 +129,26 @@ Danh sách của P1 nằm dưới T031 và T042 trong `tasks.md`.
 | `ReleaseCommitFailureTest` (3 ca) | trạng thái giữa hai lần thử được khẳng định: Redis còn 8 trong khi cơ sở dữ liệu còn `ORDERED` |
 | `OrderEventDisconnectTest.aDatabaseFailureThatKeepsTheConnectionIsStillAnOrdinaryFailure` | hành vi có sẵn, xanh trước khi sửa; hai ca còn lại của lớp đã thấy đỏ |
 | hai khẳng định khóa tồn tại ở phần chuẩn bị của `OrderEventHandlerTest` | chưa thấy đỏ; khóa hết hạn đã thấy thật ở `NormalOrderEventsTest` cùng cách chuẩn bị |
-| `SweepOrderServiceDownTest.nothingChangesOverSeveralTicks`: `404`, `500`, `hang`, `broken-json`, `down`, `open-circuit` | cùng đi qua nhánh bắt lỗi của `OrderLookup`, là nhánh J2 nhắm tới (**J2 chưa chạy**); `OrderLookupTest` đã thấy đỏ với khung rỗng |
-| cùng phương thức: `unknown-status`, `cancelled-without-reason`, `found-without-order-id` | không đột biến nào làm đỏ ở mức job; `OrderLookupTest` kiểm phép đổi phản hồi và đã thấy đỏ với khung rỗng |
+| `SweepOrderServiceDownTest.nothingChangesOverSeveralTicks`: `unknown-status`, `cancelled-without-reason`, `found-without-order-id` | không đột biến nào làm đỏ ở mức job; `OrderLookupTest` kiểm phép đổi phản hồi và đã thấy đỏ với khung rỗng |
 | `InternalPathsDeniedTest`, ba ca gateway thêm ở T045 | trả 403 nhờ luật có sẵn |
 | mặc định, biên và giá trị sai của hai lớp cấu hình; 11 ca trả `false` của `DependencyFailureClassifierTest`; `cancelReason` thiếu hoặc lạ và đơn thường trong `OrderCancelledHandlerTest`; thông điệp hỏng, lỗi khác 3 lần và đổi loại lỗi trong `OrderEventErrorPolicyTest`; `theNextMessageThatHasToWaitIsWarnedAgain` | khẳng định phủ định hoặc hành vi đã có; các ca cùng lớp về đường dương đã thấy đỏ |
 
 Các ca còn lại của `ReservationSweepTest`, `SweepOrderServiceDownTest`, `OrderLookupTest` đã thấy đỏ với khung rỗng trước khi viết mã.
 
+J2 (2026-12-27) đã làm đỏ sáu ca `404`, `500`, `hang`, `broken-json`, `down`, `open-circuit` nên chúng không còn trong bảng. `aRunThatCannotReachOrderServiceStopsAfterItsFirstPage` chưa được J2 chứng minh (lỗi hạ tầng), chỉ có lần đỏ với khung rỗng.
+
 ## 5. Số đo
 
 - Thời gian chạy test ở mục 1.
 - SC-007 theo số cấu hình: lượt quá hạn không có đơn bán lại được sau ân hạn 30 giây cộng nhịp 10 giây, tức 40 giây kể từ hạn giữ chỗ (`TimingBudgetTest`).
-- **Chưa đo trên hệ thống thật:** SC-006, SC-007, SC-011. Cả ba đo ở smoke, chưa chạy.
+- Smoke (sinh viên chạy, 2026-12-27):
+  - Lần 1 trượt ở bước 1: Admin tạo phiên nhận `503 SERVICE_UNAVAILABLE`. Nhật ký `api-gateway`: `NotFoundException`, tức Gateway chưa thấy `flashsale-service` vì container vừa được dựng lại. Không phải lỗi mã 015; chưa tạo dữ liệu nào.
+  - Lần 2, chờ container khỏe rồi chờ thêm 120 giây: **30/30 đạt**, 208 giây. Hai topic thông điệp hỏng không tăng.
+  - SC-006: có đơn sau 3,6 giây kể từ khi giữ suất.
+  - SC-007: `RELEASED` 40 giây sau hạn giữ chỗ. Đây **chỉ là đường đơn hủy** vì `PAYMENT_TIMEOUT`, không phải số của job dự phòng ở gạch trên, dù hai số bằng nhau.
+  - SC-011: đạt.
+  - Commit của mã: `41b0429`. Ngày dựng image (`docker image inspect`, giờ UTC): `food-delivery-order-service` 2026-12-26T15:44:59Z, `food-delivery-flashsale-service` 2026-12-26T15:45:01Z, `food-delivery-api-gateway` 2026-12-26T15:44:53Z.
+- **Chưa đo trên hệ thống thật:** SC-007 đường job dự phòng (lượt không có đơn). Đường này không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
 
 ## 6. Hạn chế đã biết
 
@@ -169,6 +182,9 @@ Các ca còn lại của `ReservationSweepTest`, `SweepOrderServiceDownTest`, `O
 - Cổng P2 (sinh viên duyệt, 2026-12-26): bốn lớp `NormalOrderEventsTest`, `OrderEventHandlerTest`, `OrderCancelledHandlerTest`, `ReservationReleaseTest` đổi đồng hồ sang 2030-01-03T05:00:00Z theo quy ước của 013 và 014; không đổi khẳng định nào; `OrderEventHandlerTest` thêm hai khẳng định ở phần chuẩn bị. Lý do: khóa Redis của phiên hết hạn ở giờ tuyệt đối, nên đồng hồ ghim ở quá khứ làm khóa mất.
 - Các test mới của P2b (`SweepTestBase`, nhóm test đua nhau) lấy giờ thật lúc chạy, không ghim 2030. Chúng không hết hạn theo lịch, và chưa được đổi.
 - Cổng P2: `OrderEventListener` giữ lỗi gốc của handler để phân loại đúng khi kết nối đứt giữa giao dịch (FR-209). Test `OrderEventDisconnectTest` viết trước và đã đỏ. Không sửa `event-consumer-common`. Một ca dò tạm cho câu ghi dấu đã đỏ cả trước và sau khi sửa, rồi được xóa (xem mục 6).
+
+- J2 (2026-12-27): 1 ca gặp lỗi hạ tầng (Redis kết nối quá 500 ms ở bước chuẩn bị) trong lúc đột biến; lần chạy lại sau khi trả mã 13/13 xanh.
+- Smoke lần 1 trượt do Gateway còn dùng mục Eureka của container cũ (mục 5). Khối lệnh ở [quickstart.md](quickstart.md) mục 3 đã thêm bước chờ container khỏe và chờ 120 giây.
 
 ## 8. Chỗ cần đổi trong docs/ chưa sửa trong 015
 

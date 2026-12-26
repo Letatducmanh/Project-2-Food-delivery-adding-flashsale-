@@ -47,6 +47,10 @@ Dán cả khối, để lỗi ở một lệnh dừng được các lệnh sau:
         docker compose --profile gateway up -d
         if ($LASTEXITCODE -ne 0) { throw 'up -d lỗi' }
 
+        docker compose --profile gateway up -d --wait flashsale-service
+        if ($LASTEXITCODE -ne 0) { throw 'flashsale-service chưa khỏe; chưa chạy smoke' }
+        Start-Sleep -Seconds 120   # chờ Gateway làm mới danh sách Eureka
+
         .\scripts\smoke-015.ps1 -WaitOnly      # chờ Gateway gọi được cả năm service
         if ($LASTEXITCODE -ne 0) { throw 'Gateway chưa gọi được đủ service; chưa chạy smoke' }
 
@@ -62,7 +66,7 @@ Dán cả khối, để lỗi ở một lệnh dừng được các lệnh sau:
 docker compose --profile gateway exec flashsale-service printenv FLASHSALE_RESERVATION_HOLD   # phải in 5m
 ```
 
-`up -d` chỉ trả về khi container đã chạy, chưa chắc Gateway đã thấy service qua Eureka. Vì vậy `-WaitOnly` gọi **qua Gateway**, tối đa 180 giây, và chỉ dùng lời gọi đọc:
+`up -d` chỉ trả về khi container đã chạy, chưa chắc Gateway đã thấy service qua Eureka. Vì vậy `-WaitOnly` gọi **qua Gateway**, tối đa 180 giây, và chỉ dùng lời gọi đọc (bảng dưới). `-WaitOnly` chỉ cần mỗi service trả lời một lần, nên vẫn qua được khi Gateway còn dùng mục Eureka của container cũ; vì vậy khối lệnh chờ `flashsale-service` khỏe rồi chờ thêm 120 giây trước đó.
 
 | Service | Lời gọi | Đạt khi |
 |---|---|---|
