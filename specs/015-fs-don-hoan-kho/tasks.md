@@ -423,3 +423,143 @@ Không chạy hai đột biến cùng lúc, và không chạy test khác trong l
 ---
 
 > **Lượt 2 (P3, US3, sau khi sinh viên commit P2): THÊM task vào cuối tệp này và đánh số tiếp từ T084. Không tạo lại tệp, không đổi số hay kết quả của task đã có.**
+
+---
+
+## Phase P3: Đối soát và dọn Redis khi đóng phiên (US3, lượt 2)
+
+**Mục tiêu**: phiên đã kết thúc được đối soát đúng một lần; mỗi món một dòng `flash_sale_reconciliations`; khớp thì xóa khóa Redis, lệch thì giữ khóa và cảnh báo (FR-301 đến FR-308, SC-008).
+
+**Kiểm độc lập**: phần Independent Test của US3 trong spec; 12 kịch bản US3; sáu dòng của bảng trường hợp đặc biệt ở D239.
+
+**Điểm dừng duy nhất**: T114. Không commit, không `git add`.
+
+### Quy ước thêm cho P3
+
+- Gói mã `<fmain>/reconcile`, gói test `<ftest>/reconcile`. Viết tắt khác như ở mục [Quy ước](#quy-ước).
+- **Được đổi đúng ba khẳng định cũ**: hai khẳng định ở `SchemaMigrationTest` (plan, mục "Test cũ cần đổi khẳng định") và danh sách tác vụ ở `SchedulingPoolTest` (T097). Gặp khẳng định cũ khác bị đỏ thì **dừng và hỏi**.
+- **Không** thêm dependency, không thêm khóa Redis, không sửa order-service, `event-consumer-common`, `spec.md`. Cần lệch plan thì dừng và hỏi.
+- **Đồng hồ test**: `NOW = Instant.parse("2030-01-03T05:00:00Z")`; khóa Redis hết hạn ở giờ tuyệt đối nên giờ ghim phải ở tương lai.
+- **Dữ liệu test** không chạm ràng buộc `CHECK` nào, kể cả khi đang đột biến, để test đỏ vì khẳng định.
+- **Thứ tự khẳng định**: khẳng định số liệu (dòng đối soát, khóa Redis, `reconciled_at`, `sold_quantity`) trước, kết quả trả về của lời gọi sau.
+- **Mọi vòng chờ có giới hạn**: `CountDownLatch.await` và `Future.get` luôn có thời hạn; lớp test đua nhau có `@Timeout`.
+- **Redis không đọc được khác khóa không tồn tại**: lỗi Redis thì không ghi gì; khóa không tồn tại thì theo bảng D239. Hai trường hợp có test riêng.
+- Nhật ký chỉ gồm mã phiên, mã món, số lượng, tên lớp lỗi, SQLState. Ba cụm cố định để test và smoke tìm: `Đối soát lệch`, `Không đối soát được`, `Món chưa từng nạp`.
+
+### V2 và cấu hình
+
+- [ ] T084 [US3] Sửa đúng hai khẳng định ở `<ftest>/SchemaMigrationTest.java` và chữ Javadoc đầu lớp: `flywayAppliedExactlyV1Successfully` đổi thành `flywayAppliedV1AndV2Successfully` (đúng 2 dòng lịch sử, phiên bản `1` rồi `2`, đều thành công); `theMigrationDirectoryHasOnlyV1` đổi thành `theMigrationDirectoryHasV1AndV2` (đúng `V1__init_schema.sql` và `V2__session_reconciled_at.sql`). Chạy, thấy hai ca đỏ. (FR-305)
+- [ ] T085 [US3] Test mới `<ftest>/reconcile/ReconciliationMigrationTest.java`, kế thừa `FlashSaleIntegrationTest`: tạo một database trống riêng trong container PostgreSQL (địa chỉ từ `postgresJdbcUrl()`, tài khoản từ `spring.datasource.username` và `password`), chạy Flyway bằng mã với `locations = filesystem:../database/flashsale-service`, `target = 1`; ghi bốn phiên `ENDED`, `ACTIVE`, `SCHEDULED`, `CANCELLED` (khung giờ không chồng nhau vì `ex_flash_sale_sessions_overlap`; `CANCELLED` có `cancel_reason`), thêm một món và một lượt giữ cho phiên `ENDED`; rồi `migrate` tới bản mới nhất. Khẳng định: chỉ phiên `ENDED` có `reconciled_at`; các cột khác của bốn phiên, món và lượt giữ không đổi; `UPDATE` đặt `reconciled_at` cho phiên `ACTIVE` lỗi SQLState `23514`; chỉ mục `idx_flash_sale_sessions_unreconciled` tồn tại; `flash_sale_reconciliations` không có dòng nào do migration. Chạy, thấy đỏ. (D238, FR-305, US3-10)
+- [ ] T086 [US3] Tạo `database/flashsale-service/V2__session_reconciled_at.sql`, **đúng nguyên văn** khối SQL ở [research.md](research.md) D238 (kể cả chú thích). Chạy T084, T085, thấy xanh. Không sửa tệp này nữa sau khi đã chạy trên database thật. Entity `FlashSaleSession` không ánh xạ cột mới. (D238)
+- [ ] T087 [US3] Test `<ftest>/config/ReconciliationPropertiesTest.java`: mặc định `enabled=true`, `interval=30s`, `buffer=2m`, `batch-size=10`; `interval` không dương hoặc `batch-size < 1` thì lỗi; `buffer` nhỏ hơn `sweep.grace + sweep.interval + 30s` (mặc định 70 giây) thì lỗi, đúng bằng thì qua. Chạy, thấy đỏ. (FR-301, FR-401)
+- [ ] T088 [US3] `<fmain>/config/ReconciliationProperties.java` (`app.flashsale.reconcile.*`, được `@ConfigurationPropertiesScan` sẵn có nhặt) kèm hàm tĩnh kiểm `buffer` với `ReservationSweepProperties`; `<fres>/application.yml` thêm khối `reconcile` (`buffer: ${FLASHSALE_RECONCILE_BUFFER:2m}`); `<ftres>/application-test.yml` thêm `app.flashsale.reconcile.enabled: false`; `docker-compose.yml` thêm `FLASHSALE_RECONCILE_BUFFER: ${FLASHSALE_RECONCILE_BUFFER:-2m}` cho flashsale-service, kiểm bằng `docker compose config -q` (không in cấu hình). Pool lập lịch giữ 5. (config-delta mục 2 đến 4)
+
+### Test viết trước (khung rỗng)
+
+- [ ] T089 [US3] Khung rỗng `<fmain>/reconcile/ReconciliationService.java` có `public void runOnce(Instant now)` không làm gì. Thêm vào `<ftest>/support/ScriptSpyRedisTemplate.java`, không đổi hàm cũ: `beforeRollback(Runnable)`, `afterRollback(Runnable)` (chạy ngay sau khi script `ROLLBACK` thật trả về), `failDeleteWith(RuntimeException)` (ghi đè `delete(Collection<String>)`), và hàm gỡ mọi móc. Viết `<ftest>/reconcile/ReconciliationTestBase.java`: đồng hồ `NOW`, hàm dựng phiên `ENDED` (mặc định `end_at = NOW − H − khoảng đệm − 1 phút`), món đã nạp Redis bằng bộ nạp thật, lượt giữ kèm `sold_quantity`, `fs:stock`, `fs:buyers` đúng như đường mua để lại, hàm đọc dòng đối soát và `reconciled_at`; `@AfterEach` gỡ móc.
+- [ ] T090 [US3] Test `<ftest>/reconcile/ReconciliationTest.java`: (a) Independent Test của US3: món A (10 suất, lượt giữ còn tính 2 + 2 suất, 1 suất đã `RELEASED`) ra `(10, 6, 4, 0)`, món B ra `(5, 5, 0, 0)`, không còn khóa nào của phiên, khóa của phiên khác còn nguyên, `reconciled_at` có giá trị, không có cảnh báo; (b) lệch thiếu k suất và lệch thừa k suất trên Redis (k = 2): dòng ghi đúng `+2` và `−2`, có `Đối soát lệch` với mã phiên, mã món và ba con số, `sold_quantity`, lượt giữ, `total_quantity` không đổi, **mọi** khóa của cả phiên còn nguyên giá trị và hạn, kể cả món khớp; (c) món `REMOVED` vẫn được đối soát, món `PENDING` và `REJECTED` không có dòng; (d) chạy lại lần nữa: không thêm dòng. (US3-1, 2, 3, 5; FR-302, FR-303, FR-304; SC-008; đích của D1, D2, D3)
+- [ ] T091 [US3] Test `<ftest>/reconcile/ReconciliationConditionsTest.java`: phiên `ACTIVE`, `SCHEDULED`, `CANCELLED` không được xét; `end_at = now − H − khoảng đệm` thì đối soát, lệch 1 ms về sau thì chưa; còn lượt `RESERVED` (kể cả đã quá hạn) hoặc còn lượt có `expires_at > now` thì chưa, khóa còn nguyên, phiên khác vẫn được xử lý; hơn `batch-size` phiên đang bị chặn không làm phiên đủ điều kiện đứng sau bị bỏ đói; US3-11 (lượt giữ sát giờ kết thúc, `OrderCancelled` tới trước mốc đối soát thì không tính vào `db_active_count`); US3-12 (hủy muộn sau đối soát: `RELEASED`, `sold_quantity` giảm đúng số, dòng đối soát không đổi, khóa không bị tạo lại). (US3-4, 11, 12; FR-301, FR-308)
+- [ ] T092 [US3] Test `<ftest>/reconcile/ReconciliationSpecialCasesTest.java`, **bảy ca**, mỗi ca khẳng định dòng đối soát, khóa còn lại, `reconciled_at`, nhật ký, và lượt chạy sau không làm gì thêm. (US3-10, FR-304, FR-307)
+
+  | Ca | Dòng ở bảng D239 | Kết quả mong đợi |
+  |---|---|---|
+  | 1 | mất `fs:stock`, món đã từng có lượt giữ (mất cả `fs:item`) | không ghi dòng cho món đó; `Không đối soát được`; đánh dấu; khóa còn lại giữ nguyên; món khác của phiên vẫn có dòng |
+  | 2 | mất `fs:stock`, chưa có lượt giữ nhưng `fs:item` còn | như ca 1 |
+  | 3 | mất cả `fs:stock` và `fs:item`, chưa từng có lượt giữ | không ghi dòng; `Món chưa từng nạp` mức INFO; vẫn dọn và đánh dấu |
+  | 4 | `fs:stock` không phải số nguyên | như ca 1 |
+  | 5 | phiên không có món | không ghi dòng; xóa `fs:session`; đánh dấu |
+  | 6 | phiên khớp chưa dọn xong (đã có dòng, `reconciled_at` trống) | dọn nốt, **không đọc lại số liệu** (đổi `fs:stock` trước khi chạy: không có dòng mới, không cảnh báo), đánh dấu |
+  | 7 | phiên `ENDED` đã được `V2` đánh dấu (`reconciled_at` có sẵn) | không được chọn: không dòng, khóa không bị xóa |
+
+- [ ] T093 [US3] Test `<ftest>/reconcile/ReconciliationRestartTest.java`, `@Tag("concurrency")`: (a) xóa khóa lỗi sau khi đã ghi dòng (`failDeleteWith`): `reconciled_at` còn trống, khóa còn; bỏ lỗi rồi chạy lại: khóa mất, đánh dấu, số dòng không đổi; (b) hai bản, tất định: giữ khóa một dòng món bằng kết nối riêng để bản thứ nhất dừng giữa giao dịch đang khóa dòng phiên, gọi bản thứ hai thì trả về ngay mà không ghi gì; nhả khóa, mỗi món đúng một dòng; (c) hai luồng gọi `runOnce` cùng lúc, 20 lượt, phiên khớp lẫn phiên lệch: mỗi món đúng một dòng. (US3-6, 7; FR-305; đích của D5)
+- [ ] T094 [US3] Test `<ftest>/reconcile/ReconciliationFailureTest.java`: (a) Redis tạm dừng: không dòng nào, `reconciled_at` trống; bỏ tạm dừng rồi chạy lại: đúng một dòng; (b) trigger trên `flash_sale_reconciliations` ném SQLState `57P01` khi `INSERT`: phân loại là cơ sở dữ liệu không dùng được (giữ lỗi gốc dù lỗi hoàn tác đè lên), dừng cả lượt chạy, không còn dòng ghi dở; (c) trigger ném SQLState `23514` cho riêng món của một phiên: phiên đó không đổi, phiên khác vẫn được đối soát; (d) nhật ký các ca trên không chứa thông điệp ngoại lệ hay giá trị khóa. (US3-8; FR-307; FR-403)
+- [ ] T095 [US3] Test `<ftest>/reconcile/ReconcileVersusReleaseRaceTest.java`, `@Tag("concurrency")`, dùng `OrderCancelled` thật trên một lượt **`ORDERED` đã quá hạn** (lượt `RESERVED` sẽ bị điều kiện chờ chặn trước, làm test rỗng), `q = 2`. (a) Dừng hoàn kho **sau** khi `ROLLBACK` đã chạy, trước `COMMIT` (`afterRollback`), rồi chạy đối soát ở luồng khác; chờ tối đa 3 giây, nhả, chờ cả hai xong: dòng đối soát lệch 0. Không khóa dòng món thì dòng lệch `−2`. (b) Dừng **sau khi đã ghi cơ sở dữ liệu, chưa chạy `ROLLBACK`** (`beforeRollback`): sau khi chờ tối đa 3 giây, đối soát chưa ghi dòng nào; nhả thì dòng lệch 0. Không khóa dòng món thì dòng đã được ghi ngay lúc đang dừng. (c) 20 lượt cho hai bên chạy cùng lúc, không móc: luôn lệch 0, không khóa chết. (US3-9; FR-306; đích của D4)
+- [ ] T096 [P] [US3] Test `<ftest>/reconcile/EndedSessionKeysTest.java`: phiên `ENDED` đã đối soát và giữ khóa vì lệch; gọi `LifecycleService.runOnce` ở nhiều mốc giờ (trong cửa sổ nạp của phiên khác, sau `end_at`): giá trị, thành viên `fs:buyers` và hạn của mọi khóa không đổi; phiên khớp đã dọn thì không khóa nào được nạp lại. Test này **xanh ngay** vì `LifecycleService` chỉ đụng khóa của phiên `SCHEDULED` và `CANCELLED`; đỏ thì dừng và hỏi. (FR-304)
+- [ ] T097 [US3] `<ftest>/config/SchedulingPoolTest.java`: thêm `ReconciliationScheduler#sweep` vào danh sách (đúng 5 phương thức), pool vẫn 5. Test mới `<ftest>/reconcile/ReconcileDoesNotDelayLifecycleTest.java` theo mẫu `SweepDoesNotDelayLifecycleTest`: bật hai bộ lập lịch, giữ khóa dòng món để job đối soát bị chặn, phiên khác vẫn được mở và đóng đúng nhịp; thử một lần với `spring.task.scheduling.pool.size=1` và ghi lại là đỏ. Chạy, thấy `SchedulingPoolTest` đỏ. (FR-406, D240)
+- [ ] T098 [P] [US3] `<ftest>/config/TimingBudgetTest.java`, chỉ thêm ca: khoảng đệm mặc định ≥ ân hạn + nhịp job dự phòng + 30 giây, và lớn hơn `payment-grace` cộng nhịp quét đơn quá hạn của order-service cộng nhịp phát outbox. Không đổi ca cũ. (D239)
+
+Sau T090 đến T095, chạy gói `reconcile` và ghi số ca đỏ. Ca nào xanh khi service còn rỗng thì ghi tên và lý do.
+
+### Cài đặt
+
+- [ ] T099 [US3] `<fmain>/reconcile/ReconciliationRepository.java` (JDBC): trang phiên `status = 'ENDED' AND reconciled_at IS NULL AND end_at <= ?`, đi theo khóa `(end_at, id)`; khóa dòng phiên `FOR UPDATE SKIP LOCKED` kèm kiểm lại điều kiện; kiểm đã có dòng đối soát; đếm lượt `RESERVED` hoặc `expires_at > now`; khóa các dòng món `APPROVED`, `REMOVED` theo `id` bằng `FOR NO KEY UPDATE` **ở một câu riêng, chạy trước câu tính tổng** (gộp một câu thì tổng đọc theo ảnh chụp cũ); tổng `quantity` lượt chưa `RELEASED` theo món; chèn dòng (`checked_at = now` của đồng hồ service); đặt `reconciled_at` có điều kiện `IS NULL`. (D239 bước 1, 2)
+- [ ] T100 [US3] `<fmain>/reconcile/ReconciliationService.java` theo D239: mỗi phiên một giao dịch; đọc `fs:stock` của mọi món bằng **một** `opsForValue().multiGet`, món thiếu số thì xét `hasKey(fs:item)` và có lượt giữ hay không; lệch hoặc mất khóa thì đặt `reconciled_at` trong cùng giao dịch; khớp thì sau `COMMIT` xóa `fs:session`, `fs:item`, `fs:stock`, `fs:buyers` của **mọi** món trong phiên bằng `redis.delete(Collection)` (không dùng `SessionKeyInvalidator` vì nó nuốt lỗi), rồi mới đặt `reconciled_at`. Giữ lỗi gốc khi hoàn tác giao dịch đè lên, như `ReservationSweepService`; Redis hoặc cơ sở dữ liệu không dùng được (`DependencyFailureClassifier`) thì dừng cả lượt chạy; lỗi khác thì bỏ phiên đó, sang phiên sau. Gọi kiểm `buffer` của T088 trong hàm tạo. **Dòng mốc của D1, viết đúng nguyên văn, chỉ một chỗ trong tệp**: `int redisRemaining = stockValue;`, với `item` là bản ghi có `item.total()`, hai biến `int activeCount`, `int stockValue` đã khai báo trước đó, và mọi phép tính sau dòng này dùng `redisRemaining`. (FR-301 đến FR-307)
+- [ ] T101 [US3] `<fmain>/reconcile/ReconciliationScheduler.java`: `@Scheduled(fixedDelayString = "${app.flashsale.reconcile.interval:30s}")` phương thức `sweep`, tắt bằng `app.flashsale.reconcile.enabled=false`, theo mẫu `ReservationSweepScheduler`. (D240)
+- [ ] T102 [US3] Chạy `.\mvnw.cmd -pl flashsale-service -am test` với gói `reconcile`, `SchemaMigrationTest`, `SchedulingPoolTest`, `TimingBudgetTest`; xanh mới sang đột biến.
+
+### Đột biến
+
+Theo [Quy trình ĐỘT BIẾN](#quy-trình-đột-biến).
+
+- [ ] T103 [US3] **ĐỘT BIẾN D1 [SV]**: `<fmain>/reconcile/ReconciliationService.java`, ghi `redis_remaining` bằng tổng trừ chưa hoàn thay cho số đọc từ Redis → `ReconciliationTest` ca lệch k suất đỏ. (SC-010: đối soát không phát hiện lệch). Chạy trong Git Bash ở gốc repo:
+
+  ```bash
+  F=flashsale-service/src/main/java/vn/giaodoan/flashsale/reconcile/ReconciliationService.java
+  grep -c 'int redisRemaining = stockValue;' "$F"                     # phải in 1
+  tr -d '\r' < "$F" | git hash-object --stdin                         # mã băm trước
+  # làm hỏng
+  sed -i 's/int redisRemaining = stockValue;/int redisRemaining = item.total() - activeCount;/' "$F"
+  tr -d '\r' < "$F" | git hash-object --stdin                         # mã băm lúc đột biến
+  ./mvnw -pl flashsale-service -am test -Dtest=ReconciliationTest -Dsurefire.failIfNoSpecifiedTests=false   # phải đỏ
+  # trả lại
+  sed -i 's/int redisRemaining = item\.total() - activeCount;/int redisRemaining = stockValue;/' "$F"
+  tr -d '\r' < "$F" | git hash-object --stdin                         # phải bằng mã băm trước
+  ./mvnw -pl flashsale-service -am test -Dtest=ReconciliationTest -Dsurefire.failIfNoSpecifiedTests=false   # phải xanh
+  ```
+
+- [ ] T104 [US3] **ĐỘT BIẾN D2**: `<fmain>/reconcile/ReconciliationRepository.java` đếm số lượt giữ thay cho tổng `quantity` → `ReconciliationTest` đỏ. (FR-302)
+- [ ] T105 [US3] **ĐỘT BIẾN D3**: `<fmain>/reconcile/ReconciliationService.java` dọn khóa cả khi phiên lệch → `ReconciliationTest` đỏ. (FR-304)
+- [ ] T106 [US3] **ĐỘT BIẾN D4**: `<fmain>/reconcile/ReconciliationRepository.java` bỏ `FOR NO KEY UPDATE` ở câu khóa dòng món → `ReconcileVersusReleaseRaceTest` ca (a) và (b) đỏ, ở cả ba lần chạy liên tiếp. (FR-306)
+- [ ] T107 [US3] **ĐỘT BIẾN D5**: `<fmain>/reconcile/ReconciliationService.java` đánh dấu phiên khớp trước khi xóa khóa → `ReconciliationRestartTest` ca (a) đỏ. (FR-305)
+
+### Smoke, tài liệu, cổng
+
+- [ ] T108 [US3] `scripts/smoke-015.ps1`, chỉ kiểm cú pháp bằng trình phân tích, **không chạy**. (SC-008)
+  - Phiên thử ngắn lại: `$lengthSeconds` từ 900 xuống 240.
+  - Sau bước 6: lấy liên kết thanh toán của đơn mới, gọi `POST /payments/orders/{id}/mock-result` với `SUCCESS` như `smoke-012.ps1`, chờ đơn `PENDING_CONFIRMATION`. Không quán nào xác nhận đơn này, nên nó còn sống 7 phút (`ORDER_CONFIRM_TIMEOUT`), đủ qua mốc đối soát, và bước dọn vẫn hủy được. `404 NOT_FOUND` ở mock-result nghĩa là payment-service không chạy chế độ mock: báo rõ và trượt.
+  - Bước 9: chờ tới `end_at + H + khoảng đệm + nhịp đối soát + 30 giây` (H = 60 giây, khoảng đệm 70 giây); khẳng định đúng một dòng cho món với `total|redis_remaining|db_active_count|difference = 5|3|2|0`; `reconciled_at` có giá trị; `EXISTS` của bốn khóa bằng 0.
+  - Bước 10: sau khi hủy đơn còn sống, khẳng định thêm dòng đối soát không đổi và không khóa nào bị tạo lại (hủy muộn). Nhật ký flashsale-service không có `Đối soát lệch` hay `Không đối soát được` cho phiên này.
+  - Sửa phần mô tả đầu tệp và bỏ dòng "Bước 9 ... không chạy".
+  - Thời gian chờ dự kiến: khoảng 8 phút từ lúc tạo phiên tới khi đối soát xong (60 + 240 + 60 + 70 + tối đa 30 giây), cả script khoảng 9 phút.
+- [ ] T109 [US3] [quickstart.md](quickstart.md) mục 3: khối lệnh đặt thêm `$env:FLASHSALE_RECONCILE_BUFFER = '70s'` và `$env:PAYMENT_PROVIDER = 'mock'`; `up -d` cả nhóm; **giữ** bước `up -d --wait flashsale-service`, kiểm mã thoát, `Start-Sleep -Seconds 120`; khối `finally` bỏ cả ba biến và `up -d` lại `flashsale-service`, `payment-service`; kiểm `printenv FLASHSALE_RECONCILE_BUFFER` in `2m`. Ghi rõ: `up -d` áp `V2` lên database thật, migration này không tự hoàn tác, và mọi phiên đã `ENDED` được đánh dấu là xong. Cập nhật bảng bước (bước 9), bảng biến, thời gian dự kiến. Kiểm cú pháp khối lệnh, không chạy. (SC-008)
+- [ ] T110 [P] [US3] Đưa phần đối soát của [redis-delta.md](contracts/redis-delta.md) vào `specs/014-fs-giu-suat/contracts/redis-scripts.md` mục 4 và `specs/013-fs-phien/contracts/redis-keys.md` (bên xóa khóa, trường hợp giữ khóa). (FR-304)
+- [ ] T111 [P] [US3] `specs/015-fs-don-hoan-kho/giai-thich-kiem-thu.md`: mục US3 với bảng yêu cầu → test → đột biến, bảng 12 kịch bản, bảy ca D239, cách D4 được làm cho tất định, test chưa từng thấy đỏ kèm bằng chứng thay thế.
+- [ ] T112 [US3] `specs/015-fs-don-hoan-kho/tinh-nang-015-ket-qua.md` (mục 0 và các mục liên quan: P3, số test, đột biến D2 đến D5 kèm mã băm, SC-008, hạn chế; D1 và smoke ghi "chưa chạy" khi chưa có kết quả; kết quả P1, P2 đã ghi giữ nguyên); `docs/tien-do-thiet-ke-csdl.md` (mục mới cho P3, `V2`, số migration kế tiếp của flashsale-service là `V3`, cập nhật 25.3); `docs/dac-ta-use-case-chi-tiet.md` chỉ sửa câu về đối soát ở dòng ĐM-04. **Không sửa** `-p4.md`, `-p5.md`; chỗ cần sửa thêm thì ghi vào mục 8 của tài liệu kết quả. (SC-008, SC-010)
+- [ ] T113 [US3] **SMOKE [SV]**, bước 0 đến 10: **sinh viên tự chạy trong PowerShell 5.1** bằng khối lệnh ở [quickstart.md](quickstart.md) mục 3, gồm chờ container khỏe và chờ 120 giây. Dựng lại image `flashsale-service` (các image khác không đổi mã). Gửi lại kết quả, thời gian, commit, ngày dựng image. (SC-008, SC-011)
+- [ ] T114 **⏸ CỔNG P3**: `clean test` của `flashsale-service` (kèm `event-consumer-common`); ghi số test và thời gian. Module khác chỉ chạy lại nếu mã của nó đổi; không đổi thì ghi "giữ kết quả cũ". `git diff --stat` để chứng minh không đụng order-service, `event-consumer-common`, `spec.md`. Liệt kê tệp theo tên và task [SV] còn mở (T103, T113). **DỪNG, chờ sinh viên commit.** Commit gợi ý: `feat(015): đối soát tồn kho Flash Sale khi đóng phiên (P3)`.
+
+---
+
+## Phụ thuộc và thứ tự (P3)
+
+- T084, T085 → T086. T087 → T088.
+- T086, T088 → T089 → T090 đến T095 → T099 → T100 → T101 → T102.
+- T096, T098 làm song song được sau T089 và T088. T097 cần T089; `SchedulingPoolTest` và `ReconcileDoesNotDelayLifecycleTest` xanh sau T101.
+- T102 → T104 đến T107, từng đột biến một. T103 [SV] chạy sau T102, không chạy khi Claude đang chạy đột biến hay test.
+- T108 → T109 → T113 [SV]. T110, T111 song song → T112 → T114 (**dừng**).
+- **Làm song song được**: T096 và T098; T110 và T111.
+
+## Truy vết yêu cầu (P3)
+
+| Yêu cầu | Task |
+|---|---|
+| FR-301 | T087, T088, T091, T099, T100 |
+| FR-302 | T090, T099, T104 |
+| FR-303 | T090, T100 |
+| FR-304 | T090, T092, T096, T100, T105, T110 |
+| FR-305 | T084, T085, T086, T093, T107 |
+| FR-306 | T095, T099, T106 |
+| FR-307 | T092, T094, T100 |
+| FR-308 | T091 |
+| FR-401, FR-406 | T087, T088, T097, T101 |
+| FR-403 | T094 |
+| SC-008 | T090, T092, T093, T108, T113 |
+| SC-010 ("đối soát không phát hiện lệch") | T103 |
+| SC-013 | T114 |
+| US3-1, 2, 3, 5 | T090 |
+| US3-4, 11, 12 | T091 |
+| US3-6, 7 | T093 |
+| US3-8 | T094 |
+| US3-9 | T095 |
+| US3-10 | T085, T092 |
+| D239 (bảng trường hợp đặc biệt) | T092 |
