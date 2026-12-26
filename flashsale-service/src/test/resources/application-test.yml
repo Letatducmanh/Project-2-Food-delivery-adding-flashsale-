@@ -9,6 +9,9 @@ spring:
     admin:
       # Ngữ cảnh thường không có Kafka: không tạo topic lúc khởi động. Test của bộ phát tự bật lại
       auto-create: false
+    listener:
+      # Ngữ cảnh thường không có Kafka. Test của bên nhận tự bật lại, với container riêng
+      auto-startup: false
 
 eureka:
   client:

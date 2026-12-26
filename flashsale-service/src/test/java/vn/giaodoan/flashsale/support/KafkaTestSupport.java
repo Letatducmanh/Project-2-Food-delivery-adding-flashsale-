@@ -20,6 +20,8 @@ import org.testcontainers.kafka.KafkaContainer;
  *   <li>{@link #shared()}: container dùng chung cả JVM test, khởi động một lần (Ryuk dọn khi thoát).</li>
  *   <li>{@link #pausable()}: container RIÊNG cho các lớp test cần tạm dừng Kafka (các lớp chạy lần lượt nên dùng chung một
  *       container; lớp nào tạm dừng phải chạy lại sau mỗi test); không bao giờ tạm dừng container chung.</li>
+ *   <li>{@link #newContainer()}: container MỚI cho một lớp bật bộ nghe (tính năng 015): các lớp dùng chung nhóm bên nhận
+ *       nên chung một Kafka thì giành partition của nhau; người gọi tự dừng.</li>
  *   <li>{@link #pause}/{@link #unpause}: giả lập Kafka ngừng bằng lệnh Docker {@code pause}; không dừng rồi chạy lại vì
  *       cổng ánh xạ đổi, client không nối lại được.</li>
  *   <li>{@link #read}: đọc một topic từ đầu bằng một nhóm mới.</li>
@@ -54,6 +56,13 @@ public final class KafkaTestSupport {
 
     public static KafkaContainer pausable() {
         return Pausable.CONTAINER;
+    }
+
+    /** Container mới đã khởi động; người gọi chịu trách nhiệm dừng (ví dụ bean có {@code destroyMethod = "stop"}). */
+    public static KafkaContainer newContainer() {
+        KafkaContainer container = new KafkaContainer(IMAGE);
+        container.start();
+        return container;
     }
 
     public static void pause(KafkaContainer container) {

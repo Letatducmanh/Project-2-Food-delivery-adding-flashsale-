@@ -4,6 +4,8 @@ import java.sql.SQLException;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -19,12 +21,16 @@ import vn.giaodoan.order.web.ErrorCode;
 /**
  * Bộ nghe {@code flashsale-events} (tính năng 015; research.md D229, D230). Mọi lỗi được LÀM SẠCH trước khi ném, vì bộ xử
  * lý lỗi in cả vết ngăn xếp và topic thông điệp hỏng mang thông báo lỗi trong header: không giữ {@code cause}, không giữ
- * thông báo gốc (lỗi PostgreSQL chứa "Failing row contains (...)" với tên và địa chỉ người nhận).
+ * thông báo gốc (lỗi PostgreSQL chứa "Failing row contains (...)" với tên và địa chỉ người nhận). Lỗi sẽ vào topic thông
+ * điệp hỏng (thông điệp hỏng, "lỗi khác") được ghi một dòng {@code WARN} đã làm sạch trước khi ném, vì đẩy vào topic thành
+ * công thì spring-kafka không ghi dòng nào; phụ thuộc tạm thời không ghi {@code WARN} mỗi lần thử.
  */
 @Component
 public class FlashSaleEventListener {
 
     public static final String LISTENER_ID = "order-flashsale-events";
+
+    private static final Logger log = LoggerFactory.getLogger(FlashSaleEventListener.class);
 
     private static final String BAD_EVENT_ID = "eventId không phải UUID";
 
@@ -43,6 +49,7 @@ public class FlashSaleEventListener {
         try {
             service.process(record.topic(), record.value());
         } catch (InvalidEventException ex) {
+            log.warn("{}", cleaned(record.value(), ex));
             // Thông báo của phong bì chỉ chứa giá trị ở trường hợp eventId sai dạng
             String detail = ex.getMessage().startsWith(BAD_EVENT_ID) ? BAD_EVENT_ID : ex.getMessage();
             throw new InvalidEventException(detail);
@@ -52,13 +59,19 @@ public class FlashSaleEventListener {
     }
 
     private RuntimeException sanitize(String value, RuntimeException ex) {
-        String message = "Xử lý FlashSaleReserved lỗi: reservationId=" + uuidField(value, "reservationId")
-                + ", eventId=" + uuidField(value, "eventId") + ", lỗi=" + ex.getClass().getSimpleName()
-                + ", sqlState=" + sqlState(ex);
+        String message = cleaned(value, ex);
         boolean temporary = ex instanceof CartStoreUnavailableException
                 || (ex instanceof ApiException api && api.code() == ErrorCode.RESTAURANT_SERVICE_UNAVAILABLE);
-        return temporary ? new FlashSaleDependencyUnavailableException(message)
-                : new FlashSaleEventFailedException(message);
+        if (temporary) {
+            return new FlashSaleDependencyUnavailableException(message);
+        }
+        log.warn("{}", message);
+        return new FlashSaleEventFailedException(message);
+    }
+
+    private String cleaned(String value, RuntimeException ex) {
+        return "Xử lý FlashSaleReserved lỗi: reservationId=" + uuidField(value, "reservationId") + ", eventId="
+                + uuidField(value, "eventId") + ", lỗi=" + ex.getClass().getSimpleName() + ", sqlState=" + sqlState(ex);
     }
 
     /** Chỉ in giá trị đúng dạng UUID chuẩn: chuỗi khác có thể là dữ liệu cá nhân đặt nhầm trường. */

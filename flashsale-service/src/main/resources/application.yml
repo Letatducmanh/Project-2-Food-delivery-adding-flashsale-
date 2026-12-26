@@ -82,6 +82,19 @@ spring:
         request.timeout.ms: 5000
         # Tổng thời gian tối đa cho một thông điệp; cũng là chặn trên của giao dịch giữ khóa dòng outbox (D132)
         delivery.timeout.ms: 10000
+    # Tính năng 015: bên nhận order-events (research.md D232)
+    consumer:
+      # Nhóm mới đọc từ đầu topic, nên sự kiện phát trước khi có bên nhận vẫn được xử lý
+      group-id: flashsale-service
+      auto-offset-reset: earliest
+      # Đọc chuỗi rồi tự phân tích JSON trong EventEnvelope: JSON hỏng là lỗi trong phương thức nhận, đi qua cùng bộ xử
+      # lý lỗi, không cần ErrorHandlingDeserializer
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      # Xác nhận đã đọc sau khi phương thức nhận trả về, tức sau khi giao dịch đã commit
+      ack-mode: record
+      concurrency: 3
 
 # Resilience4j (research.md D193; cùng giá trị với order-service). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do
 # Feign báo. Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500. Một mạch
@@ -181,3 +194,9 @@ app:
       max-retries: 10
       # Nhịp ghi cảnh báo tóm tắt các mã tổng hợp bị giữ sau một dòng FAILED (FR-308)
       held-log-interval: 60s
+  # Bên nhận order-events (tính năng 015, research.md D232): tối đa 3 lần thử, cách nhau 1 giây, rồi vào
+  # order-events.flashsale-service.DLT; thông điệp hỏng vào topic đó ngay
+  consumer:
+    retry:
+      interval: 1s
+      max-attempts: 3

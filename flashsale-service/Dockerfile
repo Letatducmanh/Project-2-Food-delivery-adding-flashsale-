@@ -16,10 +16,11 @@ COPY flashsale-service/pom.xml flashsale-service/
 # Migration Flyway nằm ngoài module (nguồn duy nhất của cấu trúc bảng); Maven chép vào db/migration lúc build
 # (flashsale-service/pom.xml, khối resources), nên phải có mặt trong tầng build.
 COPY database/flashsale-service database/flashsale-service
+# Thư viện dùng chung (event-consumer-common) được build cùng (-am) nên cần mã nguồn của nó.
+COPY event-consumer-common/src event-consumer-common/src
 COPY flashsale-service/src flashsale-service/src
-# Không dùng -am: flashsale-service không phụ thuộc module nội bộ nào (013 không có Kafka, không event-consumer-common).
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -q -pl flashsale-service package -DskipTests
+    mvn -B -q -pl flashsale-service -am package -DskipTests
 
 FROM eclipse-temurin:21-jre
 RUN groupadd --system app && useradd --system --gid app --no-create-home app

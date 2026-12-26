@@ -164,6 +164,8 @@ Bên nhận ném hai lớp ngoại lệ riêng: `FlashSaleDependencyUnavailableE
 
 **Đã loại:** `@RetryableTopic` (tạo thêm topic, mất thứ tự, khác mẫu của đồ án); thử lại trong chính phương thức nhận (chặn luồng quá `max.poll.interval.ms`).
 
+**Bổ sung 2026-12-25 (sinh viên duyệt ở P1b): một dòng `WARN` trước khi ném lỗi sẽ vào topic thông điệp hỏng.** Đẩy vào topic thành công thì spring-kafka không ghi dòng nào, nên người vận hành không biết. Bên nhận (`FlashSaleEventListener` ở order-service, `OrderEventListener` ở flashsale-service) ghi một dòng `WARN` cho thông điệp hỏng và cho "lỗi khác" (mỗi lần thử một dòng, tối đa 3), chỉ gồm mã giữ chỗ, `eventId`, tên lớp lỗi và SQLState. Phụ thuộc tạm thời không ghi `WARN` mỗi lần thử. Bên nhận `payment-events` và `event-consumer-common` không đổi.
+
 ## D231. Tắt in nội dung khi gửi Kafka lỗi ở order-service (hướng ưu tiên 7)
 
 **Quyết định:** thêm bean `ProducerListener` là `LoggingProducerListener` với `setIncludeContents(false)`, đúng như `KafkaProducerConfig` của flashsale-service (014 D215). Áp cho mọi lần gửi của service, gồm bộ phát outbox và đường đẩy thông điệp hỏng.
@@ -183,6 +185,8 @@ Bên nhận ném hai lớp ngoại lệ riêng: `FlashSaleDependencyUnavailableE
 **Phân loại lỗi:** hai nhóm sau thì chờ 3 giây (một khoảng chờ dùng chung), không giới hạn số lần, không vào topic thông điệp hỏng: Redis không dùng được **trong lúc chạy script hoàn kho**, và mất kết nối cơ sở dữ liệu (D244). Thông điệp hỏng vào topic ngay; còn lại 3 lần cách 1 giây.
 
 "Redis không dùng được" gồm: không nối được, hết giờ, kết nối đứt giữa chừng, Redis đang nạp dữ liệu (`RedisLoadingException`), Redis bận vì script khác (`RedisBusyException`). Lỗi chạy lệnh khác, ví dụ sai kiểu khóa, là "lỗi khác". Việc phân loại chỉ bọc quanh lời gọi script, nên lỗi cơ sở dữ liệu không bị nhận nhầm.
+
+**Bổ sung 2026-12-25 (sinh viên duyệt ở P1b): một dòng `WARN` trước khi ném lỗi sẽ vào topic thông điệp hỏng.** Đẩy vào topic thành công thì spring-kafka không ghi dòng nào, nên người vận hành không biết. Bên nhận (`FlashSaleEventListener` ở order-service, `OrderEventListener` ở flashsale-service) ghi một dòng `WARN` cho thông điệp hỏng và cho "lỗi khác" (mỗi lần thử một dòng, tối đa 3), chỉ gồm mã giữ chỗ, `eventId`, tên lớp lỗi và SQLState. Phụ thuộc tạm thời không ghi `WARN` mỗi lần thử. Bên nhận `payment-events` và `event-consumer-common` không đổi.
 
 ## D233. Chuyển trạng thái lượt giữ theo sự kiện (FR-121 đến FR-124)
 

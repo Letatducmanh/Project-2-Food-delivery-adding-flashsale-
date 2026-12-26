@@ -76,6 +76,12 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-kafka</artifactId>
 		</dependency>
+		<!-- Tính năng 015: khung Idempotent Consumer dùng chung, để nhận order-events (research.md D232). -->
+		<dependency>
+			<groupId>vn.giaodoan</groupId>
+			<artifactId>event-consumer-common</artifactId>
+			<version>${project.version}</version>
+		</dependency>
 		<!-- Không có spring-boot-starter-security (danh tính đọc từ header do Gateway gắn), không có WebClient/webflux. -->
 
 		<dependency>
