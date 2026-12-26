@@ -191,28 +191,6 @@ class OrderEventHandlerTest extends FlashSaleIntegrationTest {
         assertThat(row(id)).isEqualTo(new Row("ORDERED", ORDER, NOW, null, null, 1));
     }
 
-    // ---------------------------------------------------------------- hành vi tạm của P1
-
-    /** P1 chưa hoàn kho: {@code OrderCancelled} chỉ ghi dấu và một dòng nhật ký. T051 thay ca này. */
-    @ParameterizedTest
-    @ValueSource(strings = {"RESERVED", "ORDERED"})
-    void atP1OrderCancelledOnlyMarksTheEvent(String status) {
-        UUID id = reservation(status, "ORDERED".equals(status) ? ORDER : null);
-        Row before = row(id);
-        OrderEventFixtures event = OrderEventFixtures.flashSale("OrderCancelled", ORDER, id);
-        SaleState stock = saleState(itemId);
-
-        try (LogCapture logs = new LogCapture()) {
-            handle(event);
-
-            assertThat(logs.text().lines().filter(line -> line.contains(" vn.giaodoan.flashsale.orderevent.")))
-                    .singleElement().asString().startsWith(Level.INFO.toString()).contains(id.toString());
-        }
-        assertThat(marked(event)).isTrue();
-        assertThat(row(id)).isEqualTo(before);
-        assertThat(saleState(itemId)).isEqualTo(stock);
-    }
-
     // ---------------------------------------------------------------- thông điệp hỏng
 
     @ParameterizedTest

@@ -26,3 +26,6 @@ app:
     lifecycle:
       # Test gọi LifecycleService.runOnce(Instant) trực tiếp với MutableClock; LifecycleSchedulerTest tự bật lại
       enabled: false
+    sweep:
+      # Test gọi một lượt của job dự phòng trực tiếp (tính năng 015)
+      enabled: false

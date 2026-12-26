@@ -1,7 +1,9 @@
 package vn.giaodoan.flashsale.orderevent;
 
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -14,12 +16,17 @@ import tools.jackson.databind.json.JsonMapper;
 import vn.giaodoan.event.consumer.IdempotentEventProcessor;
 import vn.giaodoan.event.consumer.InvalidEventException;
 import vn.giaodoan.flashsale.config.OrderEventConsumerConfig;
+import vn.giaodoan.flashsale.release.DependencyFailureClassifier;
+import vn.giaodoan.flashsale.release.DependencyUnavailableException;
 
 /**
  * Bộ nghe {@code order-events} (tính năng 015; research.md D232). Mọi lỗi được LÀM SẠCH trước khi ném, vì bộ xử lý lỗi in
  * cả vết ngăn xếp và topic thông điệp hỏng mang thông báo lỗi trong header: không giữ {@code cause}, không giữ thông báo
  * gốc (lỗi PostgreSQL chứa "Failing row contains (...)" với nội dung cả dòng). Trước khi ném, ghi một dòng {@code WARN} đã
  * làm sạch: đẩy vào topic thông điệp hỏng thành công thì spring-kafka không ghi dòng nào.
+ *
+ * <p>Redis hoặc cơ sở dữ liệu không dùng được thì thử lại không giới hạn (D232, D244): chỉ lần thử đầu của một thông điệp
+ * ghi {@code WARN} để biết là đang chờ, các lần sau im lặng.
  */
 @Component
 public class OrderEventListener {
@@ -34,6 +41,9 @@ public class OrderEventListener {
     private final OrderEventHandler handler;
     private final JsonMapper mapper;
 
+    /** Vị trí của thông điệp đang chờ phụ thuộc ở mỗi partition, để chỉ ghi {@code WARN} ở lần thử đầu. */
+    private final Map<Integer, Long> waiting = new ConcurrentHashMap<>();
+
     public OrderEventListener(IdempotentEventProcessor processor, OrderEventHandler handler, JsonMapper mapper) {
         this.processor = processor;
         this.handler = handler;
@@ -45,13 +55,25 @@ public class OrderEventListener {
     public void onMessage(ConsumerRecord<String, String> record) {
         try {
             processor.process(record.topic(), record.value(), handler);
+            waiting.remove(record.partition());
         } catch (InvalidEventException ex) {
+            waiting.remove(record.partition());
             log.warn("{}", cleaned(record.value(), ex));
             // Thông báo của phong bì chỉ chứa giá trị ở trường hợp eventId sai dạng
             String detail = ex.getMessage().startsWith(BAD_EVENT_ID) ? BAD_EVENT_ID : ex.getMessage();
             throw new InvalidEventException(detail);
         } catch (RuntimeException ex) {
             String message = cleaned(record.value(), ex);
+            boolean redisDown = ex instanceof DependencyUnavailableException;
+            if (redisDown || DependencyFailureClassifier.isDatabaseUnavailable(ex)) {
+                Long previous = waiting.put(record.partition(), record.offset());
+                if (previous == null || previous != record.offset()) {
+                    log.warn("Đang chờ {} dùng được, thử lại tới khi được. {}",
+                            redisDown ? "Redis" : "cơ sở dữ liệu", message);
+                }
+                throw new DependencyUnavailableException(message);
+            }
+            waiting.remove(record.partition());
             log.warn("{}", message);
             throw new OrderEventFailedException(message);
         }

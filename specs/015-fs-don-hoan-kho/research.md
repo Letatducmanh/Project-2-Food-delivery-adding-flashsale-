@@ -385,6 +385,8 @@ Test: quét lớp của mã chính để đếm phương thức `@Scheduled` (h�
 
 **Đã loại:** thêm mã `RESERVATION_NOT_FOUND` (đổi một khẳng định cũ mà 016 không cần phân biệt).
 
+**Bổ sung (P2a):** đường này nằm ở `ReservationStatusController`, tách khỏi `ReservationController` của 014. Lý do: controller mua giữ nguyên hàm tạo và không phải tiêm thêm bên đọc theo đường khác.
+
 ## D242. Cấu hình
 
 **Quyết định:** danh sách đầy đủ ở [contracts/config-delta.md](contracts/config-delta.md). Mỗi nhóm mới có lớp properties riêng, kiểm giá trị lúc khởi động. Không thêm thành phần vào `FlashSaleProperties`, vì đó là `record` và các test cũ (`ReadBackFenceTest`, `ReservationWriterTest`) gọi thẳng hàm dựng của nó.

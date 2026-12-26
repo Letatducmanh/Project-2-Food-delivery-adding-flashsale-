@@ -35,9 +35,10 @@ spring:
   task:
     scheduling:
       pool:
-        # Hai luồng cho @Scheduled: bộ lập lịch phiên và bộ phát outbox (tính năng 014), để bộ phát bị chặn khi Kafka ngừng
-        # không làm phiên mở trễ (research.md D204, D215)
-        size: 2
+        # Đủ một luồng cho mỗi phương thức @Scheduled (bộ lập lịch phiên, hai tác vụ của bộ phát outbox, job dự phòng và
+        # job đối soát của tính năng 015), để tác vụ bị chặn khi Kafka ngừng không làm phiên mở trễ (research.md D204,
+        # D215, D240; SchedulingPoolTest)
+        size: 5
   cloud:
     openfeign:
       # Bọc mọi lời gọi Feign bằng Spring Cloud CircuitBreaker (Resilience4j); tên mạch chỉ gồm chữ và số
@@ -49,6 +50,10 @@ spring:
         config:
           # Ngưỡng của research.md D193 (như order-service): nối 1 giây, đọc 2 giây
           restaurant-service:
+            connectTimeout: 1000
+            readTimeout: 2000
+          # Đọc đơn theo mã lượt giữ cho job dự phòng và đối soát (tính năng 015, research.md D242)
+          order-service:
             connectTimeout: 1000
             readTimeout: 2000
     circuitbreaker:
@@ -181,6 +186,19 @@ app:
         lock-timeout: ${FLASHSALE_READBACK_LOCK_TIMEOUT:1s}
         attempts: 2
         backoff: 100ms
+    # Bên nhận order-events (tính năng 015, research.md D232, D242): khoảng chờ giữa hai lần thử khi Redis hoặc cơ sở dữ
+    # liệu không dùng được; số lần thử không giới hạn
+    order-events:
+      dependency-retry-interval: ${FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL:3s}
+    # Job dự phòng hoàn kho cho lượt giữ quá hạn mà không có đơn (ReservationSweepProperties)
+    sweep:
+      # Test tắt bộ lập lịch và gọi một lượt trực tiếp
+      enabled: true
+      interval: ${FLASHSALE_SWEEP_INTERVAL:10s}
+      # Ít nhất 20 giây
+      grace: ${FLASHSALE_SWEEP_GRACE:30s}
+      # 1 đến 50, theo giới hạn của đường nội bộ bên order-service
+      batch-size: 50
   # Bộ phát outbox (tính năng 014, research.md D215). Sai giá trị thì service không khởi động (OutboxProperties).
   outbox:
     publisher:

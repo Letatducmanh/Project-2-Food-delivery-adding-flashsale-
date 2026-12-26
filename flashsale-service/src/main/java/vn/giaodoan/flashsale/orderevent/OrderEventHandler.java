@@ -15,12 +15,14 @@ import tools.jackson.databind.JsonNode;
 import vn.giaodoan.event.consumer.EventEnvelope;
 import vn.giaodoan.event.consumer.EventHandler;
 import vn.giaodoan.event.consumer.InvalidEventException;
+import vn.giaodoan.flashsale.release.ReservationReleaser;
 
 /**
  * Nghiệp vụ của {@code order-events} ở flashsale-service (tính năng 015; research.md D233;
- * contracts/order-events-delta.md). Chỉ đơn {@code FLASH_SALE} tác động tới lượt giữ. Giờ có đơn và giờ hoàn tất là giờ
- * service xử lý. Thiếu hoặc sai trường bắt buộc là {@link InvalidEventException}; thông báo chỉ nêu tên trường, không nêu
- * giá trị (FR-403). Không tìm thấy lượt giữ hay mã đơn khác đều không phải lỗi.
+ * contracts/order-events-delta.md). Chỉ đơn {@code FLASH_SALE} tác động tới lượt giữ; {@code OrderCancelled} hoàn kho qua
+ * {@link ReservationReleaser}. Giờ có đơn, giờ hoàn tất và giờ hoàn kho là giờ service xử lý. Thiếu hoặc sai trường bắt
+ * buộc là {@link InvalidEventException}; thông báo chỉ nêu tên trường, không nêu giá trị (FR-403). Không tìm thấy lượt giữ
+ * hay mã đơn khác đều không phải lỗi.
  */
 @Component
 public class OrderEventHandler implements EventHandler {
@@ -36,10 +38,12 @@ public class OrderEventHandler implements EventHandler {
             "PAYMENT_FAILED", "PAYMENT_TIMEOUT", "CONFIRMATION_TIMEOUT");
 
     private final ReservationTransitions transitions;
+    private final ReservationReleaser releaser;
     private final Clock clock;
 
-    public OrderEventHandler(ReservationTransitions transitions, Clock clock) {
+    public OrderEventHandler(ReservationTransitions transitions, ReservationReleaser releaser, Clock clock) {
         this.transitions = transitions;
+        this.releaser = releaser;
         this.clock = clock;
     }
 
@@ -66,9 +70,8 @@ public class OrderEventHandler implements EventHandler {
             if (cancelReason == null || !CANCEL_REASONS.contains(cancelReason)) {
                 throw invalid("cancelReason");
             }
-            // P1: chưa hoàn kho (việc của P2), chỉ ghi dấu đã xử lý
-            log.info("Đã nhận OrderCancelled của đơn Flash Sale, chưa hoàn kho: reservationId={}, orderId={}",
-                    reservationId, orderId);
+            // Hoàn kho tự ghi cảnh báo khi không đổi được gì (D234)
+            releaser.releaseForCancelledOrder(reservationId, orderId, cancelReason, now);
             return;
         }
         boolean changed = CREATED.equals(type) ? transitions.toOrdered(reservationId, orderId, now)

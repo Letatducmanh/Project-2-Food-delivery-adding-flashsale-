@@ -24,6 +24,7 @@ public final class TcpRelay implements AutoCloseable {
     private final List<Socket> sockets = new CopyOnWriteArrayList<>();
     private final AtomicReference<String> swallowReplyOf = new AtomicReference<>();
     private final AtomicBoolean swallowed = new AtomicBoolean();
+    private volatile boolean blocked;
 
     public TcpRelay(String host, int port) throws IOException {
         this.host = host;
@@ -46,6 +47,19 @@ public final class TcpRelay implements AutoCloseable {
         return swallowed.get();
     }
 
+    /** Đóng mọi kết nối đang có và từ chối kết nối mới cho tới {@link #unblock()} (tính năng 015). */
+    public void block() {
+        synchronized (sockets) {
+            blocked = true;
+            sockets.forEach(TcpRelay::closeQuietly);
+            sockets.clear();
+        }
+    }
+
+    public void unblock() {
+        blocked = false;
+    }
+
     /** Đóng mọi kết nối và không nhận kết nối mới. */
     public void cut() {
         close();
@@ -62,8 +76,15 @@ public final class TcpRelay implements AutoCloseable {
             try {
                 Socket client = server.accept();
                 Socket upstream = new Socket(host, port);
-                sockets.add(client);
-                sockets.add(upstream);
+                synchronized (sockets) {
+                    if (blocked) {
+                        closeQuietly(client);
+                        closeQuietly(upstream);
+                        continue;
+                    }
+                    sockets.add(client);
+                    sockets.add(upstream);
+                }
                 AtomicBoolean dropReply = new AtomicBoolean();
                 Thread.ofPlatform().daemon().start(() -> pump(client, upstream, dropReply, true));
                 Thread.ofPlatform().daemon().start(() -> pump(upstream, client, dropReply, false));

@@ -103,6 +103,11 @@ public abstract class FlashSaleIntegrationTest {
         }
     }
 
+    /** Địa chỉ PostgreSQL thật, cho test đặt {@code TcpRelay} giữa service và cơ sở dữ liệu (tính năng 015). */
+    protected static String postgresJdbcUrl() {
+        return POSTGRES.getJdbcUrl();
+    }
+
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);

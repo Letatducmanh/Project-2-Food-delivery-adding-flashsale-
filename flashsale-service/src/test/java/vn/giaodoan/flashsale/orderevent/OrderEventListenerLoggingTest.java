@@ -3,6 +3,7 @@ package vn.giaodoan.flashsale.orderevent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
@@ -13,10 +14,12 @@ import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import tools.jackson.databind.json.JsonMapper;
 import vn.giaodoan.event.consumer.IdempotentEventProcessor;
 import vn.giaodoan.event.consumer.InvalidEventException;
+import vn.giaodoan.flashsale.release.DependencyUnavailableException;
 import vn.giaodoan.flashsale.support.LogCapture;
 import vn.giaodoan.flashsale.support.OrderEventFixtures;
 import vn.giaodoan.flashsale.support.OutboxFixtures;
@@ -38,9 +41,13 @@ class OrderEventListenerLoggingTest {
     }
 
     private Outcome deliver(String value) {
+        return deliver(value, 0);
+    }
+
+    private Outcome deliver(String value, long offset) {
         try (LogCapture logs = new LogCapture()) {
             Throwable thrown = catchThrowable(() -> listener
-                    .onMessage(new ConsumerRecord<>(OrderEventFixtures.TOPIC, 0, 0, "412", value)));
+                    .onMessage(new ConsumerRecord<>(OrderEventFixtures.TOPIC, 0, offset, "412", value)));
             String text = logs.text();
             return new Outcome(thrown,
                     text.lines().filter(line -> line.startsWith("WARN vn.giaodoan.flashsale.orderevent.")).toList(),
@@ -104,6 +111,53 @@ class OrderEventListenerLoggingTest {
 
         assertThat(outcome.warnings()).singleElement().asString().contains("reservationId=?").contains("eventId=?");
         assertThat(outcome.log()).doesNotContain(OutboxFixtures.MARKS);
+    }
+
+    // ---------------------------------------------------------------- phụ thuộc tạm thời (T052)
+
+    @Test
+    void anUnavailableRedisIsWarnedOnlyAtTheFirstAttempt() {
+        OrderEventFixtures event = event();
+        processorThrows(new DependencyUnavailableException("Redis không dùng được " + RESERVATION));
+
+        Outcome first = deliver(event.json());
+        Outcome second = deliver(event.json());
+        Outcome third = deliver(event.json());
+
+        assertThat(first.thrown()).isInstanceOf(DependencyUnavailableException.class).hasNoCause();
+        assertThat(third.thrown()).isInstanceOf(DependencyUnavailableException.class);
+        assertThat(first.warnings()).singleElement().asString().contains("Đang chờ Redis")
+                .contains("reservationId=" + RESERVATION).contains("eventId=" + event.eventId());
+        assertThat(second.warnings()).isEmpty();
+        assertThat(third.warnings()).isEmpty();
+    }
+
+    @Test
+    void anUnavailableDatabaseIsRetriedAsADependencyAndIsWarnedOnce() {
+        OrderEventFixtures event = event();
+        processorThrows(new CannotCreateTransactionException(MARK, new SQLException(MARK, "08006")));
+
+        Outcome first = deliver(event.json());
+        Outcome second = deliver(event.json());
+
+        assertThat(first.thrown()).isInstanceOf(DependencyUnavailableException.class).hasNoCause();
+        assertThat(first.thrown().getMessage()).contains("sqlState=08006").doesNotContain(MARK);
+        assertThat(first.warnings()).singleElement().asString().contains("Đang chờ cơ sở dữ liệu")
+                .contains("reservationId=" + RESERVATION).contains("lỗi=CannotCreateTransactionException");
+        assertThat(second.warnings()).isEmpty();
+        assertThat(first.log() + second.log()).doesNotContain(OutboxFixtures.MARKS);
+    }
+
+    @Test
+    void theNextMessageThatHasToWaitIsWarnedAgain() {
+        processorThrows(new DependencyUnavailableException("x"));
+        assertThat(deliver(event().json(), 0).warnings()).hasSize(1);
+        assertThat(deliver(event().json(), 1).warnings()).hasSize(1);
+        doNothing().when(processor).process(any(), any(), any());
+        assertThat(deliver(event().json(), 1).warnings()).isEmpty();
+        processorThrows(new DependencyUnavailableException("x"));
+
+        assertThat(deliver(event().json(), 1).warnings()).hasSize(1);
     }
 
     @Test
