@@ -11,6 +11,8 @@ Nguồn: `docs/thiet-ke-csdl.md` mục 5 và `docs/dac-ta-use-case-chi-tiet-p5.m
 | `fs:stock:{itemId}` | STRING | số nguyên thập phân: số suất còn lại, `total_quantity − sold_quantity` lúc nạp | 013 (nạp), 014+ (trừ/cộng) |
 | `fs:buyers:{itemId}` | SET | mã khách đã có lượt giữ | 014+ (**013 không tạo**) |
 
+**Hoàn kho (tính năng 015):** `fs:stock:{itemId}` được cộng lại chỉ khi khóa còn; `fs:buyers:{itemId}` được bỏ khách của lượt giữ vừa hoàn. Cả hai đi qua script `ROLLBACK` của 014 ([redis-scripts.md](../../014-fs-giu-suat/contracts/redis-scripts.md) mục 3). Không thêm khóa nào.
+
 Hạn sống: `PEXPIREAT` tuyệt đối = `end_at` + `app.flashsale.lifecycle.key-ttl-after-end` (mặc định 1 ngày), đặt khi tạo từng khóa. Lần nạp lặp **không đổi** hạn của khóa đã có.
 
 ## 2. Một món "đã nạp"

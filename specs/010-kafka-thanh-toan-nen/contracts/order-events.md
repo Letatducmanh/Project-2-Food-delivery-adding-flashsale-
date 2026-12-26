@@ -36,6 +36,10 @@ Thiếu hoặc sai → thông điệp hỏng (mục 3).
 |---|---|---|---|
 | `payment-service` | payment-service | `OrderCreated`, `OrderCompleted`, `OrderCancelled` của đơn COD (research D139) và của đơn VNPAY (011, research D152) | `OrderConfirmed`, `OrderDelivering`, loại lạ; `OrderCompleted` của đơn VNPAY không đổi dữ liệu |
 
+| `flashsale-service` (từ 015) | flashsale-service | `OrderCreated`, `OrderCompleted`, `OrderCancelled` của đơn `FLASH_SALE` | mọi sự kiện của đơn `NORMAL`; `OrderConfirmed`, `OrderDelivering`, loại lạ |
+
+Trường bắt buộc với bên nhận của flashsale-service: `eventId`, `eventType`, `orderType` (`NORMAL` hoặc `FLASH_SALE`) với mọi sự kiện; với ba loại được xử lý của đơn `FLASH_SALE` thêm `orderId` nguyên dương và `reservationId` dạng UUID; `OrderCancelled` thêm `cancelReason` là một trong năm giá trị ở mục 1. Thiếu hoặc sai là thông điệp hỏng. Lượt giữ đã gắn với mã đơn khác `orderId` của sự kiện thì không đổi gì, không đụng Redis, có cảnh báo; không phải lỗi. payment-service không đổi: nó bỏ qua trường nó không biết.
+
 Nhóm mới đọc từ đầu topic (`auto-offset-reset: earliest`). Xác nhận đã đọc theo từng thông điệp sau khi giao dịch database đã commit.
 
 ## 3. Topic thông điệp hỏng `order-events.payment-service.DLT`
@@ -47,5 +51,14 @@ Nhóm mới đọc từ đầu topic (`auto-offset-reset: earliest`). Xác nhậ
 | Khóa, giá trị | giữ nguyên thông điệp gốc |
 | Header | header lỗi do Spring Kafka thêm (`kafka_dlt-exception-fqcn`, `kafka_dlt-exception-message`, `kafka_dlt-original-topic`, `kafka_dlt-original-partition`, `kafka_dlt-original-offset`…) |
 | Xử lý | người vận hành xem trên Kafka UI; 010 không có công cụ phát lại |
+
+### `order-events.flashsale-service.DLT` (từ 015, 3 partition)
+
+| Lỗi của bên nhận flashsale-service | Xử lý |
+|---|---|
+| thông điệp hỏng | vào topic ngay lần đầu |
+| Redis không dùng được khi hoàn kho | thử lại mỗi 3 giây, không giới hạn, **không** vào topic |
+| không lấy được kết nối cơ sở dữ liệu, hoặc SQLState nhóm `08`, `57P` | như dòng trên, với mọi loại sự kiện |
+| lỗi khác | tối đa 3 lần, cách 1 giây, rồi vào topic |
 
 payment-service phát `payment-events` từ 011 (xem `specs/011-vnpay-hoan-tien-qua-han/contracts/payment-events.md`).

@@ -344,6 +344,11 @@ services:
       FLASHSALE_PURCHASE_MAX_CONCURRENT: ${FLASHSALE_PURCHASE_MAX_CONCURRENT:-20}
       FLASHSALE_READBACK_LOCK_TIMEOUT: ${FLASHSALE_READBACK_LOCK_TIMEOUT:-1s}
       FLASHSALE_DB_POOL_SIZE: ${FLASHSALE_DB_POOL_SIZE:-30}
+      # Đơn Flash Sale (015; D232, D237): khoảng chờ thử lại khi Redis hoặc cơ sở dữ liệu không dùng được, nhịp và ân hạn
+      # của job dự phòng hoàn kho (ân hạn ít nhất 20s)
+      FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL: ${FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL:-3s}
+      FLASHSALE_SWEEP_INTERVAL: ${FLASHSALE_SWEEP_INTERVAL:-10s}
+      FLASHSALE_SWEEP_GRACE: ${FLASHSALE_SWEEP_GRACE:-30s}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8093/actuator/health"]
       interval: 10s

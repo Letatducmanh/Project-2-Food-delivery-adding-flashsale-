@@ -30,7 +30,7 @@ import vn.giaodoan.flashsale.support.OrderEventFixtures;
  */
 class OrderEventHandlerTest extends FlashSaleIntegrationTest {
 
-    private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
+    private static final Instant NOW = Instant.parse("2030-01-03T05:00:00Z");
     private static final long ORDER = 412;
 
     @Autowired
@@ -45,6 +45,9 @@ class OrderEventHandlerTest extends FlashSaleIntegrationTest {
         clock.setInstant(NOW);
         ActiveSession session = activeSession();
         itemId = loadedItem(session, 901, 10, 2, null);
+        // Kiểm trước khi ghi đè: khóa đã hết hạn thì các khẳng định "Redis không đổi" không còn so gì
+        assertThat(redis.hasKey(FlashSaleKeys.item(itemId))).as("fs:item đã nạp").isTrue();
+        assertThat(redis.hasKey(FlashSaleKeys.stock(itemId))).as("fs:stock đã nạp").isTrue();
         // Lượt giữ của test chiếm 2 suất, như đường mua để lại
         jdbc.update("UPDATE flash_sale_items SET sold_quantity = 2 WHERE id = ?", itemId);
         redis.opsForValue().set(FlashSaleKeys.stock(itemId), "8");

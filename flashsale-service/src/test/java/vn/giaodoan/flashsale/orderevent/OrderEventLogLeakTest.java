@@ -1,6 +1,7 @@
 package vn.giaodoan.flashsale.orderevent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -26,10 +27,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 
+import vn.giaodoan.flashsale.release.ReservationSweepService;
+import vn.giaodoan.flashsale.support.FakeOrderServer;
 import vn.giaodoan.flashsale.support.FlashSaleIntegrationTest;
 import vn.giaodoan.flashsale.support.KafkaTestSupport;
 import vn.giaodoan.flashsale.support.LogCapture;
@@ -44,7 +49,8 @@ import vn.giaodoan.flashsale.support.OutboxFixtures;
 @TestPropertySource(properties = {
         "spring.kafka.listener.auto-startup=true",
         "spring.kafka.admin.auto-create=true",
-        "app.consumer.retry.interval=100ms"})
+        "app.consumer.retry.interval=100ms",
+        "app.flashsale.order-events.dependency-retry-interval=200ms"})
 @Import(OrderEventLogLeakTest.OwnKafka.class)
 @DirtiesContext
 class OrderEventLogLeakTest extends FlashSaleIntegrationTest {
@@ -69,6 +75,15 @@ class OrderEventLogLeakTest extends FlashSaleIntegrationTest {
         }
     }
 
+    private static final FakeOrderServer ORDERS = new FakeOrderServer();
+
+    @DynamicPropertySource
+    static void orderService(DynamicPropertyRegistry registry) {
+        registry.add(FakeOrderServer.PROPERTY, ORDERS::baseUrl);
+    }
+
+    @Autowired
+    private ReservationSweepService sweepRuns;
     @Autowired
     private KafkaContainer kafkaContainer;
     @Autowired
@@ -194,6 +209,107 @@ class OrderEventLogLeakTest extends FlashSaleIntegrationTest {
                 .satisfies(r -> assertThat(new String(
                         r.headers().lastHeader("kafka_dlt-exception-message").value(), StandardCharsets.UTF_8))
                                 .contains(event.eventId().toString()).contains("sqlState=23514"));
+        assertNothingLeaked();
+    }
+
+    // ---------------------------------------------------------------- hoàn kho và job dự phòng (T066)
+
+    private static final String FAILING_TRIGGER = "test_leak_failure";
+
+    /** Lượt giữ thật bằng đường mua của 014, thông tin nhận hàng mang chuỗi đánh dấu. */
+    private UUID markedReservation() throws Exception {
+        long itemId = loadedItem(activeSession(), 901, 10, 2, null);
+        String order = body("itemId", itemId, "quantity", 2, "recipientName", MARK, "recipientPhone", "0901234567",
+                "deliveryStreet", OutboxFixtures.MARKS[2], "deliveryWard", OutboxFixtures.MARKS[3],
+                "deliveryProvince", OutboxFixtures.MARKS[4]);
+        var response = mvc.perform(asCustomer(501, json(post("/reservations"), order))).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(201);
+        return UUID.fromString(
+                JSON.readTree(response.getContentAsString(StandardCharsets.UTF_8)).get("reservationId").asString());
+    }
+
+    private String reservationStatus(UUID id) {
+        return jdbc.queryForObject("SELECT status FROM flash_sale_reservations WHERE id = ?", String.class, id);
+    }
+
+    /** Mọi lần ghi lượt giữ lỗi, thông báo của PostgreSQL mang chuỗi đánh dấu. */
+    private void failReservationWrites() {
+        jdbc.execute("""
+                CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION '%s %s' USING ERRCODE = '23514';
+                END $$""".formatted(FAILING_TRIGGER, MARK, PHONE_MARK));
+        jdbc.execute("CREATE TRIGGER " + FAILING_TRIGGER + " BEFORE UPDATE ON flash_sale_reservations FOR EACH ROW "
+                + "EXECUTE FUNCTION " + FAILING_TRIGGER + "()");
+    }
+
+    @AfterEach
+    void allowReservationWrites() {
+        unpauseRedis();
+        jdbc.execute("DROP TRIGGER IF EXISTS " + FAILING_TRIGGER + " ON flash_sale_reservations");
+        jdbc.execute("DROP FUNCTION IF EXISTS " + FAILING_TRIGGER + "()");
+    }
+
+    private OrderEventFixtures cancellationOf(UUID reservationId) {
+        return marked("OrderCancelled").with("reservationId", reservationId.toString());
+    }
+
+    @Test
+    void aReleaseThatWaitsForRedisLeaksNothing() throws Exception {
+        UUID id = markedReservation();
+        pauseRedis();
+
+        send(cancellationOf(id).json());
+        await("cảnh báo chờ Redis", () -> logs.text().contains("Đang chờ Redis"));
+        unpauseRedis();
+        await("hoàn kho", () -> "RELEASED".equals(reservationStatus(id)));
+        drain();
+
+        assertNothingLeaked();
+    }
+
+    @Test
+    void aReleaseThatFailsInTheDatabaseLeaksNothing() throws Exception {
+        UUID id = markedReservation();
+        failReservationWrites();
+        OrderEventFixtures event = cancellationOf(id);
+
+        send(event.json());
+        await("vào topic thông điệp hỏng", () -> deadLetterRecords().stream()
+                .anyMatch(r -> r.value().equals(event.json())));
+
+        assertThat(logs.text()).contains(event.eventId().toString());
+        assertThat(reservationStatus(id)).isEqualTo("RESERVED");
+        assertNothingLeaked();
+    }
+
+    @Test
+    void theSweepLeaksNothingWhenOrderServiceTheDatabaseOrRedisFails() throws Exception {
+        UUID id = markedReservation();
+        String marks = String.join(" ", OutboxFixtures.MARKS);
+        java.time.Instant later = clock.instant().plus(Duration.ofMinutes(10));
+
+        ORDERS.reset();
+        ORDERS.respondWithStatus(500);
+        ORDERS.respondWithBody("{\"message\":\"" + marks + "\"}");
+        sweepRuns.runOnce(later);
+        ORDERS.reset();
+        ORDERS.respondWithBody("{\"orders\":[\"" + marks);
+        sweepRuns.runOnce(later);
+        ORDERS.reset();
+        ORDERS.order(id, 412, MARK, PHONE_MARK);
+        sweepRuns.runOnce(later);
+        ORDERS.reset();
+        failReservationWrites();
+        sweepRuns.runOnce(later);
+        allowReservationWrites();
+        pauseRedis();
+        sweepRuns.runOnce(later);
+        unpauseRedis();
+
+        assertThat(logs.text()).contains("Không hỏi được order-service", "Không xử lý được lượt giữ quá hạn",
+                "Dừng lượt quét lượt giữ quá hạn");
+        assertThat(reservationStatus(id)).isEqualTo("RESERVED");
         assertNothingLeaked();
     }
 }

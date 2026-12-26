@@ -21,7 +21,7 @@ import vn.giaodoan.flashsale.support.OrderEventFixtures;
 /** Sự kiện của đơn thường không đổi gì (tính năng 015, T035; US1-13; FR-124; SC-009). */
 class NormalOrderEventsTest extends FlashSaleIntegrationTest {
 
-    private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
+    private static final Instant NOW = Instant.parse("2030-01-03T05:00:00Z");
     private static final long ORDER = 412;
 
     @Autowired

@@ -4,6 +4,7 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import vn.giaodoan.event.consumer.EventHandler;
 import vn.giaodoan.event.consumer.IdempotentEventProcessor;
 import vn.giaodoan.event.consumer.InvalidEventException;
 import vn.giaodoan.flashsale.config.OrderEventConsumerConfig;
@@ -53,8 +55,18 @@ public class OrderEventListener {
     @KafkaListener(id = LISTENER_ID, topics = OrderEventConsumerConfig.ORDER_EVENTS,
             groupId = OrderEventConsumerConfig.GROUP_ID)
     public void onMessage(ConsumerRecord<String, String> record) {
+        // Kết nối đứt giữa giao dịch thì lỗi của lệnh hoàn tác thay mất lỗi gốc, nên phải giữ lỗi của handler
+        AtomicReference<RuntimeException> original = new AtomicReference<>();
+        EventHandler keepingOriginal = event -> {
+            try {
+                handler.handle(event);
+            } catch (RuntimeException ex) {
+                original.set(ex);
+                throw ex;
+            }
+        };
         try {
-            processor.process(record.topic(), record.value(), handler);
+            processor.process(record.topic(), record.value(), keepingOriginal);
             waiting.remove(record.partition());
         } catch (InvalidEventException ex) {
             waiting.remove(record.partition());
@@ -62,10 +74,12 @@ public class OrderEventListener {
             // Thông báo của phong bì chỉ chứa giá trị ở trường hợp eventId sai dạng
             String detail = ex.getMessage().startsWith(BAD_EVENT_ID) ? BAD_EVENT_ID : ex.getMessage();
             throw new InvalidEventException(detail);
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException thrown) {
+            RuntimeException ex = original.get() == null ? thrown : original.get();
             String message = cleaned(record.value(), ex);
             boolean redisDown = ex instanceof DependencyUnavailableException;
-            if (redisDown || DependencyFailureClassifier.isDatabaseUnavailable(ex)) {
+            if (redisDown || DependencyFailureClassifier.isDatabaseUnavailable(ex)
+                    || DependencyFailureClassifier.isDatabaseUnavailable(thrown)) {
                 Long previous = waiting.put(record.partition(), record.offset());
                 if (previous == null || previous != record.offset()) {
                     log.warn("Đang chờ {} dùng được, thử lại tới khi được. {}",
