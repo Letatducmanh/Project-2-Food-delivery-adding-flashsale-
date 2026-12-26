@@ -84,6 +84,10 @@ public class OrderEventWriter {
         payload.put("paymentMethod", order.getPaymentMethod());
         payload.put("totalAmount", order.getTotalAmount());
         payload.put("status", status);
+        // Chỉ đơn Flash Sale có khóa này (tính năng 015, research.md D224); đơn thường giữ đúng tập khóa của 008
+        if (order.getFlashSaleReservationId() != null) {
+            payload.put("reservationId", order.getFlashSaleReservationId());
+        }
         return payload;
     }
 

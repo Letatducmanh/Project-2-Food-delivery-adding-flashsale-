@@ -52,7 +52,10 @@ Chạy lặp (D212): lần hai của cùng `(itemId, khách)` sau một `OK` tr�
 
 Bất biến: chạy hai lần liên tiếp chỉ cộng một lần; không bao giờ tạo `fs:stock`; không bao giờ cộng khi khách không còn trong tập. Hai điều kiện này có test và đột biến riêng (R1, R2). **Hạn chế:** lần chạy lặp đến sau khi khách đã mua lại thành công sẽ bỏ nhầm lượt mới khỏi Redis (rất hiếm; cơ sở dữ liệu vẫn chặn bán vượt và lượt thứ hai; D212).
 
-`ROLLBACK` chỉ do `ReserveService` gọi sau khi `RESERVE` đã trả `OK` (D210). Spec 015 dùng cùng hợp đồng khi hoàn kho (`OrderCancelled`, lượt giữ quá hạn); 015 phải gọi với đúng `q` của lượt giữ.
+`ROLLBACK` có hai bên gọi, nội dung script không đổi:
+
+- `ReserveService`, sau khi `RESERVE` đã trả `OK` mà không ghi được lượt giữ (D210).
+- `ReservationReleaser` (tính năng 015, hoàn kho do `OrderCancelled` hoặc job dự phòng; research.md D234 của 015). Bên gọi phải vừa chuyển được lượt giữ sang `RELEASED` trong giao dịch **đang mở** (lượt giữ gắn với đơn khác thì không chuyển được, nên không gọi), và truyền đúng `quantity`, `customer_id` của lượt giữ đó. `NOT_BUYER` và `STOCK_GONE` là kết quả bình thường.
 
 ## 4. Điều 014 **không** làm với Redis
 

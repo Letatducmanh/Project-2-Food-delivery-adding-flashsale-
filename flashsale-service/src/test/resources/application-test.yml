@@ -9,6 +9,9 @@ spring:
     admin:
       # Ngữ cảnh thường không có Kafka: không tạo topic lúc khởi động. Test của bộ phát tự bật lại
       auto-create: false
+    listener:
+      # Ngữ cảnh thường không có Kafka. Test của bên nhận tự bật lại, với container riêng
+      auto-startup: false
 
 eureka:
   client:
@@ -22,4 +25,7 @@ app:
   flashsale:
     lifecycle:
       # Test gọi LifecycleService.runOnce(Instant) trực tiếp với MutableClock; LifecycleSchedulerTest tự bật lại
+      enabled: false
+    sweep:
+      # Test gọi một lượt của job dự phòng trực tiếp (tính năng 015)
       enabled: false

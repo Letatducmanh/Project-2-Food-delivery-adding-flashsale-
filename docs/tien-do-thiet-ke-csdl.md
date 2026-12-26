@@ -1,5 +1,6 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
+> **Cập nhật 2026-12-26:** tính năng `015-fs-don-hoan-kho` (đơn Flash Sale từ lượt giữ, hoàn kho) đã làm xong P1 và P2; đối soát (P3) chưa làm; kết quả và việc còn mở ở **mục 25**.
 > **Cập nhật 2026-12-25:** tính năng `014-fs-giu-suat` (flashsale-service: khách giữ suất món Flash Sale nguyên tử bằng Lua, giới hạn tốc độ và Bulkhead cho đường mua, bộ phát outbox lên topic `flashsale-events`; chỉ backend) đã làm xong phần cài đặt, kiểm thử và smoke (toàn repo 5231 test, 0 lỗi; sau đó thêm test và chạy lại riêng `flashsale-service` 703 và `api-gateway` 679, 0 lỗi; smoke 31/31 đạt, chạy trước D223). Còn mở: `/speckit-converge`. Kết quả, quyết định D205–D223 và việc chuyển sang 015 ở **mục 24**.
 > **Cập nhật 2026-12-22:** tính năng `013-fs-phien` (flashsale-service: quản lý phiên Flash Sale, đăng ký và duyệt món, nạp suất vào Redis, tự mở và đóng phiên, danh sách phiên công khai cho khách; chỉ backend) đã làm xong phần cài đặt, kiểm thử và tài liệu (432 test của `flashsale-service`, toàn repo 4936 test, 0 lỗi); các việc sinh viên chạy tay đã xong (đột biến M1 đến M8; smoke 34/34 đạt ngày 2026-12-23) và đã chạy một vòng hội tụ. Kết quả, quyết định D186–D204, quy ước cho 014 và hạn chế đã biết ở **mục 23**.
 > **Cập nhật 2026-12-15:** tính năng `011-vnpay-hoan-tien-qua-han` (thanh toán VNPay và IPN, hoàn tiền kể cả nhánh `LATE_PAYMENT`, sự kiện `payment-events`, bên nhận ở order-service, bộ hủy đơn quá hạn; `payment_db` thêm `V2` và `V3`) đã làm xong phần cài đặt, kiểm thử và smoke hai chế độ (host và container, 85/85); chỉ còn thử VNPay sandbox thật (T126, do sinh viên làm) và hội tụ. Kết quả, quyết định D145–D160, hạn chế và việc để lại ở **mục 21**.
@@ -1203,3 +1204,31 @@ Chi tiết ở mục 6 của `tinh-nang-014-ket-qua.md`: suất có thể kẹt 
 
 - Bên nhận `FlashSaleReserved` ở order-service theo mục 4 của `contracts/flashsale-reserved-event.md` (FR-131): bỏ qua lượt giữ có `expiresAt` đã qua; chống trùng theo `eventId` và mã giữ chỗ; bỏ qua loại sự kiện không biết; không giả định thứ tự; tự tra phí giao.
 - Hoàn kho, xử lý lượt giữ quá hạn, chuyển trạng thái `ORDERED`, đối soát khi đóng phiên, xóa khóa Redis (D222).
+
+## 25. Tính năng 015-fs-don-hoan-kho: xong P1 và P2, chưa làm đối soát (2026-12-26)
+
+Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/015-fs-don-hoan-kho/`. Số liệu, đột biến và hạn chế: `tinh-nang-015-ket-qua.md`; bảng truy vết: `giai-thich-kiem-thu.md` (cùng thư mục).
+
+### 25.1 Đã làm
+
+- order-service tạo đơn Flash Sale từ `FlashSaleReserved`: đúng một đơn cho một lượt giữ, bỏ qua lượt đã quá hạn, thanh toán VNPay như đơn thường. Thêm đường nội bộ tra đơn theo mã giữ chỗ.
+- flashsale-service nhận `order-events`: lượt giữ sang `ORDERED`, `COMPLETED` hoặc `RELEASED`; khách xem được trạng thái lượt giữ.
+- Hoàn kho khi đơn bị hủy, và job dự phòng cho lượt quá hạn: hỏi order-service, chỉ hoàn khi chắc chắn không có đơn hoặc đơn đã hủy.
+- Biến cấu hình mới của flashsale-service: `FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL` (3 giây), `FLASHSALE_SWEEP_INTERVAL` (10 giây), `FLASHSALE_SWEEP_GRACE` (30 giây).
+- **Không có migration mới.** Số migration kế tiếp của flashsale-service vẫn là `V2`.
+- Sinh viên chạy ngày 2026-12-27: đột biến J2 đỏ rồi xanh lại; smoke `scripts/smoke-015.ps1` đạt 30/30 (SC-006: 3,6 giây; SC-007 đường đơn hủy: 40 giây sau hạn giữ chỗ; SC-011 đạt).
+
+### 25.2 Quyết định đã chốt (D224 trở đi)
+
+- Hoàn kho đúng một lần bằng khóa dòng món rồi `UPDATE` có điều kiện trạng thái, script Redis chạy cuối giao dịch (D234).
+- Redis hoặc cơ sở dữ liệu không dùng được thì bên nhận thử lại không giới hạn, không đẩy vào topic thông điệp hỏng (D232, D244).
+- "Không hỏi được order-service" khác "không có đơn": mọi trường hợp không chắc chắn thì giữ nguyên lượt giữ (D236).
+- Đóng ĐM-04, ĐM-14, ĐC-12: hủy muộn vẫn hoàn kho; khách được mua lại nếu phiên còn mở.
+
+### 25.3 Còn mở
+
+- **P3 đối soát** (FR-301 đến FR-308) chưa có task và chưa làm.
+- SC-007 đường job dự phòng (lượt không có đơn) chưa đo trên hệ thống thật: không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
+- Cổng P2 đạt ngày 2026-12-26: `flashsale-service` 896 test xanh sau khi đổi đồng hồ ghim của bốn lớp test sang 2030 và sửa `OrderEventListener` (FR-209, đứt kết nối giữa giao dịch).
+- Chỗ cần sửa trong `dac-ta-use-case-chi-tiet-p4.md` và `-p5.md`: mục 8 của cùng tệp.
+- Hạn chế: A10, A11, A12, D226, D235; đứt kết nối đúng lúc ghi `processed_events` vẫn bị tính là lỗi thường (mục 6 của `tinh-nang-015-ket-qua.md`, muốn sửa phải sửa `event-consumer-common`).

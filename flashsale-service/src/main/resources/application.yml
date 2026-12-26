@@ -35,9 +35,10 @@ spring:
   task:
     scheduling:
       pool:
-        # Hai luồng cho @Scheduled: bộ lập lịch phiên và bộ phát outbox (tính năng 014), để bộ phát bị chặn khi Kafka ngừng
-        # không làm phiên mở trễ (research.md D204, D215)
-        size: 2
+        # Đủ một luồng cho mỗi phương thức @Scheduled (bộ lập lịch phiên, hai tác vụ của bộ phát outbox, job dự phòng và
+        # job đối soát của tính năng 015), để tác vụ bị chặn khi Kafka ngừng không làm phiên mở trễ (research.md D204,
+        # D215, D240; SchedulingPoolTest)
+        size: 5
   cloud:
     openfeign:
       # Bọc mọi lời gọi Feign bằng Spring Cloud CircuitBreaker (Resilience4j); tên mạch chỉ gồm chữ và số
@@ -49,6 +50,10 @@ spring:
         config:
           # Ngưỡng của research.md D193 (như order-service): nối 1 giây, đọc 2 giây
           restaurant-service:
+            connectTimeout: 1000
+            readTimeout: 2000
+          # Đọc đơn theo mã lượt giữ cho job dự phòng và đối soát (tính năng 015, research.md D242)
+          order-service:
             connectTimeout: 1000
             readTimeout: 2000
     circuitbreaker:
@@ -82,6 +87,19 @@ spring:
         request.timeout.ms: 5000
         # Tổng thời gian tối đa cho một thông điệp; cũng là chặn trên của giao dịch giữ khóa dòng outbox (D132)
         delivery.timeout.ms: 10000
+    # Tính năng 015: bên nhận order-events (research.md D232)
+    consumer:
+      # Nhóm mới đọc từ đầu topic, nên sự kiện phát trước khi có bên nhận vẫn được xử lý
+      group-id: flashsale-service
+      auto-offset-reset: earliest
+      # Đọc chuỗi rồi tự phân tích JSON trong EventEnvelope: JSON hỏng là lỗi trong phương thức nhận, đi qua cùng bộ xử
+      # lý lỗi, không cần ErrorHandlingDeserializer
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      # Xác nhận đã đọc sau khi phương thức nhận trả về, tức sau khi giao dịch đã commit
+      ack-mode: record
+      concurrency: 3
 
 # Resilience4j (research.md D193; cùng giá trị với order-service). TimeLimiter 3 giây lớn hơn readTimeout để lỗi hết giờ do
 # Feign báo. Mạch bỏ qua lỗi 4xx (FeignClientException): lỗi hợp đồng giữa hai service, không làm mở mạch, trả 500. Một mạch
@@ -168,6 +186,19 @@ app:
         lock-timeout: ${FLASHSALE_READBACK_LOCK_TIMEOUT:1s}
         attempts: 2
         backoff: 100ms
+    # Bên nhận order-events (tính năng 015, research.md D232, D242): khoảng chờ giữa hai lần thử khi Redis hoặc cơ sở dữ
+    # liệu không dùng được; số lần thử không giới hạn
+    order-events:
+      dependency-retry-interval: ${FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL:3s}
+    # Job dự phòng hoàn kho cho lượt giữ quá hạn mà không có đơn (ReservationSweepProperties)
+    sweep:
+      # Test tắt bộ lập lịch và gọi một lượt trực tiếp
+      enabled: true
+      interval: ${FLASHSALE_SWEEP_INTERVAL:10s}
+      # Ít nhất 20 giây
+      grace: ${FLASHSALE_SWEEP_GRACE:30s}
+      # 1 đến 50, theo giới hạn của đường nội bộ bên order-service
+      batch-size: 50
   # Bộ phát outbox (tính năng 014, research.md D215). Sai giá trị thì service không khởi động (OutboxProperties).
   outbox:
     publisher:
@@ -181,3 +212,9 @@ app:
       max-retries: 10
       # Nhịp ghi cảnh báo tóm tắt các mã tổng hợp bị giữ sau một dòng FAILED (FR-308)
       held-log-interval: 60s
+  # Bên nhận order-events (tính năng 015, research.md D232): tối đa 3 lần thử, cách nhau 1 giây, rồi vào
+  # order-events.flashsale-service.DLT; thông điệp hỏng vào topic đó ngay
+  consumer:
+    retry:
+      interval: 1s
+      max-attempts: 3

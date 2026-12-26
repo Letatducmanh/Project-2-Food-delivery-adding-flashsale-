@@ -3,6 +3,7 @@ package vn.giaodoan.order.order;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +14,9 @@ import org.springframework.data.repository.query.Param;
 
 /** Kho đơn. Đổi trạng thái KHÔNG qua {@code save}: dùng câu cập nhật có điều kiện (research.md D93). */
 public interface OrderRepository extends JpaRepository<Order, Long> {
+
+    /** Lượt giữ này đã có đơn chưa (tính năng 015, research.md D225 bước 4 và 9; {@code uq_orders_reservation}). */
+    boolean existsByFlashSaleReservationId(UUID flashSaleReservationId);
 
     /** Đơn đã tạo bằng khóa {@code Idempotency-Key} này của khách (chỉ mục {@code uq_orders_customer_idempotency}). */
     Optional<Order> findByCustomerIdAndIdempotencyKey(long customerId, String idempotencyKey);

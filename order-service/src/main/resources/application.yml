@@ -172,3 +172,19 @@ app:
     retry:
       interval: 1s
       max-attempts: 3
+  # Đơn Flash Sale từ lượt giữ (tính năng 015, research.md D226, D229). Sai giá trị thì service không khởi động
+  # (FlashSaleOrderProperties). Lỗi khác của bên nhận dùng lại app.consumer.retry ở trên
+  flashsale-order:
+    consumer:
+      # Phụ thuộc tạm thời (restaurant-service, Redis lấy mã đơn): chờ rồi thử lại tới khi quá hạn giữ chỗ (D230)
+      dependency-retry-interval: ${ORDER_FS_RETRY_INTERVAL:3s}
+      concurrency: 3
+      max-poll-records: 20
+    write:
+      # Ba giới hạn của riêng giao dịch ghi đơn và ngân sách W; W cộng idle-timeout không quá 15 giây (D226)
+      lock-timeout: 3s
+      statement-timeout: 5s
+      idle-timeout: 5s
+      max-duration: 10s
+    # Số mã giữ chỗ tối đa của một lần hỏi nội bộ (1 đến 100)
+    lookup-max-ids: 50

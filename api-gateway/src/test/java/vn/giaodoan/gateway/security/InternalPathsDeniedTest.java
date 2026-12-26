@@ -99,6 +99,19 @@ class InternalPathsDeniedTest extends GatewayIntegrationTest {
         assertNothingInternalReachedTheMock();
     }
 
+    // ----- 015 (T045): đường đọc nội bộ theo mã giữ chỗ của order-service -----
+
+    @ParameterizedTest(name = "flash-sale-orders, {0} → 403 FORBIDDEN")
+    @ValueSource(strings = {"ANONYMOUS", "CUSTOMER", "ADMIN"})
+    void theFlashSaleOrderLookupIsNeverForwarded(String caller) {
+        WebTestClient client = caller.equals("ANONYMOUS") ? anonymous() : as(caller);
+
+        assertStandardError(client.get()
+                .uri("/api/order-service/internal/flash-sale-orders?reservationIds=3f2b8c1e-5d9a-4c71-b0a4-2f6d8e9a1c33")
+                .exchange(), 403, "FORBIDDEN");
+        assertNothingInternalReachedTheMock();
+    }
+
     // ----- G4: không hồi quy -----
 
     @Test

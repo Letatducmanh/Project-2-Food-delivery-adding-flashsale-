@@ -1,6 +1,7 @@
 package vn.giaodoan.order.order;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,9 +19,9 @@ import jakarta.persistence.Table;
  * <p>Thực thể chỉ được CHÈN qua JPA. Mọi lần đổi trạng thái là một câu {@code UPDATE} có điều kiện
  * {@code status = :from AND version = :version} ({@link OrderRepository#transition}, research.md D93); vì vậy
  * {@code version} là cột thường, KHÔNG dùng {@code @Version} (tránh hai cơ chế khóa lạc quan cùng lúc). Không sửa thuộc
- * tính của thực thể đang được quản lý. Các cột V1 không dùng ở 008 ({@code flash_sale_reservation_id},
- * {@code address_id}, {@code voucher_*}) không ánh xạ: luôn {@code NULL}. {@code paid_at} được ánh xạ từ 011 (đơn VNPAY
- * đã trả, đơn COD đã hoàn tất).
+ * tính của thực thể đang được quản lý. Các cột V1 chưa dùng ({@code address_id}, {@code voucher_*}) không ánh xạ: luôn
+ * {@code NULL}. {@code paid_at} được ánh xạ từ 011 (đơn VNPAY đã trả, đơn COD đã hoàn tất).
+ * {@code flash_sale_reservation_id} được ánh xạ từ 015: chỉ đơn {@code FLASH_SALE} có giá trị.
  */
 @Entity
 @Table(name = "orders")
@@ -60,6 +61,9 @@ public class Order {
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", nullable = false, length = 10)
     private PaymentStatus paymentStatus;
+
+    @Column(name = "flash_sale_reservation_id")
+    private UUID flashSaleReservationId;
 
     @Column(name = "recipient_name", nullable = false, length = 100)
     private String recipientName;
@@ -170,6 +174,20 @@ public class Order {
                 requestFingerprint);
     }
 
+    /**
+     * Đơn Flash Sale mới từ một lượt giữ suất (tính năng 015, research.md D228): {@code FLASH_SALE}, luôn {@code VNPAY}
+     * ở {@code PENDING_PAYMENT}, {@code payment_deadline} là hạn giữ chỗ, không có khóa chống đặt trùng.
+     */
+    public static Order newFlashSale(String orderCode, long customerId, long restaurantId, String restaurantName,
+            long merchantId, Delivery delivery, OrderPricing pricing, Instant now, Instant paymentDeadline,
+            UUID reservationId) {
+        Order order = create(PaymentMethod.VNPAY, OrderStatus.PENDING_PAYMENT, paymentDeadline, null, orderCode,
+                customerId, restaurantId, restaurantName, merchantId, delivery, pricing, now, null, null);
+        order.orderType = OrderType.FLASH_SALE;
+        order.flashSaleReservationId = reservationId;
+        return order;
+    }
+
     private static Order create(PaymentMethod method, OrderStatus status, Instant paymentDeadline,
             Instant confirmDeadline, String orderCode, long customerId, long restaurantId, String restaurantName,
             long merchantId, Delivery delivery, OrderPricing pricing, Instant now, String idempotencyKey,
@@ -230,6 +248,11 @@ public class Order {
 
     public OrderType getOrderType() {
         return orderType;
+    }
+
+    /** Mã lượt giữ của đơn Flash Sale; {@code null} với đơn thường. */
+    public UUID getFlashSaleReservationId() {
+        return flashSaleReservationId;
     }
 
     public PaymentMethod getPaymentMethod() {

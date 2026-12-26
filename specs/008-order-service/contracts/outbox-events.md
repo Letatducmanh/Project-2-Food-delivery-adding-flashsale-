@@ -23,6 +23,8 @@ Bảng `outbox_events` (V1). Mỗi dòng: `id` UUID ngẫu nhiên (mã sự ki�
 
 `eventId` trùng `outbox_events.id`; `occurredAt` = thời điểm đổi trạng thái.
 
+**Đơn Flash Sale (bổ sung ở tính năng 015, research.md D224).** Từ 015, `orderType` có thể là `FLASH_SALE`, và **mọi** sự kiện của đơn đó có thêm `reservationId` (chuỗi UUID, bằng `orders.flash_sale_reservation_id`). Sự kiện của đơn `NORMAL` không có khóa này, kể cả với giá trị `null`. Các trường khác không đổi tên, kiểu hay nghĩa.
+
 ## Theo loại
 
 | `event_type` | Khi | Trường thêm |
