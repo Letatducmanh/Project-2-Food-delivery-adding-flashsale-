@@ -91,6 +91,25 @@ describe("thẻ hành động theo trạng thái", () => {
 })
 
 describe("nội dung đơn", () => {
+  it.each([
+    ["PENDING_PAYMENT", "Món cần làm"],
+    ["PENDING_CONFIRMATION", "Món cần làm"],
+    ["CONFIRMED", "Món cần làm"],
+    ["PREPARING", "Món cần làm"],
+    ["DELIVERING", "Món cần làm"],
+    ["COMPLETED", "Món trong đơn"],
+    ["CANCELLED", "Món trong đơn"],
+  ] as const)("%s: tiêu đề thẻ món là '%s'", async (status, title) => {
+    await show(detail(41, status))
+    expect(screen.getAllByRole("heading", { name: /^Món / }).map((heading) => heading.textContent)).toEqual([title])
+  })
+
+  it("COD đã hủy: dòng thanh toán chỉ ghi 'COD', không nói thu tiền", async () => {
+    await show(detail(41, "CANCELLED", { cancelReason: "RESTAURANT_REJECTED" }))
+    expect(screen.getByText("COD")).toBeTruthy()
+    expect(screen.queryByText(/thu tiền/)).toBeNull()
+  })
+
   it("món, ghi chú món, tiền máy chủ trả, giao tới, thanh toán COD", async () => {
     await show(detail(41, "CONFIRMED", { delivery: { street: "Số 1 Đại Cồ Việt", ward: "Phường Bạch Mai", province: "Hà Nội", note: "gọi trước khi tới" } }))
     const dishes = within(screen.getByRole("region", { name: "Món cần làm" }))

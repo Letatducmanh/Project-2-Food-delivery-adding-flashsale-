@@ -94,6 +94,9 @@ function OrderView({ order, refreshFailed }: { order: MerchantOrderDetail; refre
     run(action, reason)
   }
 
+  /** Đơn đã xong hoặc đã hủy: bếp không còn gì phải làm. */
+  const closed = order.status === "COMPLETED" || order.status === "CANCELLED"
+
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -135,7 +138,7 @@ function OrderView({ order, refreshFailed }: { order: MerchantOrderDetail; refre
       />
 
       <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6">
-        <Card title="Món cần làm">
+        <Card title={closed ? "Món trong đơn" : "Món cần làm"}>
           <ul className="flex flex-col gap-5">
             {order.items.map((item, index) => (
               <DishLine key={`${item.dishId}-${index}`} item={item} />
@@ -204,13 +207,14 @@ function DishLine({ item }: { item: OrderItem }) {
   )
 }
 
+function codLine(status: OrderStatus): string {
+  if (status === "COMPLETED") return "COD · đã thu tiền"
+  return status === "CANCELLED" ? "COD" : "COD · thu tiền khi giao"
+}
+
 function PaymentLine({ order }: { order: MerchantOrderDetail }) {
   if (order.paymentMethod === "COD") {
-    return (
-      <p className="mt-3 text-base leading-6 text-foreground-muted">
-        {order.status === "COMPLETED" ? "COD · đã thu tiền" : "COD · thu tiền khi giao"}
-      </p>
-    )
+    return <p className="mt-3 text-base leading-6 text-foreground-muted">{codLine(order.status)}</p>
   }
   return (
     <p className="mt-3 flex items-center gap-2 text-base leading-6 text-foreground-muted">
