@@ -21,6 +21,6 @@ export function useServerNow(target: string | undefined, clock: ServerClock | un
 }
 
 /** Đếm ngược tới `target` theo giờ máy chủ, cho chỗ cần biết trạng thái chứ không chỉ hiện đồng hồ. */
-export function useServerCountdown(target: string, clock: ServerClock): CountdownState {
+export function useServerCountdown(target: string | undefined, clock: ServerClock | undefined): CountdownState {
   return useCountdown(target, useServerNow(target, clock))
 }

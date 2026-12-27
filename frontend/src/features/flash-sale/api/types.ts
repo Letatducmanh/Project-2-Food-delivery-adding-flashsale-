@@ -40,3 +40,38 @@ export interface ServerClock {
 }
 
 export type SessionsData = SessionsResponse & ServerClock
+
+// Giữ suất (specs/014-fs-giu-suat/contracts/purchase-api.md) và theo dõi lượt giữ
+// (specs/015-fs-don-hoan-kho/contracts/reservation-status-api.md).
+
+export interface ReserveBody {
+  itemId: number
+  quantity: number
+  recipientName: string
+  recipientPhone: string
+  deliveryStreet: string
+  deliveryWard: string
+  deliveryProvince: string
+  deliveryNote?: string
+}
+
+export interface ReservedResponse {
+  reservationId: string
+  itemId: number
+  quantity: number
+  /** Giá sale một suất do máy chủ chốt lúc giữ. */
+  unitPrice: number
+  status: "RESERVED"
+  expiresAt: string
+  createdAt: string
+}
+
+export type ReleaseReason = "PAYMENT_TIMEOUT" | "ORDER_CANCELLED" | "ORDER_NOT_CREATED"
+
+export interface Reservation {
+  reservationId: string
+  status: "RESERVED" | "ORDERED" | "COMPLETED" | "RELEASED"
+  expiresAt: string
+  orderId: number | null
+  releaseReason: ReleaseReason | null
+}
