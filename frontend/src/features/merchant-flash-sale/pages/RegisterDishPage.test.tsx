@@ -1,4 +1,4 @@
-import { focusManager } from "@tanstack/react-query"
+import { focusManager, onlineManager } from "@tanstack/react-query"
 import { act, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { dish, registration, session } from "@/features/merchant-flash-sale/testData"
@@ -66,6 +66,7 @@ const open = (scenarios: Scenario[] = []) => renderMerchant(FORM, [...scenarios,
 beforeEach(startMerchantSession)
 afterEach(() => {
   focusManager.setFocused(undefined)
+  onlineManager.setOnline(true)
   stopMerchantSession()
 })
 
@@ -275,6 +276,14 @@ describe("gửi đăng ký", () => {
     expect(posts(harness).map((call) => call.body)).toEqual([{ sessionId: 7, dishId: 901, salePrice: 39000, totalQuantity: 100, maxPerCustomer: 2 }])
   })
 
+  it("số suất gõ có dấu chấm ngăn nghìn: gửi đúng số", async () => {
+    const harness = await open([post(CREATED)])
+    await fill({ quantity: "1.000" })
+    expect(field("Tổng số suất").value).toBe("1.000")
+    await send()
+    expect(posts(harness).map((call) => call.body)).toEqual([{ sessionId: 7, dishId: 901, salePrice: 39000, totalQuantity: 1000, maxPerCustomer: 2 }])
+  })
+
   it("thành công: ở lại trang, khóa món ngay, xóa ô, báo kèm liên kết", async () => {
     // Lượt tải lại đăng ký sau khi gửi không về: món vẫn phải khóa nhờ phản hồi của POST.
     const { router, mock } = await open([
@@ -381,6 +390,22 @@ describe("lỗi khi gửi", () => {
     expect(posts(harness)).toHaveLength(1)
     expect(screen.getByText(RECORDED)).toBeTruthy()
     expect(field("Giá sale (đồng)").value).toBe("")
+  })
+
+  it("trình duyệt ngoại tuyến: báo ngay, 'Quay lại' bấm được, có mạng lại không tự gửi", async () => {
+    const harness = await open([post(() => (onlineManager.isOnline() ? CREATED : { networkError: true }))])
+    await fill()
+    act(() => onlineManager.setOnline(false))
+    await send()
+    const box = within(dialog() as HTMLElement)
+    expect(box.getByText("Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại.")).toBeTruthy()
+    await click(box.getByRole("button", { name: "Quay lại" }))
+    await advance(300)
+    expect(dialog()).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    await advance(20_000)
+    expect(posts(harness)).toHaveLength(1)
+    expect(field("Giá sale (đồng)").value).toBe("39.000")
   })
 
   it("DISH_NOT_FOUND: báo và tải lại món", async () => {

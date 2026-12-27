@@ -15,10 +15,17 @@ export const REGISTRATION_DEFAULTS: RegistrationValues = { dishId: null, salePri
 
 const MAX_PER_CUSTOMER = 99
 
-/** Số nguyên từ 1, tối đa 9 chữ số; sai → `null`. */
-function readCount(raw: string): number | null {
+/** Tổng số suất: số nguyên từ 1, tối đa 9 chữ số, nhận "1.000" như ô tiền vì trang hiện số kiểu đó; sai → `null`. */
+function readTotalQuantity(raw: string): number | null {
+  const count = parseMoneyInput(raw)
+  return count.ok && count.amount >= 1 ? count.amount : null
+}
+
+/** Số suất tối đa mỗi khách, từ 1 đến 99; sai → `null`. */
+function readMaxPerCustomer(raw: string): number | null {
   const text = raw.trim()
-  return /^\d{1,9}$/.test(text) && Number(text) >= 1 ? Number(text) : null
+  const max = /^\d{1,9}$/.test(text) ? Number(text) : 0
+  return max >= 1 && max <= MAX_PER_CUSTOMER ? max : null
 }
 
 function dishError(price: number | undefined): string | undefined {
@@ -40,13 +47,13 @@ function salePriceError(raw: string, originalPrice: number | undefined): string 
 
 function totalQuantityError(raw: string): string | undefined {
   if (raw.trim() === "") return "Nhập tổng số suất"
-  return readCount(raw) === null ? "Nhập số nguyên từ 1, tối đa 9 chữ số" : undefined
+  return readTotalQuantity(raw) === null ? "Nhập số nguyên từ 1, tối đa 9 chữ số" : undefined
 }
 
 function maxPerCustomerError(raw: string, totalQuantity: number | null): string | undefined {
   if (raw.trim() === "") return "Nhập số suất tối đa mỗi khách"
-  const max = readCount(raw)
-  if (max === null || max > MAX_PER_CUSTOMER) return `Nhập số nguyên từ 1 đến ${MAX_PER_CUSTOMER}`
+  const max = readMaxPerCustomer(raw)
+  if (max === null) return `Nhập số nguyên từ 1 đến ${MAX_PER_CUSTOMER}`
   return totalQuantity !== null && max > totalQuantity ? "Không được vượt tổng số suất" : undefined
 }
 
@@ -63,7 +70,7 @@ export function registrationSchema(priceOf: (dishId: number) => number | undefin
         dishId: dishError(price),
         salePrice: salePriceError(values.salePrice, price),
         totalQuantity: totalQuantityError(values.totalQuantity),
-        maxPerCustomer: maxPerCustomerError(values.maxPerCustomer, readCount(values.totalQuantity)),
+        maxPerCustomer: maxPerCustomerError(values.maxPerCustomer, readTotalQuantity(values.totalQuantity)),
       }
       for (const [field, message] of Object.entries(messages)) {
         if (message) context.addIssue({ code: "custom", path: [field], message })
@@ -74,12 +81,13 @@ export function registrationSchema(priceOf: (dishId: number) => number | undefin
 /** Thân `POST /merchant/items` từ biểu mẫu đã kiểm. */
 export function toRegisterBody(sessionId: number, values: RegistrationValues): RegisterItemBody {
   const price = parseMoneyInput(values.salePrice)
-  if (values.dishId === null || !price.ok) throw new Error("Biểu mẫu đăng ký chưa được kiểm")
+  const totalQuantity = readTotalQuantity(values.totalQuantity)
+  if (values.dishId === null || !price.ok || totalQuantity === null) throw new Error("Biểu mẫu đăng ký chưa được kiểm")
   return {
     sessionId,
     dishId: values.dishId,
     salePrice: price.amount,
-    totalQuantity: Number(values.totalQuantity),
+    totalQuantity,
     maxPerCustomer: Number(values.maxPerCustomer),
   }
 }

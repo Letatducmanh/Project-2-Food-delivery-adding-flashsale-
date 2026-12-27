@@ -1,4 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react"
+import { onlineManager } from "@tanstack/react-query"
+import { act, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { detail, step } from "@/features/merchant-orders/testData"
 import type { OrderDetail } from "@/features/orders/api/types"
@@ -25,7 +26,10 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", {
 const vnpay = { paymentMethod: "VNPAY", paymentStatus: "PAID" } as const
 
 beforeEach(startMerchantSession)
-afterEach(stopMerchantSession)
+afterEach(() => {
+  onlineManager.setOnline(true)
+  stopMerchantSession()
+})
 
 describe("thẻ hành động theo trạng thái", () => {
   it("PENDING_CONFIRMATION: đồng hồ, hai nút", async () => {
@@ -224,6 +228,21 @@ describe("xác nhận đơn", () => {
       expect(button("Bắt đầu chuẩn bị")).toBeTruthy()
       await advance(500)
     }
+  })
+
+  it("trình duyệt ngoại tuyến: báo lỗi, bấm lại được, có mạng lại không tự gửi", async () => {
+    const { mock } = await renderMerchant(URL_41, [
+      get(ok(detail(41, "PENDING_CONFIRMATION"))),
+      post("confirm", () => (onlineManager.isOnline() ? ok(detail(41, "CONFIRMED")) : { networkError: true })),
+    ])
+    act(() => onlineManager.setOnline(false))
+    await click(button("Xác nhận đơn"))
+    expect(screen.getByRole("alert").textContent).toContain("Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại.")
+    expect(button("Xác nhận đơn").disabled).toBe(false)
+    act(() => onlineManager.setOnline(true))
+    await advance(20_000)
+    expect(mock.count("POST", `${orderUrl(41)}/confirm`)).toBe(1)
+    expect(button("Xác nhận đơn")).toBeTruthy()
   })
 
   it("409 vì tab khác đã xác nhận: nút bước sau hiện đúng chỗ vừa bấm nên cũng khóa 1 giây", async () => {

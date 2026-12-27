@@ -12,7 +12,7 @@ export function RestaurantStatusCard({ restaurant }: { restaurant: RestaurantVie
         <EmptyState
           icon={Store}
           title="Bạn chưa khai hồ sơ quán"
-          description="Khai hồ sơ và được duyệt thì quán mới nhận được đơn."
+          description="Khai hồ sơ và được duyệt thì quán mới bán được."
           action={
             <Button asChild>
               <Link to="/nha-hang/ho-so">Tới Hồ sơ quán</Link>
@@ -20,7 +20,7 @@ export function RestaurantStatusCard({ restaurant }: { restaurant: RestaurantVie
           }
         />
       ) : restaurant.approvalStatus === "PENDING" ? (
-        <EmptyState icon={Hourglass} title="Hồ sơ đang chờ duyệt" description="Quán được duyệt rồi mới nhận đơn được." />
+        <EmptyState icon={Hourglass} title="Hồ sơ đang chờ duyệt" description="Quản trị viên duyệt xong thì quán mới bán được." />
       ) : (
         <EmptyState
           icon={CircleX}

@@ -22,6 +22,7 @@ describe("registrationSchema", () => {
     expect(errors({ salePrice: "1", totalQuantity: "1", maxPerCustomer: "1" })).toEqual({})
     expect(errors({ salePrice: "58.999", totalQuantity: "999999999", maxPerCustomer: "99" })).toEqual({})
     expect(errors({ totalQuantity: " 5 ", maxPerCustomer: "5" })).toEqual({})
+    expect(errors({ totalQuantity: "1.000", maxPerCustomer: "99" })).toEqual({})
   })
 
   it("mở ra: giá và số suất trống, tối đa mỗi khách là 1; báo đủ ba ô còn thiếu", () => {
@@ -48,7 +49,7 @@ describe("registrationSchema", () => {
     expect(errors({ salePrice })).toEqual({ salePrice: message })
   })
 
-  it.each(["0", "-1", "1.5", "1.000", "10a", "1000000000"])("tổng số suất '%s'", (totalQuantity) => {
+  it.each(["0", "-1", "1.5", "10.00", "10a", "1000000000", "1.000.000.000"])("tổng số suất '%s'", (totalQuantity) => {
     expect(errors({ totalQuantity })).toEqual({ totalQuantity: "Nhập số nguyên từ 1, tối đa 9 chữ số" })
   })
 
@@ -63,6 +64,7 @@ describe("registrationSchema", () => {
 
   it("tối đa mỗi khách vượt tổng số suất; tổng chưa hợp lệ thì chưa so", () => {
     expect(errors({ totalQuantity: "5", maxPerCustomer: "6" })).toEqual({ maxPerCustomer: "Không được vượt tổng số suất" })
+    expect(errors({ totalQuantity: "1.5", maxPerCustomer: "6" })).toEqual({ totalQuantity: "Nhập số nguyên từ 1, tối đa 9 chữ số" })
     expect(errors({ totalQuantity: "", maxPerCustomer: "6" })).toEqual({ totalQuantity: "Nhập tổng số suất" })
   })
 })
@@ -70,5 +72,9 @@ describe("registrationSchema", () => {
 describe("toRegisterBody", () => {
   it("mọi trường là số", () => {
     expect(toRegisterBody(7, VALID)).toEqual({ sessionId: 7, dishId: 901, salePrice: 39000, totalQuantity: 100, maxPerCustomer: 2 })
+  })
+
+  it("tổng số suất có dấu chấm ngăn nghìn", () => {
+    expect(toRegisterBody(7, { ...VALID, totalQuantity: "1.000" }).totalQuantity).toBe(1000)
   })
 })

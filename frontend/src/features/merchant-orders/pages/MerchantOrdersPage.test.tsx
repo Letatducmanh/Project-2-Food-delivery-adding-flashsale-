@@ -184,6 +184,7 @@ describe("trạng thái quán", () => {
   it("chưa có hồ sơ (404): thẻ thay danh sách, nút tới Hồ sơ quán", async () => {
     await renderMerchant(LIST, [restaurant(failure(404, "RESTAURANT_NOT_FOUND"))])
     expect(screen.getByText("Bạn chưa khai hồ sơ quán")).toBeTruthy()
+    expect(screen.getByText("Khai hồ sơ và được duyệt thì quán mới bán được.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Tới Hồ sơ quán" }).getAttribute("href")).toBe("/nha-hang/ho-so")
     expect(screen.queryByText("Chưa có đơn nào chờ xác nhận")).toBeNull()
   })
@@ -191,6 +192,7 @@ describe("trạng thái quán", () => {
   it("PENDING: thẻ thay danh sách", async () => {
     await renderMerchant(LIST, [restaurant(ok(restaurantView({ approvalStatus: "PENDING", operatingStatus: "PAUSED" })))])
     expect(screen.getByText("Hồ sơ đang chờ duyệt")).toBeTruthy()
+    expect(screen.getByText("Quản trị viên duyệt xong thì quán mới bán được.")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /^Chờ xác nhận/ })).toBeNull()
   })
 

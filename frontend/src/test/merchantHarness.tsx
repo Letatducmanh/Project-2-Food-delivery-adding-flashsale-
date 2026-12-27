@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query"
 import { act, fireEvent, render } from "@testing-library/react"
 import type { AxiosAdapter } from "axios"
 import { createMemoryRouter, RouterProvider } from "react-router"
@@ -12,6 +12,7 @@ import type { MerchantOrderSummary } from "@/features/merchant-orders/api/types"
 import { restaurantView } from "@/features/merchant-restaurant/testData"
 import { MerchantLayout } from "@/layouts/MerchantLayout"
 import { http, installAuthInterceptors } from "@/lib/http"
+import { createQueryClient } from "@/lib/queryClient"
 import { createMockAdapter, type MockAdapter, type Reply, type Scenario } from "@/test/mockAdapter"
 
 /** Dựng khu chủ quán (khung thật, hai trang đơn, hai trang Flash Sale) trên adapter giả, cho test của tính năng 017. */
@@ -92,9 +93,7 @@ export async function renderMerchant(entry: string, scenarios: Scenario[] = []):
   }
   http.defaults.adapter = adapter
   uninstall = installAuthInterceptors({ getAccessToken })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } },
-  })
+  const client = createQueryClient()
   const router = createMemoryRouter(
     [
       {
