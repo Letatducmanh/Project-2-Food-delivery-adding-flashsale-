@@ -57,20 +57,16 @@ export const checkoutSchema = z.object({
   deliveryNote: z.string().refine((value) => codePoints(value.trim()) <= 255, "Ghi chú tối đa 255 ký tự"),
 })
 
-/**
- * Thân `POST /orders` từ biểu mẫu đã kiểm: trim, số điện thoại chuẩn hóa, ghi chú rỗng bỏ khỏi thân.
- * `expectedTotal` là tổng đang hiển thị của giỏ (server trả), giao diện không tự tính.
- * `paymentMethod` mặc định COD (như 009); trang đặt hàng truyền "VNPAY" khi khách chọn VNPay (012, FR-511).
- */
-export function toPlaceOrderBody(
-  values: CheckoutValues,
-  expectedTotal: number,
-  paymentMethod: PlaceOrderBody["paymentMethod"] = "COD"
-): PlaceOrderBody {
+/** Sáu trường người nhận gửi máy chủ (đặt hàng và giữ suất Flash Sale dùng chung). */
+export type RecipientBody = Pick<
+  PlaceOrderBody,
+  "recipientName" | "recipientPhone" | "deliveryStreet" | "deliveryWard" | "deliveryProvince" | "deliveryNote"
+>
+
+/** Biểu mẫu đã kiểm → sáu trường gửi đi: trim, số điện thoại chuẩn hóa, ghi chú rỗng bỏ khỏi thân. */
+export function toRecipientBody(values: CheckoutValues): RecipientBody {
   const note = values.deliveryNote.trim()
-  const body: PlaceOrderBody = {
-    paymentMethod,
-    expectedTotal,
+  const body: RecipientBody = {
     recipientName: values.recipientName.trim(),
     recipientPhone: normalizePhone(values.recipientPhone),
     deliveryStreet: values.deliveryStreet.trim(),
@@ -79,4 +75,17 @@ export function toPlaceOrderBody(
   }
   if (note) body.deliveryNote = note
   return body
+}
+
+/**
+ * Thân `POST /orders` từ biểu mẫu đã kiểm (sáu trường người nhận theo `toRecipientBody`).
+ * `expectedTotal` là tổng đang hiển thị của giỏ (server trả), giao diện không tự tính.
+ * `paymentMethod` mặc định COD (như 009); trang đặt hàng truyền "VNPAY" khi khách chọn VNPay (012, FR-511).
+ */
+export function toPlaceOrderBody(
+  values: CheckoutValues,
+  expectedTotal: number,
+  paymentMethod: PlaceOrderBody["paymentMethod"] = "COD"
+): PlaceOrderBody {
+  return { paymentMethod, expectedTotal, ...toRecipientBody(values) }
 }

@@ -1,3 +1,4 @@
+import { Clock } from "lucide-react"
 import { formatCountdown, useCountdown } from "@/components/useCountdown"
 import { cn } from "@/lib/utils"
 
@@ -12,6 +13,12 @@ export interface CountdownTimerProps {
   variant?: "flash" | "inline"
   /** Nhãn ngắn phía trước, ví dụ "Kết thúc sau". */
   label?: string
+  /** Chữ kèm khi còn ≤60 giây (mặc định "Sắp hết"), ví dụ "Sắp mở" cho đồng hồ chờ mở phiên. */
+  urgentText?: string
+  /** Chữ thay đồng hồ khi về 0 (mặc định "Đã hết hạn"). */
+  expiredText?: string
+  /** `sm`: `flash` là viên tối thấp có biểu tượng đồng hồ; `inline` là chữ nhỏ, màu phụ, số không đậm. */
+  size?: "sm" | "md"
   className?: string
 }
 
@@ -25,19 +32,24 @@ export function CountdownTimer({
   syncError = false,
   variant = "inline",
   label,
+  urgentText = "Sắp hết",
+  expiredText = "Đã hết hạn",
+  size = "md",
   className,
 }: CountdownTimerProps) {
   const { status, remainingSeconds } = useCountdown(expiresAt, serverNow, syncError)
   const flash = variant === "flash"
+  const smallPill = flash && size === "sm"
+  const quiet = !flash && size === "sm"
 
   const digits =
     status === "syncing" || status === "syncError" ? "--:--" : status === "expired" ? null : formatCountdown(remainingSeconds)
 
   const note =
     status === "urgent"
-      ? "Sắp hết"
+      ? urgentText
       : status === "expired"
-        ? "Đã hết hạn"
+        ? expiredText
         : status === "syncError"
           ? "Không tải được giờ"
           : null
@@ -48,8 +60,8 @@ export function CountdownTimer({
       : status === "syncError"
         ? "Không tải được giờ máy chủ"
         : status === "expired"
-          ? "Đã hết hạn"
-          : `Còn ${digits}${status === "urgent" ? ", sắp hết" : ""}`
+          ? expiredText
+          : `Còn ${digits}${status === "urgent" ? `, ${urgentText.charAt(0).toLowerCase()}${urgentText.slice(1)}` : ""}`
 
   return (
     <div
@@ -60,9 +72,12 @@ export function CountdownTimer({
         flash
           ? "inline-flex w-fit items-center gap-2 rounded-full bg-flash-surface px-4 py-2 text-on-flash-surface"
           : "inline-flex w-fit items-baseline gap-2 text-base leading-6 text-foreground",
+        smallPill && "px-3.5 py-1.5",
+        quiet && "gap-1",
         className
       )}
     >
+      {smallPill ? <Clock className="size-4 shrink-0" aria-hidden="true" /> : null}
       {label && status !== "expired" ? (
         <span className={cn("text-sm leading-5", flash ? "text-flash-surface-muted" : "text-foreground-muted")}>
           {label}
@@ -71,8 +86,9 @@ export function CountdownTimer({
       {digits ? (
         <span
           className={cn(
-            "font-bold tabular-nums",
-            flash ? "text-2xl leading-8" : "text-base leading-6",
+            "tabular-nums",
+            quiet ? "text-sm leading-5 text-foreground-muted" : "font-bold",
+            flash && !smallPill ? "text-2xl leading-8" : !quiet && "text-base leading-6",
             status === "urgent" && (flash ? "text-flash-warn" : "text-flash"),
             (status === "syncing" || status === "syncError") && "opacity-60",
             status === "syncing" && "animate-skeleton"

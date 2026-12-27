@@ -6,6 +6,8 @@ export interface PriceTagProps {
   amount: number
   /** Giá gốc; nếu cao hơn `amount` thì hiện kiểu giảm giá. */
   originalAmount?: number
+  /** Phần trăm giảm do máy chủ tính (016); không truyền thì tự làm tròn từ hai số tiền như trước. */
+  discountPercent?: number
   size?: "sm" | "lg"
   className?: string
 }
@@ -14,7 +16,7 @@ export interface PriceTagProps {
  * Giá thường: text-lg 700 (cỡ lg). Giá giảm: giá sale text-xl 700 màu flash + giá gốc text-xs gạch ngang + phần trăm giảm.
  * Phần trăm giảm CHỈ để hiển thị (làm tròn xuống từ hai số máy chủ trả về), không dùng để quyết định hay tính số tiền phải trả (FR-026).
  */
-export function PriceTag({ amount, originalAmount, size = "lg", className }: PriceTagProps) {
+export function PriceTag({ amount, originalAmount, discountPercent, size = "lg", className }: PriceTagProps) {
   const discounted = originalAmount !== undefined && originalAmount > amount
   if (!discounted) {
     return (
@@ -29,7 +31,7 @@ export function PriceTag({ amount, originalAmount, size = "lg", className }: Pri
       </span>
     )
   }
-  const percent = Math.floor((1 - amount / originalAmount) * 100)
+  const percent = discountPercent ?? Math.floor((1 - amount / originalAmount) * 100)
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5", className)}>
       <span

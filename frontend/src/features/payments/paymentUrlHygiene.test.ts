@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 /** Mã nguồn của hai thư mục cần kiểm (lọc bỏ tệp test ở bước dưới): khóa là đường dẫn dạng `/src/features/...`. */
 const sourceModules = import.meta.glob<string>(
-  ["/src/features/payments/**/*.{ts,tsx}", "/src/features/orders/**/*.{ts,tsx}"],
+  ["/src/features/payments/**/*.{ts,tsx}", "/src/features/orders/**/*.{ts,tsx}", "/src/features/flash-sale/**/*.{ts,tsx}"],
   { query: "?raw", import: "default", eager: true }
 )
 

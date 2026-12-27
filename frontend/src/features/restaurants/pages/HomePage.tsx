@@ -7,6 +7,7 @@ import { Pagination } from "@/components/Pagination"
 import { RestaurantCard } from "@/components/RestaurantCard"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { FlashSaleStrip } from "@/features/flash-sale/components/FlashSaleStrip"
 import type { RestaurantSummary } from "@/features/restaurants/api/types"
 import { CuisineChips } from "@/features/restaurants/components/CuisineChips"
 import { SearchBox } from "@/features/restaurants/components/SearchBox"
@@ -62,6 +63,8 @@ export function HomePage() {
         </p>
         <SearchBox size="hero" className="mt-6 max-w-xl" />
       </section>
+
+      <FlashSaleStrip />
 
       <section aria-labelledby="loai-hinh" className="flex flex-col gap-3">
         <h2 id="loai-hinh" className="text-xl leading-7 font-semibold">

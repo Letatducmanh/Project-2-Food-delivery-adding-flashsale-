@@ -4,6 +4,7 @@ import { useStartPayment } from "@/features/payments/hooks/useStartPayment"
 import { PAYMENT_LINK_TIMED_OUT_MESSAGE } from "@/features/payments/constants"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import { formatMoney } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 export interface PayButtonProps {
   orderId: number
@@ -11,6 +12,10 @@ export interface PayButtonProps {
   amount?: number
   /** `inline`: nút nhỏ ở hàng danh sách. */
   variant?: "block" | "inline"
+  /** Nhãn riêng thay cho "Thanh toán {số tiền}" (016). */
+  label?: string
+  /** Nút rộng hết thẻ chứa nó (016). */
+  fullWidth?: boolean
   /** Gọi khi server nói đơn không còn chờ thanh toán (đã trả, đã hủy, hết hạn): cha làm mới đơn. */
   onStale?: () => void
 }
@@ -22,7 +27,7 @@ const STALE_CODES = new Set(["PAYMENT_NOT_PENDING", "PAYMENT_EXPIRED", "PAYMENT_
  * Nút "Thanh toán" của đơn chờ thanh toán (FR-533, D172). KHÔNG tự lấy liên kết khi gắn vào trang: chỉ lấy khi khách bấm,
  * đúng một lần mỗi lúc (khóa từ lúc bấm đến khi chuyển trang). Lỗi hiện dưới nút; bấm lại chỉ gọi lại `payment-link`.
  */
-export function PayButton({ orderId, amount, variant = "block", onStale }: PayButtonProps) {
+export function PayButton({ orderId, amount, variant = "block", label, fullWidth = false, onStale }: PayButtonProps) {
   const { phase, error, start } = useStartPayment()
   const onStaleRef = useRef(onStale)
   useEffect(() => {
@@ -45,14 +50,15 @@ export function PayButton({ orderId, amount, variant = "block", onStale }: PayBu
         : null
 
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className={cn("flex flex-col gap-1", fullWidth ? "items-stretch" : "items-start")}>
       <Button
         size={variant === "inline" ? "sm" : "lg"}
+        className={fullWidth ? "w-full" : undefined}
         disabled={busy}
         loading={busy}
         onClick={() => void start(orderId)}
       >
-        {amount !== undefined ? `Thanh toán ${formatMoney(amount)}` : "Thanh toán"}
+        {label ?? (amount !== undefined ? `Thanh toán ${formatMoney(amount)}` : "Thanh toán")}
       </Button>
       {message ? (
         <p role="alert" className="text-sm leading-5 text-destructive">

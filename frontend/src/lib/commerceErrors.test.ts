@@ -415,3 +415,36 @@ describe("commerceErrorMessage – thanh toán: không câu nào hứa đặt l�
     }
   })
 })
+
+// 016: mua Flash Sale (specs/014-fs-giu-suat/contracts/purchase-api.md mục 4).
+describe("commerceErrorMessage – mua Flash Sale (flashSale)", () => {
+  it.each([
+    ["ITEM_NOT_FOUND", 404, "Không tìm thấy món Flash Sale này."],
+    ["SESSION_NOT_STARTED", 409, "Phiên chưa mở. Chờ tới giờ mở rồi bấm lại."],
+    ["SESSION_ENDED", 409, "Phiên đã kết thúc."],
+    ["ITEM_WITHDRAWN", 409, "Món này đã ngừng bán trong phiên."],
+    ["LIMIT_EXCEEDED", 409, "Số lượng vượt mức tối đa cho mỗi khách. Giảm số lượng rồi thử lại."],
+    ["ALREADY_RESERVED", 409, "Bạn đã giữ suất món này rồi."],
+    ["SOLD_OUT", 409, "Không còn đủ suất."],
+    ["PURCHASE_BUSY", 503, "Đang có nhiều người mua cùng lúc. Thử lại sau vài giây."],
+    ["RESERVATION_UNAVAILABLE", 503, "Chưa giữ được suất. Bấm lại để thử lần nữa."],
+    ["TOO_MANY_REQUESTS", 429, "Bạn bấm hơi nhanh. Chờ vài giây rồi thử lại."],
+    [undefined, 429, "Bạn bấm hơi nhanh. Chờ vài giây rồi thử lại."],
+  ] as const)("%s (%s)", (code, status, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), "flashSale")).toBe(expected)
+  })
+
+  it("mất mạng, hết giờ chờ", () => {
+    expect(commerceErrorMessage(network, "flashSale")).toBe("Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại.")
+    expect(commerceErrorMessage(timeout, "flashSale")).toBe("Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả.")
+  })
+
+  it("500 và mã lạ: câu ngoài dự kiến; hết phiên đăng nhập giữ câu chung", () => {
+    const unexpected = "Có lỗi ngoài dự kiến, vui lòng thử lại"
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), "flashSale")).toBe(unexpected)
+    expect(commerceErrorMessage(httpErr(409, "MA_LA"), "flashSale")).toBe(unexpected)
+    expect(commerceErrorMessage(httpErr(401, "UNAUTHENTICATED"), "flashSale")).toBe(
+      messageFor({ kind: "http", status: 401, code: "UNAUTHENTICATED" })
+    )
+  })
+})

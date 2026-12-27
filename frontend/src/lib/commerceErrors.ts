@@ -17,6 +17,8 @@ export type CommerceContext =
   | "payment"
   | "paymentStatus"
   | "mockPayment"
+  // 016: giữ suất Flash Sale (specs/014-fs-giu-suat/contracts/purchase-api.md mục 4).
+  | "flashSale"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -50,6 +52,16 @@ const KNOWN_CODES = new Set([
   "PAYMENT_NOT_PENDING",
   "PAYMENT_EXPIRED",
   "PAYMENT_NOT_CONFIGURED",
+  // 016: flashsale-service
+  "ITEM_NOT_FOUND",
+  "SESSION_NOT_STARTED",
+  "SESSION_ENDED",
+  "ITEM_WITHDRAWN",
+  "LIMIT_EXCEEDED",
+  "ALREADY_RESERVED",
+  "SOLD_OUT",
+  "PURCHASE_BUSY",
+  "RESERVATION_UNAVAILABLE",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -214,6 +226,38 @@ function mockPaymentMessage(error: ApiError): string | undefined {
   }
 }
 
+/** Giữ suất Flash Sale. `VALIDATION_ERROR` do biểu mẫu gắn vào từng ô; ở đây chỉ còn câu chung. */
+function flashSaleMessage(error: ApiError): string | undefined {
+  if (error.kind === "network") return "Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại."
+  if (error.kind === "timeout") return "Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả."
+  if (error.status === 429 || error.code === "TOO_MANY_REQUESTS") return "Bạn bấm hơi nhanh. Chờ vài giây rồi thử lại."
+  switch (error.code) {
+    case "ITEM_NOT_FOUND":
+      return "Không tìm thấy món Flash Sale này."
+    case "SESSION_NOT_STARTED":
+      return "Phiên chưa mở. Chờ tới giờ mở rồi bấm lại."
+    case "SESSION_ENDED":
+      return "Phiên đã kết thúc."
+    case "ITEM_WITHDRAWN":
+      return "Món này đã ngừng bán trong phiên."
+    case "LIMIT_EXCEEDED":
+      return "Số lượng vượt mức tối đa cho mỗi khách. Giảm số lượng rồi thử lại."
+    case "ALREADY_RESERVED":
+      return "Bạn đã giữ suất món này rồi."
+    case "SOLD_OUT":
+      return "Không còn đủ suất."
+    case "PURCHASE_BUSY":
+      return "Đang có nhiều người mua cùng lúc. Thử lại sau vài giây."
+    case "RESERVATION_UNAVAILABLE":
+      return "Chưa giữ được suất. Bấm lại để thử lần nữa."
+    default:
+      break
+  }
+  if (error.status !== undefined && error.status >= 500) return UNEXPECTED
+  if (error.code !== undefined && !KNOWN_CODES.has(error.code)) return UNEXPECTED
+  return undefined
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -261,6 +305,9 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "mockPayment":
       message = mockPaymentMessage(error)
+      break
+    case "flashSale":
+      message = flashSaleMessage(error)
       break
   }
   if (message === undefined) {
