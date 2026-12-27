@@ -1252,3 +1252,22 @@ Số liệu, đột biến và hạn chế: `specs/015-fs-don-hoan-kho/tinh-nang
 - SC-008 trường hợp lệch chỉ có test tự động, chưa đo trên hệ thống thật.
 - SC-007 đường job dự phòng (lượt không có đơn) chưa đo trên hệ thống thật.
 - Món chưa từng có lượt giữ mà mất hết khóa thì không phân biệt được với món chưa từng nạp (D239).
+
+## 27. Tính năng 016-trang-mua-flash-sale: giao diện khách mua Flash Sale (2026-12-27)
+
+Làm bằng prompt trực tiếp, không qua Spec Kit. Số liệu, ảnh và hạn chế: `docs/016-trang-mua-flash-sale/ket-qua.md`.
+
+### 27.1 Đã làm
+
+- Dải Flash Sale ở trang chủ và ba trang: `/flash-sale`, `/flash-sale/mua/:itemId`, `/flash-sale/giu-suat/:reservationId`. Hai trang sau cần đăng nhập khách hàng.
+- Đồng hồ đếm theo giờ máy chủ; frontend không tự tính tiền; trang hỏi lại định kỳ và ngừng khi tab ẩn.
+- Tách khối "Thông tin nhận hàng" khỏi trang đặt hàng để dùng chung; hành vi trang đặt hàng không đổi.
+- Script `scripts/seed-flash-sale.ps1` tạo hai phiên mẫu. **Chạy lại sẽ hủy phiên mẫu đang chờ mở của lần trước.**
+- Backend, migration, Gateway và `docker-compose.yml` không đổi; không thêm gói npm.
+- Kiểm thử: 1110 test frontend đạt, lint sạch, build thành công. Hai lần mua thật đạt: một đơn trả tiền rồi tự hủy và được hoàn tiền, một đơn không trả tiền rồi hết hạn; số suất về như cũ.
+
+### 27.2 Còn mở
+
+- `OrderDetailPage.test.tsx`, ca `PAYMENT_TIMEOUT`, đỏ chập chờn từ trước 016; tách thành việc riêng.
+- `scripts/clean-test-data.ps1` chưa xóa đơn, lượt giữ và phiên mẫu của khách tạm.
+- Hết suất, Redis lỗi và mất mạng khi giữ suất chỉ có test tự động, chưa kiểm trên hệ thống thật.
