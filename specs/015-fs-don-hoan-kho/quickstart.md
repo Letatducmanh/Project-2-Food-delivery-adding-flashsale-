@@ -27,8 +27,14 @@ Viết ở implement. **Sinh viên tự chạy trong PowerShell 5.1**, ở gốc
 | `SMOKE_ADMIN_PASSWORD` | đăng nhập Admin | tự đặt trước; khối lệnh dừng ngay |
 | `VNPAY_HASH_SECRET` | payment-service, kể cả ở chế độ mock. Thiếu thì bước 3 nhận `503 PAYMENT_NOT_CONFIGURED` | khối lệnh sinh giá trị ngẫu nhiên, **chỉ khi** cửa sổ chưa có |
 | `FLASHSALE_RESERVATION_HOLD` | rút thời hạn giữ chỗ còn 1 phút để không phải chờ lâu | khối lệnh đặt rồi bỏ |
+| `FLASHSALE_RECONCILE_BUFFER` | rút khoảng đệm trước đối soát còn 70 giây (mức thấp nhất được chấp nhận: ân hạn 30 giây + nhịp 10 giây + 30 giây) | khối lệnh đặt rồi bỏ |
+| `PAYMENT_PROVIDER` | `mock`, để bước 6 trả tiền bằng đường Mock. Đang chạy `vnpay` thì bước 6 nhận `404 NOT_FOUND` | khối lệnh đặt rồi bỏ |
 
 **Không sửa tệp `.env`** và không ghi giá trị nào vào tệp; biến của cửa sổ được Compose ưu tiên hơn `.env`. Phải dựng lại cả `api-gateway`: image hiện có được dựng trước khi giới hạn tốc độ riêng của đường mua (014 D223) vào mã.
+
+**Lưu ý trước khi chạy:** lệnh `up -d` áp migration `V2` lên database thật của flashsale-service. Migration này không tự hoàn tác, và mọi phiên đã `ENDED` trước đó được đánh dấu là đã xử lý, nên sẽ không có dòng đối soát.
+
+Dự kiến: dựng image vài phút, chờ 120 giây, rồi script chạy khoảng 9 phút (đối soát xong ở khoảng phút thứ 8).
 
 Dán cả khối, để lỗi ở một lệnh dừng được các lệnh sau:
 
@@ -44,6 +50,8 @@ Dán cả khối, để lỗi ở một lệnh dừng được các lệnh sau:
 
     try {
         $env:FLASHSALE_RESERVATION_HOLD = '1m'
+        $env:FLASHSALE_RECONCILE_BUFFER = '70s'
+        $env:PAYMENT_PROVIDER = 'mock'
         docker compose --profile gateway up -d
         if ($LASTEXITCODE -ne 0) { throw 'up -d lỗi' }
 
@@ -58,12 +66,13 @@ Dán cả khối, để lỗi ở một lệnh dừng được các lệnh sau:
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Smoke trượt; xem bảng kết quả ở trên' }
     } finally {
         # chạy cả khi smoke trượt hoặc bị Ctrl+C
-        Remove-Item Env:FLASHSALE_RESERVATION_HOLD -ErrorAction SilentlyContinue
-        docker compose --profile gateway up -d flashsale-service
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'Chưa trả được thời hạn giữ chỗ về mặc định: chạy lại lệnh up -d flashsale-service' }
+        Remove-Item Env:FLASHSALE_RESERVATION_HOLD, Env:FLASHSALE_RECONCILE_BUFFER, Env:PAYMENT_PROVIDER -ErrorAction SilentlyContinue
+        docker compose --profile gateway up -d flashsale-service payment-service
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Chưa trả được cấu hình về mặc định: chạy lại lệnh up -d flashsale-service payment-service' }
     }
 }
 docker compose --profile gateway exec flashsale-service printenv FLASHSALE_RESERVATION_HOLD   # phải in 5m
+docker compose --profile gateway exec flashsale-service printenv FLASHSALE_RECONCILE_BUFFER   # phải in 2m
 ```
 
 `up -d` chỉ trả về khi container đã chạy, chưa chắc Gateway đã thấy service qua Eureka. Vì vậy `-WaitOnly` gọi **qua Gateway**, tối đa 180 giây, và chỉ dùng lời gọi đọc (bảng dưới). `-WaitOnly` chỉ cần mỗi service trả lời một lần, nên vẫn qua được khi Gateway còn dùng mục Eureka của container cũ; vì vậy khối lệnh chờ `flashsale-service` khỏe rồi chờ thêm 120 giây trước đó.
@@ -86,11 +95,11 @@ Sai mật khẩu (`401`) thì dừng ngay, không chờ hết giờ.
 | 3 | đọc đơn và lấy liên kết thanh toán bằng API của 011 | đơn `FLASH_SALE`, `PENDING_PAYMENT`, đúng tổng tiền, có liên kết |
 | 4 | khách 2 hỏi lượt giữ của khách 1; hỏi một mã sai dạng | đều `404 NOT_FOUND` |
 | 5 | không trả tiền, chờ quá hạn | lượt giữ `RELEASED`, lý do `PAYMENT_TIMEOUT`; số suất trên Redis về như cũ |
-| 6 | khách 1 mua lại món đó | `201`, có đơn mới |
+| 6 | khách 1 mua lại món đó, rồi trả tiền bằng đường Mock | `201`, có đơn mới, đơn `PENDING_CONFIRMATION` |
 | 7 | đặt một đơn COD thường rồi hủy | lượt giữ và số suất không đổi |
 | 8 | xem Kafka UI hoặc đếm offset | hai topic thông điệp hỏng mới không có bản ghi |
-| 9 (P3) | chờ phiên kết thúc + H + 2 phút | mỗi món một dòng lệch 0; khóa `fs:` của phiên không còn |
-| 10 | hủy đơn của bước 6 nếu còn sống, chờ lượt giữ `RELEASED`, rồi mới dọn dữ liệu của phiên thử | không còn lượt giữ `RESERVED` hay `ORDERED` trước khi xóa; không có cảnh báo "không có lượt giữ" |
+| 9 | chờ phiên kết thúc + H + khoảng đệm + một nhịp đối soát | phiên có `reconciled_at`; đúng một dòng `5\|3\|2\|0`; khóa `fs:` của phiên không còn |
+| 10 | hủy đơn của bước 6 nếu còn sống, chờ lượt giữ `RELEASED`, rồi mới dọn dữ liệu của phiên thử | không còn lượt giữ `RESERVED` hay `ORDERED` trước khi xóa; dòng đối soát không đổi và khóa không bị tạo lại; không có cảnh báo "không có lượt giữ", "Đối soát lệch" hay "Không đối soát được" |
 
 Script không in mật khẩu, token, thông tin nhận hàng hay nội dung thông điệp.
 

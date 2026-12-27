@@ -13,6 +13,8 @@ Nguồn: `docs/thiet-ke-csdl.md` mục 5 và `docs/dac-ta-use-case-chi-tiet-p5.m
 
 **Hoàn kho (tính năng 015):** `fs:stock:{itemId}` được cộng lại chỉ khi khóa còn; `fs:buyers:{itemId}` được bỏ khách của lượt giữ vừa hoàn. Cả hai đi qua script `ROLLBACK` của 014 ([redis-scripts.md](../../014-fs-giu-suat/contracts/redis-scripts.md) mục 3). Không thêm khóa nào.
 
+**Đối soát khi đóng phiên (tính năng 015):** sau giờ kết thúc + thời hạn giữ chỗ + khoảng đệm, phiên khớp số liệu được xóa mọi khóa `fs:session`, `fs:item`, `fs:stock`, `fs:buyers` của nó. Phiên có món lệch hoặc mất khóa thì giữ nguyên các khóa còn lại tới hạn sẵn có (`end_at` + 1 ngày); hạn của khóa không đổi. Sau khi khóa đã xóa, yêu cầu mua món của phiên nhận "không có suất bán này".
+
 Hạn sống: `PEXPIREAT` tuyệt đối = `end_at` + `app.flashsale.lifecycle.key-ttl-after-end` (mặc định 1 ngày), đặt khi tạo từng khóa. Lần nạp lặp **không đổi** hạn của khóa đã có.
 
 ## 2. Một món "đã nạp"

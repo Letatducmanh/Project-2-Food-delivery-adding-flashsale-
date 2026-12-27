@@ -81,6 +81,19 @@ class ResellInvariantTest extends ReleaseRaceTestBase {
         return events;
     }
 
+    /**
+     * Một {@code OrderCancelled} mới cho lượt đang giữ cũ nhất, chỉ dùng ở vòng Redis ngừng. Số phận bốc ngẫu nhiên đổi
+     * theo kết quả các lượt mua đua nhau, nên có lần không sự kiện hủy nào của vòng đó trúng lượt đang giữ: không lần hoàn
+     * kho nào bị Redis từ chối và {@code refusedByOutage} bằng 0 dù service chạy đúng. Lượt được chọn không bốc ngẫu nhiên
+     * và sự kiện không vào {@code history}, nên các vòng khác giữ nguyên.
+     */
+    private OrderEventFixtures cancellationOfTheOldestHeldReservation() {
+        UUID id = held().getFirst().id();
+        long order = orderOf.computeIfAbsent(id, key -> nextOrder());
+        ORDERS.order(id, order, "CANCELLED", "CUSTOMER_CANCELLED");
+        return OrderEventFixtures.flashSale("OrderCancelled", order, id);
+    }
+
     /** Sự kiện cũ tới lại: cùng eventId, hoặc eventId mới; phần lớn trỏ tới lượt đã hoàn (sự kiện muộn). */
     private List<OrderEventFixtures> replays() {
         List<OrderEventFixtures> events = new ArrayList<>();
@@ -114,6 +127,7 @@ class ResellInvariantTest extends ReleaseRaceTestBase {
             history.addAll(events);
             List<OrderEventFixtures> failed = new ArrayList<>();
             if (round == OUTAGE_ROUND) {
+                events.add(cancellationOfTheOldestHeldReservation());
                 pauseRedis();
                 events.forEach(event -> deliverOrKeep(event, failed));
                 int before = heldQuantity();

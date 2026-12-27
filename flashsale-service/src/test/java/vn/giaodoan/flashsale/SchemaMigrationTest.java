@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 import vn.giaodoan.flashsale.support.FlashSaleIntegrationTest;
 
 /**
- * Cấu trúc bảng và sức khỏe của service (tasks.md T012; research.md D203, D204; FR-001, FR-401): Flyway áp ĐÚNG {@code V1}
- * (013 không có {@code V2}), Hibernate {@code ddl-auto=validate} khởi động được (ngữ cảnh Spring lên được là bằng chứng),
+ * Cấu trúc bảng và sức khỏe của service (tasks.md T012; research.md D203, D204, D238; FR-001, FR-401): Flyway áp ĐÚNG
+ * {@code V1} và {@code V2} (tính năng 015), Hibernate {@code ddl-auto=validate} khởi động được (ngữ cảnh Spring lên được là bằng chứng),
  * cổng quản trị trả {@code UP} kể cả khi Redis bị tạm dừng.
  */
 class SchemaMigrationTest extends FlashSaleIntegrationTest {
@@ -30,21 +30,23 @@ class SchemaMigrationTest extends FlashSaleIntegrationTest {
             .build();
 
     @Test
-    void flywayAppliedExactlyV1Successfully() {
+    void flywayAppliedV1AndV2Successfully() {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
-        assertThat(history).hasSize(1);
+        assertThat(history).hasSize(2);
         assertThat(history.get(0).get("version")).isEqualTo("1");
         assertThat(history.get(0).get("success")).isEqualTo(true);
+        assertThat(history.get(1).get("version")).isEqualTo("2");
+        assertThat(history.get(1).get("success")).isEqualTo(true);
     }
 
     @Test
-    void theMigrationDirectoryHasOnlyV1() throws IOException {
+    void theMigrationDirectoryHasV1AndV2() throws IOException {
         Path directory = Path.of("..", "database", "flashsale-service").toAbsolutePath().normalize();
         try (Stream<Path> files = Files.list(directory)) {
             List<String> names = files.map(path -> path.getFileName().toString()).sorted().toList();
-            assertThat(names).containsExactly("V1__init_schema.sql");
+            assertThat(names).containsExactly("V1__init_schema.sql", "V2__session_reconciled_at.sql");
         }
     }
 

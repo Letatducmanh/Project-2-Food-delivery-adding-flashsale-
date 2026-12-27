@@ -61,8 +61,9 @@ class SchedulingPoolTest {
     void thereIsAThreadForEveryScheduledMethod() throws Exception {
         List<String> scheduled = scheduledMethods();
 
-        assertThat(scheduled).as("đủ và đúng các tác vụ tới hết P2").containsExactlyInAnyOrder("LifecycleScheduler#sweep",
-                "OutboxPublisher#publish", "OutboxPublisher#reportHeld", "ReservationSweepScheduler#sweep");
+        assertThat(scheduled).as("đủ và đúng các tác vụ tới hết P3").containsExactlyInAnyOrder("LifecycleScheduler#sweep",
+                "OutboxPublisher#publish", "OutboxPublisher#reportHeld", "ReservationSweepScheduler#sweep",
+                "ReconciliationScheduler#sweep");
         assertThat(poolSize()).isEqualTo(5).isGreaterThanOrEqualTo(scheduled.size());
     }
 }

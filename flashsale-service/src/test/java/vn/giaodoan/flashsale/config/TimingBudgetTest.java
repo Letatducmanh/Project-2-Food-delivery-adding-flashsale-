@@ -58,6 +58,19 @@ class TimingBudgetTest {
         assertThat(lookup).isLessThan(MARGIN);
     }
 
+    /** Khoảng đệm đối soát đủ cho suất của đơn không trả tiền được hoàn trước khi đối soát (tính năng 015, D239). */
+    @Test
+    void theReconciliationBufferLetsUnpaidStockComeBackFirst() {
+        Duration buffer = duration(flashSale, "app.flashsale.reconcile.buffer");
+        Duration sweepPath = duration(flashSale, "app.flashsale.sweep.grace")
+                .plus(duration(flashSale, "app.flashsale.sweep.interval")).plusSeconds(30);
+        Duration cancelPath = duration(order, "app.order.expiry.payment-grace")
+                .plus(duration(order, "app.order.expiry.interval"))
+                .plus(duration(order, "app.outbox.publisher.interval"));
+
+        assertThat(buffer).isGreaterThanOrEqualTo(sweepPath).isGreaterThan(cancelPath);
+    }
+
     private long millis(String name) {
         return Long.parseLong(
                 flashSale.getRequiredProperty("spring.cloud.openfeign.client.config.order-service." + name));

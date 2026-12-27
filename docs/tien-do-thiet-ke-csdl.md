@@ -1,6 +1,7 @@
 # Tiến độ và bàn giao: Thiết kế cơ sở dữ liệu – Đồ án 2
 
-> **Cập nhật 2026-12-26:** tính năng `015-fs-don-hoan-kho` (đơn Flash Sale từ lượt giữ, hoàn kho) đã làm xong P1 và P2; đối soát (P3) chưa làm; kết quả và việc còn mở ở **mục 25**.
+> **Cập nhật 2026-12-27:** tính năng `015-fs-don-hoan-kho` đã làm xong cài đặt P3 (đối soát tồn kho khi đóng phiên, migration `V2` của flashsale-service); đột biến D1 và smoke do sinh viên chạy đã đạt, đã commit `a6f7ae1`; xem **mục 26**.
+> **Cập nhật 2026-12-26:** tính năng `015-fs-don-hoan-kho` (đơn Flash Sale từ lượt giữ, hoàn kho) đã làm xong P1 và P2; kết quả ở **mục 25**.
 > **Cập nhật 2026-12-25:** tính năng `014-fs-giu-suat` (flashsale-service: khách giữ suất món Flash Sale nguyên tử bằng Lua, giới hạn tốc độ và Bulkhead cho đường mua, bộ phát outbox lên topic `flashsale-events`; chỉ backend) đã làm xong phần cài đặt, kiểm thử và smoke (toàn repo 5231 test, 0 lỗi; sau đó thêm test và chạy lại riêng `flashsale-service` 703 và `api-gateway` 679, 0 lỗi; smoke 31/31 đạt, chạy trước D223). Còn mở: `/speckit-converge`. Kết quả, quyết định D205–D223 và việc chuyển sang 015 ở **mục 24**.
 > **Cập nhật 2026-12-22:** tính năng `013-fs-phien` (flashsale-service: quản lý phiên Flash Sale, đăng ký và duyệt món, nạp suất vào Redis, tự mở và đóng phiên, danh sách phiên công khai cho khách; chỉ backend) đã làm xong phần cài đặt, kiểm thử và tài liệu (432 test của `flashsale-service`, toàn repo 4936 test, 0 lỗi); các việc sinh viên chạy tay đã xong (đột biến M1 đến M8; smoke 34/34 đạt ngày 2026-12-23) và đã chạy một vòng hội tụ. Kết quả, quyết định D186–D204, quy ước cho 014 và hạn chế đã biết ở **mục 23**.
 > **Cập nhật 2026-12-15:** tính năng `011-vnpay-hoan-tien-qua-han` (thanh toán VNPay và IPN, hoàn tiền kể cả nhánh `LATE_PAYMENT`, sự kiện `payment-events`, bên nhận ở order-service, bộ hủy đơn quá hạn; `payment_db` thêm `V2` và `V3`) đã làm xong phần cài đặt, kiểm thử và smoke hai chế độ (host và container, 85/85); chỉ còn thử VNPay sandbox thật (T126, do sinh viên làm) và hội tụ. Kết quả, quyết định D145–D160, hạn chế và việc để lại ở **mục 21**.
@@ -1205,7 +1206,7 @@ Chi tiết ở mục 6 của `tinh-nang-014-ket-qua.md`: suất có thể kẹt 
 - Bên nhận `FlashSaleReserved` ở order-service theo mục 4 của `contracts/flashsale-reserved-event.md` (FR-131): bỏ qua lượt giữ có `expiresAt` đã qua; chống trùng theo `eventId` và mã giữ chỗ; bỏ qua loại sự kiện không biết; không giả định thứ tự; tự tra phí giao.
 - Hoàn kho, xử lý lượt giữ quá hạn, chuyển trạng thái `ORDERED`, đối soát khi đóng phiên, xóa khóa Redis (D222).
 
-## 25. Tính năng 015-fs-don-hoan-kho: xong P1 và P2, chưa làm đối soát (2026-12-26)
+## 25. Tính năng 015-fs-don-hoan-kho: xong P1 và P2, chưa làm đối soát (2026-12-26) (đối soát: xem mục 26)
 
 Đặc tả, kế hoạch, hợp đồng và quickstart nằm ở `specs/015-fs-don-hoan-kho/`. Số liệu, đột biến và hạn chế: `tinh-nang-015-ket-qua.md`; bảng truy vết: `giai-thich-kiem-thu.md` (cùng thư mục).
 
@@ -1227,8 +1228,27 @@ Chi tiết ở mục 6 của `tinh-nang-014-ket-qua.md`: suất có thể kẹt 
 
 ### 25.3 Còn mở
 
-- **P3 đối soát** (FR-301 đến FR-308) chưa có task và chưa làm.
+- P3 đối soát (FR-301 đến FR-308): đã làm, xem mục 26.
 - SC-007 đường job dự phòng (lượt không có đơn) chưa đo trên hệ thống thật: không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
 - Cổng P2 đạt ngày 2026-12-26: `flashsale-service` 896 test xanh sau khi đổi đồng hồ ghim của bốn lớp test sang 2030 và sửa `OrderEventListener` (FR-209, đứt kết nối giữa giao dịch).
 - Chỗ cần sửa trong `dac-ta-use-case-chi-tiet-p4.md` và `-p5.md`: mục 8 của cùng tệp.
 - Hạn chế: A10, A11, A12, D226, D235; đứt kết nối đúng lúc ghi `processed_events` vẫn bị tính là lỗi thường (mục 6 của `tinh-nang-015-ket-qua.md`, muốn sửa phải sửa `event-consumer-common`).
+
+## 26. Tính năng 015, P3: đối soát tồn kho khi đóng phiên (2026-12-27)
+
+Số liệu, đột biến và hạn chế: `specs/015-fs-don-hoan-kho/tinh-nang-015-ket-qua.md`; bảng truy vết: `giai-thich-kiem-thu.md` (cùng thư mục).
+
+### 26.1 Đã làm
+
+- Job đối soát của flashsale-service (nhịp 30 giây): phiên `ENDED` qua giờ kết thúc + thời hạn giữ chỗ + khoảng đệm và không còn lượt giữ dở thì mỗi món `APPROVED` hoặc `REMOVED` có một dòng `flash_sale_reconciliations`.
+- Phiên khớp: xóa mọi khóa Redis của phiên. Phiên lệch hoặc mất khóa: cảnh báo `Đối soát lệch` hoặc `Không đối soát được`, giữ khóa; không tự sửa số liệu.
+- Migration `V2__session_reconciled_at.sql`: cột `flash_sale_sessions.reconciled_at`; phiên `ENDED` trước `V2` được đánh dấu là đã xử lý. **Số migration kế tiếp của flashsale-service là `V3`.**
+- Biến cấu hình mới: `FLASHSALE_RECONCILE_BUFFER` (2 phút; ít nhất ân hạn + nhịp job dự phòng + 30 giây, nếu không service không khởi động).
+- Cổng P3 đạt ngày 2026-12-27: `flashsale-service` 930 test xanh. Đột biến D2 đến D5 đỏ rồi xanh lại.
+- Sinh viên chạy ngày 2026-12-27: đột biến D1 đỏ rồi xanh lại; smoke `scripts/smoke-015.ps1` 39/39 đạt, 470 giây (SC-006: 3,5 giây; SC-007 đường đơn hủy: 32 giây; SC-008 trường hợp khớp: một dòng lệch 0, khóa đã dọn; SC-011 đạt). `V2` đã áp lên cơ sở dữ liệu dev.
+
+### 26.2 Còn mở
+
+- SC-008 trường hợp lệch chỉ có test tự động, chưa đo trên hệ thống thật.
+- SC-007 đường job dự phòng (lượt không có đơn) chưa đo trên hệ thống thật.
+- Món chưa từng có lượt giữ mà mất hết khóa thì không phân biệt được với món chưa từng nạp (D239).
