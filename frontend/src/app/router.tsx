@@ -11,6 +11,7 @@ import { RegisterPartnerPage } from "@/features/auth/pages/RegisterPartnerPage"
 import { RegisterCustomerPage } from "@/features/auth/pages/RegisterCustomerPage"
 import { MerchantProfilePlaceholder } from "@/features/auth/pages/MerchantProfilePlaceholder"
 import { CartPage } from "@/features/cart/pages/CartPage"
+import { FlashSalePage } from "@/features/flash-sale/pages/FlashSalePage"
 import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
 import { OrderDetailPage } from "@/features/orders/pages/OrderDetailPage"
 import { OrdersPage } from "@/features/orders/pages/OrdersPage"
@@ -32,13 +33,15 @@ const routes: RouteObject[] = [
   {
     errorElement: <RouteErrorPage />,
     children: [
-      // Công khai: trang chủ, tìm kiếm, chi tiết quán và mọi đường không khớp (404).
+      // Công khai: trang chủ, tìm kiếm, chi tiết quán, Flash Sale và mọi đường không khớp (404).
       {
         Component: CustomerLayout,
         children: [
           { index: true, Component: HomePage },
           { path: "tim-kiem", Component: SearchPage },
           { path: "quan/:id", Component: RestaurantPage },
+          // 016: danh sách phiên Flash Sale
+          { path: "flash-sale", Component: FlashSalePage },
           { path: "*", Component: NotFoundPage },
         ],
       },

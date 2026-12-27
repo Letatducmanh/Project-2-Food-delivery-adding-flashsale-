@@ -21,7 +21,7 @@ function requiredRoleFor(path: string): string | undefined {
   const bare = pathOnly(path)
   if (bare === "/nha-hang" || bare.startsWith("/nha-hang/")) return "MERCHANT"
   if (bare === "/quan-tri" || bare.startsWith("/quan-tri/")) return "ADMIN"
-  for (const section of ["/gio-hang", "/thanh-toan", "/don-hang"]) {
+  for (const section of ["/gio-hang", "/thanh-toan", "/don-hang", "/flash-sale/mua", "/flash-sale/giu-suat"]) {
     if (bare === section || bare.startsWith(`${section}/`)) return "CUSTOMER"
   }
   return undefined
@@ -75,6 +75,29 @@ describe("ma trận truy cập 4×3 (chưa đăng nhập, CUSTOMER, MERCHANT, AD
       expect(outcome(viewer, path).action).toBe(expected)
     })
   }
+
+  // 016: xem danh sách phiên là công khai; mua và theo dõi lượt giữ là khu khách hàng
+  for (const path of ["/flash-sale/mua/31", "/flash-sale/giu-suat/3f2b8c1e-5d9a-4c71-b0a4-2f6d8e9a1c33"]) {
+    const EXPECTED: Array<[Viewer, AccessDecision["action"]]> = [
+      ["anonymous", "login"],
+      ["CUSTOMER", "allow"],
+      ["MERCHANT", "forbidden"],
+      ["ADMIN", "forbidden"],
+      ["no-known-role", "forbidden"],
+    ]
+    it.each(EXPECTED)(`016: %s mở ${path} → %s`, (viewer, expected) => {
+      expect(outcome(viewer, path).action).toBe(expected)
+    })
+  }
+
+  it("016: /flash-sale ai cũng xem", () => {
+    for (const viewer of Object.keys(VIEWERS) as Viewer[]) expect(outcome(viewer, "/flash-sale").action).toBe("allow")
+  })
+
+  it("016: đăng nhập xong quay lại đúng món đang mua; vai trò khác về khu mặc định", () => {
+    expect(resolveAfterLogin({ pathname: "/flash-sale/mua/31" }, ["CUSTOMER"])).toBe("/flash-sale/mua/31")
+    expect(resolveAfterLogin({ pathname: "/flash-sale/mua/31" }, ["MERCHANT"])).toBe("/nha-hang/ho-so")
+  })
 
   it("009: trang khách công khai /tim-kiem, /quan/:id ai cũng xem", () => {
     for (const viewer of Object.keys(VIEWERS) as Viewer[]) {

@@ -8,6 +8,8 @@ export interface QuantityStepperProps {
   /** Số lượng hiện tại (1–99). Ở giỏ đây là số server trả, không cập nhật lạc quan. */
   value: number
   onChange: (next: number) => void
+  /** Số lớn nhất được chọn (mặc định 99). `value` có thể đang lớn hơn: khi đó chỉ nút giảm bấm được. */
+  max?: number
   /** Khóa cả hai nút, ví dụ khi đang gửi. */
   disabled?: boolean
   /** `md` cho trang giỏ và hộp thoại, `sm` cho khung giỏ bên phải. */
@@ -15,8 +17,8 @@ export interface QuantityStepperProps {
   className?: string
 }
 
-/** Bộ tăng giảm số lượng 1–99 (quy luật mục 5.3, tính năng 009). Nút giảm khóa ở 1, nút tăng khóa ở 99. */
-export function QuantityStepper({ value, onChange, disabled = false, size = "md", className }: QuantityStepperProps) {
+/** Bộ tăng giảm số lượng 1–99 (quy luật mục 5.3, tính năng 009). Nút giảm khóa ở 1, nút tăng khóa ở `max`. */
+export function QuantityStepper({ value, onChange, max = QUANTITY_MAX, disabled = false, size = "md", className }: QuantityStepperProps) {
   const button = cn(
     "inline-flex items-center justify-center rounded-control text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:text-placeholder",
     size === "sm" ? "size-8" : "size-10"
@@ -52,8 +54,8 @@ export function QuantityStepper({ value, onChange, disabled = false, size = "md"
         type="button"
         className={button}
         aria-label="Tăng số lượng"
-        disabled={disabled || value >= QUANTITY_MAX}
-        onClick={() => onChange(Math.min(QUANTITY_MAX, value + 1))}
+        disabled={disabled || value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
       >
         <Plus className={icon} aria-hidden="true" />
       </button>

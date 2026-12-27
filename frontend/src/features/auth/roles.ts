@@ -28,14 +28,17 @@ export function homeFor(roles: readonly string[] | null | undefined): string {
   return "/"
 }
 
-/** Ba khu của khách hàng (tính năng 009, contracts/ui-routes-delta.md mục 3). */
-const CUSTOMER_SECTIONS = ["/gio-hang", "/thanh-toan", "/don-hang"] as const
+/**
+ * Các khu của khách hàng: ba khu của 009 (contracts/ui-routes-delta.md mục 3) và hai khu mua Flash Sale của 016.
+ * `/flash-sale` (danh sách phiên) là công khai nên không nằm ở đây.
+ */
+const CUSTOMER_SECTIONS = ["/gio-hang", "/thanh-toan", "/don-hang", "/flash-sale/mua", "/flash-sale/giu-suat"] as const
 
 function underCustomerSection(path: string): boolean {
   return CUSTOMER_SECTIONS.some((section) => underSection(path, section))
 }
 
-/** Đường dẫn của khu cần đăng nhập: `/nha-hang`, `/quan-tri` và ba khu khách hàng `/gio-hang`, `/thanh-toan`, `/don-hang`. */
+/** Đường dẫn của khu cần đăng nhập: `/nha-hang`, `/quan-tri` và các khu khách hàng (`CUSTOMER_SECTIONS`). */
 export function isGuardedPath(path: string): boolean {
   return underSection(path, "/nha-hang") || underSection(path, "/quan-tri") || underCustomerSection(path)
 }
