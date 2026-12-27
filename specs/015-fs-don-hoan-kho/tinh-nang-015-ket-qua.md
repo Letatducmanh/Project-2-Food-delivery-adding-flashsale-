@@ -1,6 +1,6 @@
-# Tính năng 015-fs-don-hoan-kho: kết quả (P1, P2)
+# Tính năng 015-fs-don-hoan-kho: kết quả (P1, P2, P3)
 
-Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke). Giải thích cách kiểm: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md). Chi tiết từng task: [tasks.md](tasks.md).
+Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke P2, P3). Giải thích cách kiểm: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md). Chi tiết từng task: [tasks.md](tasks.md).
 
 ## 0. Trạng thái
 
@@ -8,7 +8,9 @@ Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke). Giải thích cách 
 |---|---|
 | P1: order-service tạo đơn Flash Sale từ lượt giữ; flashsale-service gắn đơn vào lượt giữ và cho khách theo dõi | xong, đã commit |
 | P2: hoàn kho khi đơn bị hủy, job dự phòng cho lượt quá hạn không có đơn | xong, đã commit (P2a `33d16ce`, P2b `41b0429`); cổng T083 đạt ngày 2026-12-26 |
-| P3: đối soát tồn kho khi đóng phiên (FR-301 đến FR-308, SC-008) | **chưa làm**, chưa có task |
+| P3: đối soát tồn kho khi đóng phiên (FR-301 đến FR-308, SC-008) | cài đặt, test, đột biến D2 đến D5 xong; cổng T114 đạt ngày 2026-12-27, chờ sinh viên commit |
+| Đột biến D1 (T103, sinh viên tự chạy) | **chưa chạy** |
+| Smoke có đối soát (T113, sinh viên tự chạy) | **chưa chạy** |
 | Đột biến J2 (T075, sinh viên tự chạy) | đỏ rồi xanh lại, 2026-12-27 |
 | Smoke `scripts/smoke-015.ps1` (T081, sinh viên tự chạy) | 30/30 đạt ở lần chạy thứ hai, 2026-12-27 |
 
@@ -31,6 +33,17 @@ Dừng hẳn ở P2 vẫn dùng được: suất được trả lại khi đơn 
 `event-consumer-common` 18/18 xanh ở mỗi module phụ thuộc nó. Thời gian là `Total time` của Maven. Sáu module ngoài `flashsale-service` không đổi mã sau lần chạy đầu nên không chạy lại.
 
 Lần chạy đầu của `flashsale-service` (893 test, 14:27) có 1 trượt: `NormalOrderEventsTest.theFiveEventsOfANormalOrderOnlyAddTheProcessedMark`, do đồng hồ ghim cứng của test (xem mục 7).
+
+### 1.1 Cổng P3 (T114)
+
+`./mvnw -pl flashsale-service -am clean test`, ngày 2026-12-27: **đạt** ở lần chạy thứ hai.
+
+| Module | Test | Trượt | Lỗi | Bỏ qua | Thời gian |
+|---|---|---|---|---|---|
+| `event-consumer-common` | 18 | 0 | 0 | 0 | 00:31 |
+| `flashsale-service` | 930 | 0 | 0 | 0 | 09:04 |
+
+`Total time` của Maven: 09:36. Lần chạy đầu có 1 trượt (xem mục 7). Module khác không đổi mã, giữ kết quả cũ.
 
 ## 2. Đột biến
 
@@ -71,7 +84,17 @@ J2 (2026-12-27): 7 trượt do khẳng định `sold_quantity`, gồm `nothingCh
 
 H1 đến H5 ở P2a chạy trên bản `68f1c659…` (kết quả cũ giữ nguyên trong `tasks.md`), và đã được chạy lại trên bản `8c6d5660…`.
 
-Điểm đột biến của SC-010 thuộc đối soát (D1) làm ở P3.
+### 2.3 US3 (đối soát, P3)
+
+| Mã | Đột biến | Đỏ | Mã băm trước, lúc đột biến, sau |
+|---|---|---|---|
+| D1 (sinh viên chạy) | ghi `redis_remaining` bằng tổng trừ chưa hoàn | **chưa chạy** | |
+| D2 | đếm số lượt giữ thay tổng `quantity` | 3/4 `ReconciliationTest` | `084c1cda92a883a07fddc1f8ea082946b0d88105`, `3380247e05dd8f063cf86e05c72efd3aa0e504c4`, `084c1cda…` |
+| D3 | dọn khóa cả khi phiên lệch | 1/4 `ReconciliationTest`, ở khẳng định khóa còn nguyên | `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, `2d5a6ca56441b51bae43458f98598d86f7ebee4b`, `0f1492a9…` |
+| D4 | bỏ `FOR NO KEY UPDATE` ở câu khóa dòng món | ba lần liên tiếp `ReconcileVersusReleaseRaceTest`, ca (a) và (b) đỏ; ca 20 lượt đỏ thêm ở lần 1 | `084c1cda92a883a07fddc1f8ea082946b0d88105`, `9e79497c87ebe462f593692392dbdf9f230e07d6`, `084c1cda…` |
+| D5 | đánh dấu phiên trước khi xóa khóa | 1/3 `ReconciliationRestartTest`, ca (a) | `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, `a8bc0d5bba5615e2c895bcdc5e692c87f302445b`, `0f1492a9…` |
+
+Ở D4, ca (a) ra dòng `(10, 10, 2, -2)`, ca (b) ghi dòng `(10, 8, 2, 0)` khi hoàn kho còn dở. Mã băm sau bằng mã băm trước ở mọi đột biến đã chạy, và lớp test liên quan xanh lại sau từng đột biến.
 
 ## 3. Đối chiếu yêu cầu với test
 
@@ -114,6 +137,15 @@ Bảng 18 kịch bản US1 nằm ở dòng "Kết quả" dưới T042 trong `tas
 | SC-013 | cổng ở mục 1 |
 | SC-014 | `SweepOrderServiceDownTest` |
 
+### 3.3 Tiêu chí thành công của P3
+
+| SC | Test |
+|---|---|
+| SC-008 | `ReconciliationTest` (lệch 0; lệch `+2` và `−2`; dọn khóa hoặc giữ khóa), `ReconciliationRestartTest` (mỗi món một dòng khi chạy lặp, dừng giữa chừng, hai bản). Trên hệ thống thật: chờ smoke |
+| SC-010 (đối soát) | D2 đến D5 ở mục 2.3; D1 chờ sinh viên chạy |
+
+Bảng 12 kịch bản US3 và bảy ca của D239: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md) mục 6.
+
 ## 4. Test chưa từng thấy đỏ (P2)
 
 Danh sách của P1 nằm dưới T031 và T042 trong `tasks.md`.
@@ -137,6 +169,8 @@ Các ca còn lại của `ReservationSweepTest`, `SweepOrderServiceDownTest`, `O
 
 J2 (2026-12-27) đã làm đỏ sáu ca `404`, `500`, `hang`, `broken-json`, `down`, `open-circuit` nên chúng không còn trong bảng. `aRunThatCannotReachOrderServiceStopsAfterItsFirstPage` chưa được J2 chứng minh (lỗi hạ tầng), chỉ có lần đỏ với khung rỗng.
 
+P3: `EndedSessionKeysTest` xanh ngay (hành vi có sẵn của `LifecycleService`); ba ca `ReconciliationPropertiesTest` chỉ đỏ ở mức không biên dịch được. Bằng chứng thay thế ở [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md) mục 6.4. Các test còn lại của P3 đã đỏ vì khẳng định trên khung rỗng.
+
 ## 5. Số đo
 
 - Thời gian chạy test ở mục 1.
@@ -148,7 +182,8 @@ J2 (2026-12-27) đã làm đỏ sáu ca `404`, `500`, `hang`, `broken-json`, `do
   - SC-007: `RELEASED` 40 giây sau hạn giữ chỗ. Đây **chỉ là đường đơn hủy** vì `PAYMENT_TIMEOUT`, không phải số của job dự phòng ở gạch trên, dù hai số bằng nhau.
   - SC-011: đạt.
   - Commit của mã: `41b0429`. Ngày dựng image (`docker image inspect`, giờ UTC): `food-delivery-order-service` 2026-12-26T15:44:59Z, `food-delivery-flashsale-service` 2026-12-26T15:45:01Z, `food-delivery-api-gateway` 2026-12-26T15:44:53Z.
-- **Chưa đo trên hệ thống thật:** SC-007 đường job dự phòng (lượt không có đơn). Đường này không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
+- Smoke có bước đối soát (T113): **chưa chạy**.
+- **Chưa đo trên hệ thống thật:** đối soát (SC-008); SC-007 đường job dự phòng (lượt không có đơn). Đường này không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
 
 ## 6. Hạn chế đã biết
 
@@ -158,7 +193,7 @@ J2 (2026-12-27) đã làm đỏ sáu ca `404`, `500`, `hang`, `broken-json`, `do
 - Redis chỉ lệch khi lần mua **đã trừ Redis mà chưa ghi xong cơ sở dữ liệu** vào đúng lúc lần thử lại chạy. Khi đó lần mua thành công (`201`), `sold_quantity` 5, Redis còn 8 trong khi đúng ra còn 5, thừa 3 suất.
 - Không bán vượt trong cả hai trường hợp: cơ sở dữ liệu vẫn chặn.
 
-**A11.** Đơn đã trả tiền có thể bị hủy sau khi phiên đã đối soát, nên số trong cơ sở dữ liệu khác dòng đối soát. Chỉ có ý nghĩa khi đã làm P3.
+**A11.** Đơn đã trả tiền có thể bị hủy sau khi phiên đã đối soát, nên số trong cơ sở dữ liệu khác dòng đối soát. Dòng đối soát là ảnh chụp tại `checked_at` và không được sửa (FR-308).
 
 **A12.** Thử lại tại chỗ làm các thông điệp sau trong cùng partition phải chờ: ở bên tạo đơn tới `expiresAt` của lượt đang thử, ở flashsale-service tới khi Redis hoặc cơ sở dữ liệu trở lại.
 
@@ -171,6 +206,13 @@ J2 (2026-12-27) đã làm đỏ sáu ca `404`, `500`, `hang`, `broken-json`, `do
 - Mức ảnh hưởng (suy từ cấu hình): một lần đứt thì lần thử sau xử lý bình thường; cơ sở dữ liệu ngừng hẳn thì lần thử sau không mở được giao dịch nên chuyển sang thử lại không giới hạn. Thông điệp chỉ vào topic thông điệp hỏng khi đứt như vậy 3 lần liên tiếp.
 - Đứt trong phần nghiệp vụ (ghi lượt giữ) đã được sửa và có test.
 - order-service và payment-service dùng chung thư viện; chưa kiểm ở hai service đó.
+
+**Đối soát (D239).**
+
+- Món chưa từng có lượt giữ nào mà mất cả `fs:stock` và `fs:item` thì không phân biệt được với món chưa từng nạp: chỉ có dòng nhật ký INFO, không có dòng đối soát.
+- Phiên đã đánh dấu (kể cả phiên lệch) không được đối soát lại.
+- Đơn bị hủy sau khi khóa đã dọn thì lúc hoàn kho có cảnh báo Redis không còn khóa; đó là bình thường.
+- Phiên `ENDED` trước `V2` không có dòng đối soát.
 
 ## 7. Lệch so với plan, task và ghi chú
 
@@ -186,6 +228,13 @@ J2 (2026-12-27) đã làm đỏ sáu ca `404`, `500`, `hang`, `broken-json`, `do
 - J2 (2026-12-27): 1 ca gặp lỗi hạ tầng (Redis kết nối quá 500 ms ở bước chuẩn bị) trong lúc đột biến; lần chạy lại sau khi trả mã 13/13 xanh.
 - Smoke lần 1 trượt do Gateway còn dùng mục Eureka của container cũ (mục 5). Khối lệnh ở [quickstart.md](quickstart.md) mục 3 đã thêm bước chờ container khỏe và chờ 120 giây.
 
+- P3: thêm hàm `sessionRef` vào lớp test nền `FlashSaleIntegrationTest` (hàm dựng của `ActiveSession` là `protected`, test ở gói `reconcile` không gọi được). Không đổi khẳng định nào.
+- P3: "bản thứ hai" trong `ReconciliationRestartTest` là một bean mới tạo từ ngữ cảnh, cùng cơ sở dữ liệu và Redis.
+- P3: smoke tính giờ chờ theo hằng số thời hạn giữ chỗ 60 giây và khoảng đệm 70 giây, không đọc từ container.
+- P3: đúng ba khẳng định cũ đã đổi: hai ở `SchemaMigrationTest` (thêm `V2`), một ở `SchedulingPoolTest` (thêm `ReconciliationScheduler#sweep`).
+
+- Cổng P3, lần đầu (2026-12-27): 929/930, trượt `ResellInvariantTest.theInvariantsHoldOverManyRoundsOfSellingAndReleasing` (test của P2) ở khẳng định `refusedByOutage > 0`; các bất biến của cả 20 vòng đều đạt. Nguyên nhân (suy từ nhật ký và mã): số phận các lượt giữ bốc bằng `Random` có hạt giống cố định, nhưng danh sách lượt đang giữ phụ thuộc kết quả các lượt mua đua nhau, nên có lần vòng Redis ngừng không có sự kiện hủy nào trúng lượt đang giữ. Sinh viên chọn sửa test: vòng đó luôn phát thêm một `OrderCancelled` mới cho lượt đang giữ cũ nhất; khẳng định, số vòng và các vòng khác giữ nguyên; mã chính không đổi. Sau sửa: lớp này xanh 5 lần liên tiếp, cổng 930/930.
+
 ## 8. Chỗ cần đổi trong docs/ chưa sửa trong 015
 
 Hai tệp dưới đây không sửa ở 015; sinh viên quyết định khi nào sửa. Số dòng là số dòng tại thời điểm ghi.
@@ -196,7 +245,8 @@ Hai tệp dưới đây không sửa ở 015; sinh viên quyết định khi nà
 
 ### 8.2 `docs/dac-ta-use-case-chi-tiet-p5.md`
 
-- **UC39, 6a (dòng 134):** "ĐM-04" đã chốt: đối soát ở giờ kết thúc + H + khoảng đệm (mặc định 2 phút); hủy muộn vẫn chuyển `RELEASED`, khóa đã dọn thì script bỏ qua, dòng đối soát không sửa. Phần đối soát làm ở P3.
+- **UC39, 6a (dòng 134):** "ĐM-04" đã chốt: đối soát ở giờ kết thúc + H + khoảng đệm (mặc định 2 phút); hủy muộn vẫn chuyển `RELEASED`, khóa đã dọn thì script bỏ qua, dòng đối soát không sửa. Phần đối soát đã làm ở P3.
+- **UC39.2, bước 6 đến 8 (dòng 126 đến 128):** đối soát sau giờ kết thúc + H + khoảng đệm, cho món `APPROVED` và `REMOVED`; không ghi riêng "số suất đã bán chính thức" (`sold_quantity` đã được duy trì); chỉ xóa Redis của phiên khi mọi món khớp, phiên lệch hoặc mất khóa thì giữ khóa.
 - **UC16, bước 8 (dòng 163):** thông tin người nhận lấy từ `FlashSaleReserved` (khách gửi kèm yêu cầu mua), **không** gọi identity-service; phí giao order-service tra restaurant-service qua Feign (D213), không còn "chốt khi viết plan".
 - **UC16, 10a (dòng 174):** nội dung đúng; ĐM-14 đã chốt, bỏ dấu hiệu còn mở.
 - **UC40, bước 6 (dòng 197):** hoàn kho Redis bằng script `ROLLBACK` (chỉ cộng khi khách còn trong `fs:buyers`, không tạo lại `fs:stock`), không phải `INCRBY` và `SREM` rời; không có bản ghi riêng về số suất đã hoàn, chỉ có trạng thái và `release_reason` của lượt giữ. "ĐM-04" đã chốt.

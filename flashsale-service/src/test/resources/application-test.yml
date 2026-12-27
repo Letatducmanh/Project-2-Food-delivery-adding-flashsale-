@@ -29,3 +29,6 @@ app:
     sweep:
       # Test gọi một lượt của job dự phòng trực tiếp (tính năng 015)
       enabled: false
+    reconcile:
+      # Test gọi một lượt của job đối soát trực tiếp (tính năng 015)
+      enabled: false

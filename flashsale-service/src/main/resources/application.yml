@@ -199,6 +199,14 @@ app:
       grace: ${FLASHSALE_SWEEP_GRACE:30s}
       # 1 đến 50, theo giới hạn của đường nội bộ bên order-service
       batch-size: 50
+    # Job đối soát khi đóng phiên (ReconciliationProperties; research.md D239)
+    reconcile:
+      # Test tắt bộ lập lịch và gọi một lượt trực tiếp
+      enabled: true
+      interval: 30s
+      # Đối soát sau giờ kết thúc + thời hạn giữ chỗ + khoảng đệm; ít nhất ân hạn + nhịp của job dự phòng + 30 giây
+      buffer: ${FLASHSALE_RECONCILE_BUFFER:2m}
+      batch-size: 10
   # Bộ phát outbox (tính năng 014, research.md D215). Sai giá trị thì service không khởi động (OutboxProperties).
   outbox:
     publisher:

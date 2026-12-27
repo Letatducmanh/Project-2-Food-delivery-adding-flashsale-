@@ -61,4 +61,7 @@ Bất biến: chạy hai lần liên tiếp chỉ cộng một lần; không bao
 
 - Không dọn `fs:buyers` khi đóng phiên (các khóa hết hạn tự theo `PEXPIREAT`; 015 quyết định dọn sớm).
 - Không đọc lại Redis để đối soát (015).
+
+**Tính năng 015 (đối soát khi đóng phiên):** job đối soát đọc `fs:stock` của mọi món bằng một lệnh `MGET`. Phiên khớp được xóa sớm mọi khóa `fs:session`, `fs:item`, `fs:stock`, `fs:buyers`; phiên lệch hoặc mất khóa thì giữ các khóa còn lại tới hạn sẵn có. Không thêm khóa nào, nội dung ba script không đổi.
+
 - Không thêm khóa nào ngoài `fs:buyers` (đã cân nhắc và loại `fs:resv`, D212).

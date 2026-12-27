@@ -220,6 +220,11 @@ public abstract class FlashSaleIntegrationTest {
     protected record ActiveSession(long id, Instant startAt, Instant endAt) {
     }
 
+    /** Tham chiếu tới một phiên do test tự tạo, để dùng {@link #loadedItem} (tính năng 015). */
+    protected static ActiveSession sessionRef(long id, Instant startAt, Instant endAt) {
+        return new ActiveSession(id, startAt, endAt);
+    }
+
     /** Tạo phiên {@code ACTIVE} (bắt đầu một giờ trước, kết thúc một giờ sau) và nạp khóa phiên. Mỗi test tối đa một. */
     protected ActiveSession activeSession() {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);

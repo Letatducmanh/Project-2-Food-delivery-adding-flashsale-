@@ -1,13 +1,14 @@
 ﻿<#
 .SYNOPSIS
-  Smoke cho đơn Flash Sale và hoàn kho (tính năng 015 P1, P2; specs/015-fs-don-hoan-kho/quickstart.md mục 3).
+  Smoke cho đơn Flash Sale, hoàn kho và đối soát (tính năng 015; specs/015-fs-don-hoan-kho/quickstart.md mục 3).
 
 .DESCRIPTION
   Điều kiện: Docker Compose đang chạy với hồ sơ gateway; image order-service, flashsale-service, api-gateway đã dựng lại từ
   mã của 015; payment-service có VNPAY_HASH_SECRET; dữ liệu mẫu của scripts/seed-sample-data.ps1 đã nạp (chủ quán
-  mau.quan01 có món còn bán); Admin có sẵn admin@giaodoan.local. Nên đặt FLASHSALE_RESERVATION_HOLD=1m cho
-  flashsale-service để khỏi chờ lâu (khối lệnh trong quickstart.md đã làm). Script KHÔNG tự khởi động hay dựng lại service
-  và KHÔNG nạp dữ liệu mẫu.
+  mau.quan01 có món còn bán); Admin có sẵn admin@giaodoan.local. flashsale-service phải chạy với
+  FLASHSALE_RESERVATION_HOLD=1m và FLASHSALE_RECONCILE_BUFFER=70s (bước 9 tính giờ chờ theo hai giá trị này), payment-service
+  với PAYMENT_PROVIDER=mock (bước 6 trả tiền bằng đường Mock); khối lệnh trong quickstart.md đã đặt cả ba. Script KHÔNG tự
+  khởi động hay dựng lại service và KHÔNG nạp dữ liệu mẫu. Cả script chạy khoảng 9 phút.
 
   Script GHI dữ liệu: một phiên riêng (tên bắt đầu bằng 'Smoke015'), một món đăng ký, hai tài khoản khách mới, vài đơn. Cuối
   script hủy các đơn còn sống, chờ lượt giữ RELEASED, rồi mới dọn phiên, đăng ký, lượt giữ, dòng outbox và khóa Redis CỦA
@@ -17,8 +18,8 @@
   token, thông tin nhận hàng, liên kết thanh toán hay nội dung thông điệp Kafka.
 
   Bước 0 kiểm điều kiện; 1 tạo phiên; 2 mua và chờ có đơn; 3 đọc đơn, lấy liên kết thanh toán; 4 đọc lượt giữ của người
-  khác; 5 bỏ thanh toán, chờ hoàn kho; 6 mua lại; 7 đơn COD thường; 8 hai topic thông điệp hỏng; 10 dọn. Bước 9 (đối soát)
-  thuộc P3, chưa có.
+  khác; 5 bỏ thanh toán, chờ hoàn kho; 6 mua lại và trả tiền; 7 đơn COD thường; 8 hai topic thông điệp hỏng; 9 đối soát sau
+  khi phiên kết thúc; 10 dọn, kèm kiểm dòng đối soát không đổi khi đơn bị hủy muộn.
 
   Thoát với mã 0 nếu mọi bước đạt, 1 nếu có bước không đạt, 2 nếu điều kiện tiên quyết không đúng.
 
@@ -79,8 +80,13 @@ $script:merchant = $null
 $script:customers = New-Object System.Collections.Generic.List[object]
 
 $startInSeconds = 60
-$lengthSeconds = 900
+# Phiên 240 giây: đủ cho bước 1 đến 8, và đối soát (bước 9) xong trước khi đơn chờ quán xác nhận bị hủy vì quá hạn (7 phút)
+$lengthSeconds = 240
 $totalQuantity = 5
+$holdSeconds = 60              # FLASHSALE_RESERVATION_HOLD=1m
+$reconcileBufferSeconds = 70   # FLASHSALE_RECONCILE_BUFFER=70s
+$reconcileIntervalSeconds = 30 # app.flashsale.reconcile.interval
+$script:reconciledLine = ''
 # Thông tin nhận hàng giả
 $marks = @("SMOKETEN$sfx", ('09{0}99' -f $sfx), "SMOKEDUONG$sfx")
 
@@ -406,6 +412,21 @@ try {
     if ($second.Status -eq 201) {
         $again = Wait-Reservation $c1 ([string]$second.Json.reservationId) 'ORDERED' 10
         Add-Result 'Có đơn mới' 'ORDERED, orderId khác đơn trước' "$($again.Json.status), orderId $($again.Json.orderId)" ($again.Ok -and [long]$again.Json.orderId -ne $orderId)
+        # Trả tiền ngay, trước hạn giữ chỗ, để đơn còn sống tới lúc đối soát
+        if ($again.Ok -and $again.Json.orderId) {
+            $paidId = [long]$again.Json.orderId
+            $script:link = $null
+            $linked = Wait-Until 15 {
+                $script:link = Invoke-Api -Url "$pyGw/payments/orders/$paidId/payment-link" -Account $c1
+                $script:link.Status -eq 201
+            }
+            Add-Result 'Lấy được liên kết thanh toán của đơn mới' '201' "$($script:link.Status) $($script:link.Json.code)" $linked.Ok
+            $script:link = $null
+            $mock = Invoke-Api -Url "$pyGw/payments/orders/$paidId/mock-result" -Account $c1 -Body ([ordered]@{ outcome = 'SUCCESS' })
+            Check 'Trả tiền bằng đường Mock (404 NOT_FOUND = payment-service không chạy PAYMENT_PROVIDER=mock)' '200' $mock 200
+            $paid = Wait-Until 15 { (Invoke-Api -Method GET -Url "$osGw/orders/$paidId" -Account $c1).Json.status -eq 'PENDING_CONFIRMATION' }
+            Add-Result 'Đơn đã trả tiền, chờ quán xác nhận' 'PENDING_CONFIRMATION' $(if ($paid.Ok) { 'PENDING_CONFIRMATION' } else { 'chưa' }) $paid.Ok
+        }
     }
 
     Section '7' 'đơn COD thường rồi hủy: phần Flash Sale không đổi'
@@ -437,7 +458,24 @@ try {
         $now = Get-RecordCount $deadLetterTopics[$i]
         Add-Result "Không có bản ghi mới ở $($deadLetterTopics[$i])" 'tăng 0' "trước $($deadBefore[$i]), sau $now" ($now -ge 0 -and $now -le [math]::Max($deadBefore[$i], 0))
     }
-    Add-Measure 'Bước 9 (đối soát) thuộc P3, không chạy.'
+
+    Section '9' 'phiên kết thúc: đối soát và dọn Redis (SC-008)'
+    $s = $script:sessionId
+    $lineSql = "select coalesce(string_agg(total_quantity || '|' || redis_remaining || '|' || db_active_count || '|' || difference, ';' order by id), '') from flash_sale_reconciliations where item_id = $($script:itemId)"
+    $sessionKeys = @("fs:session:$s", "fs:item:$($script:itemId)", "fs:stock:$($script:itemId)", "fs:buyers:$($script:itemId)")
+    $due = $endAt.AddSeconds($holdSeconds + $reconcileBufferSeconds)
+    $wait = [int][math]::Max([math]::Ceiling(($due - [DateTime]::UtcNow).TotalSeconds), 0) + $reconcileIntervalSeconds + 30
+    Write-Host "  Chờ tối đa $wait giây (giờ kết thúc + thời hạn giữ chỗ + khoảng đệm + một nhịp)..."
+    $done = Wait-Until $wait { (Invoke-FlashSaleDb "select reconciled_at is not null from flash_sale_sessions where id = $s") -eq 't' }
+    $late = ([DateTime]::UtcNow - $due).TotalSeconds
+    Add-Result 'Phiên được đánh dấu đã đối soát' 'có' $(if ($done.Ok) { 'có' } else { 'không' }) $done.Ok
+    $line = Invoke-FlashSaleDb $lineSql
+    $expected = "$totalQuantity|$($totalQuantity - 2)|2|0"
+    Add-Result 'Đúng một dòng đối soát: tổng|còn trên Redis|chưa hoàn kho|lệch' $expected $line ($line -eq $expected)
+    $exists = Invoke-Redis (@('EXISTS') + $sessionKeys)
+    Add-Result 'Khóa Redis của phiên đã dọn' '0' $exists ($exists -eq '0')
+    Add-Measure ("SC-008: đối soát xong {0:0} giây sau mốc giờ kết thúc + thời hạn giữ chỗ + khoảng đệm; dòng {1}." -f $late, $line)
+    if ($done.Ok) { $script:reconciledLine = $line }
 } catch {
     Add-Result "Bước $($script:block) chạy hết không lỗi ngoài dự kiến" 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message) (dòng $($_.InvocationInfo.ScriptLineNumber))" $false
 } finally {
@@ -459,6 +497,13 @@ try {
                 (Invoke-FlashSaleDb $liveSql) -eq '0'
             }
             Add-Result 'Không còn lượt giữ RESERVED hay ORDERED' '0' (Invoke-FlashSaleDb $liveSql) $clear.Ok
+            if ($script:reconciledLine) {
+                # Đơn đã trả tiền vừa bị hủy muộn: hoàn kho vẫn chạy, dòng đối soát và Redis không đổi
+                $lineAfter = Invoke-FlashSaleDb "select coalesce(string_agg(total_quantity || '|' || redis_remaining || '|' || db_active_count || '|' || difference, ';' order by id), '') from flash_sale_reconciliations where item_id = $($script:itemId)"
+                Add-Result 'Hủy đơn sau đối soát: dòng đối soát không đổi' $script:reconciledLine $lineAfter ($lineAfter -eq $script:reconciledLine)
+                $recreated = Invoke-Redis @('EXISTS', "fs:session:$s", "fs:item:$($script:itemId)", "fs:stock:$($script:itemId)", "fs:buyers:$($script:itemId)")
+                Add-Result 'Hủy đơn sau đối soát: khóa Redis không bị tạo lại' '0' $recreated ($recreated -eq '0')
+            }
             if (-not $KeepData -and $clear.Ok) {
                 $clean = "begin; " +
                     "delete from outbox_events where (aggregate_type = 'FlashSaleSession' and aggregate_id = '$s') or (aggregate_type = 'FlashSaleReservation' and aggregate_id in (select id::text from flash_sale_reservations where item_id in ($items))); " +
@@ -478,6 +523,8 @@ try {
             $logText = (& docker compose logs --no-color --no-log-prefix --since $runStartIso flashsale-service | Out-String)
             $missingWarnings = ([regex]::Matches($logText, 'Không có lượt giữ')).Count
             Add-Result 'Nhật ký flashsale-service không có cảnh báo "Không có lượt giữ"' '0, nhật ký không rỗng' "$missingWarnings" (($missingWarnings -eq 0) -and ($logText.Trim().Length -gt 0))
+            $mismatches = ([regex]::Matches($logText, "(Đối soát lệch|Không đối soát được)[^\r\n]*sessionId=$s,")).Count
+            Add-Result 'Nhật ký không báo lệch hay không đối soát được cho phiên thử' '0' "$mismatches" ($mismatches -eq 0)
             $logText = $null
         } catch {
             Add-Result 'Bước 10 (dọn) chạy hết' 'không có ngoại lệ' "$($_.Exception.GetType().Name): $($_.Exception.Message)" $false

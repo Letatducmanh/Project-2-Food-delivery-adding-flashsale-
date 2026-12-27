@@ -1,6 +1,6 @@
-# Tính năng 015: giải thích kiểm thử (P1, P2)
+# Tính năng 015: giải thích kiểm thử (P1, P2, P3)
 
-Số liệu của lần chạy (số test, thời gian, mã băm đột biến) nằm ở [tinh-nang-015-ket-qua.md](tinh-nang-015-ket-qua.md) và ở dòng "Kết quả" trong [tasks.md](tasks.md). Phần đối soát (P3) chưa làm nên chưa có trong tài liệu này.
+Số liệu của lần chạy (số test, thời gian, mã băm đột biến) nằm ở [tinh-nang-015-ket-qua.md](tinh-nang-015-ket-qua.md) và ở dòng "Kết quả" trong [tasks.md](tasks.md). Phần đối soát (P3) ở mục 6.
 
 ## 1. Cách kiểm
 
@@ -80,3 +80,71 @@ Một test đua nhau đỏ **một lần** là phát hiện thật: đọc nhậ
 ## 5. Lưu ý về giờ ghim cứng trong test
 
 Khóa Redis của phiên hết hạn ở giờ tuyệt đối (giờ kết thúc cộng một ngày, theo đồng hồ của máy Redis, không theo `MutableClock`). Test nào đặt đồng hồ ở một giờ đã qua rồi nạp suất vào Redis sẽ hỏng, hoặc khẳng định về Redis thành rỗng. Quy ước: ghim đồng hồ ở 2030 (như 013, 014), hoặc lấy giờ thật lúc chạy (test của job và của đua nhau).
+
+## 6. US3: đối soát và dọn Redis khi đóng phiên
+
+Test ở gói `reconcile` của flashsale-service. Giờ ghim ở 2030; các phiên đã kết thúc được xếp theo ô cách nhau một giờ để không chồng khung giờ. Job được gọi trực tiếp bằng `runOnce(now)`.
+
+| Yêu cầu | Test | Đột biến |
+|---|---|---|
+| FR-301: chỉ đối soát phiên đủ điều kiện | `ReconciliationConditionsTest` | |
+| FR-302: mỗi món một dòng, đúng ba con số | `ReconciliationTest` | D1, D2 |
+| FR-303: lệch thì cảnh báo, không sửa số liệu | `ReconciliationTest.aMismatchIsRecordedWarnedAboutAndTheKeysOfTheWholeSessionStay` | D1 |
+| FR-304: khớp thì dọn khóa, lệch thì giữ | `ReconciliationTest`, `ReconciliationSpecialCasesTest`, `EndedSessionKeysTest` | D3 |
+| FR-305: đúng một lần, chịu chạy lặp, dừng giữa chừng, hai bản | `ReconciliationRestartTest`, `ReconciliationTest.asSecondRunAddsNothing` | D5 |
+| FR-306: không lệch giả khi hoàn kho đang chạy | `ReconcileVersusReleaseRaceTest` | D4 |
+| FR-307: không đọc được khác khóa không tồn tại | `ReconciliationFailureTest`, `ReconciliationSpecialCasesTest` | |
+| FR-308: hủy muộn không sửa dòng, không tạo lại khóa | `ReconciliationConditionsTest.aCancellationAfterTheReconciliationChangesNeitherTheLineNorTheKeys` | |
+| FR-403: nhật ký không có thông điệp ngoại lệ hay giá trị khóa | `ReconciliationFailureTest.theLogsCarryNeitherExceptionMessagesNorKeyValues` | |
+| FR-406: job đối soát bị chặn không làm phiên mở trễ | `SchedulingPoolTest`, `ReconcileDoesNotDelayLifecycleTest` | |
+| D238: `V2` chạy trên database đã có dữ liệu | `ReconciliationMigrationTest`, `SchemaMigrationTest` | |
+| D239, D242: khoảng đệm đủ dài, cấu hình sai thì không khởi động | `ReconciliationPropertiesTest`, `TimingBudgetTest.theReconciliationBufferLetsUnpaidStockComeBackFirst` | |
+| SC-008 | `ReconciliationTest` (lệch 0; lệch `+2` và `−2`; dọn khóa), `ReconciliationRestartTest` (mỗi món một dòng) | D1 đến D5 |
+
+### 6.1 12 kịch bản US3
+
+| US3 | Test |
+|---|---|
+| 1, 2 | `ReconciliationTest.aMatchingSessionGetsOneLinePerItemAndLosesItsKeys` |
+| 3 | `ReconciliationTest.aMismatchIsRecordedWarnedAboutAndTheKeysOfTheWholeSessionStay` |
+| 4 | `ReconciliationConditionsTest`: `aSessionWithAReservationStillPendingOrUnexpiredWaits`, `theCutoffIsInclusive`, `onlyEndedSessionsAreReconciled`, `manyBlockedSessionsDoNotStarveTheOneBehindThem` |
+| 5 | `ReconciliationTest.aMatchingSessionGetsOneLinePerItemAndLosesItsKeys` (khóa của phiên khác còn nguyên) |
+| 6 | `ReconciliationTest.asSecondRunAddsNothing`; `ReconciliationRestartTest`: `theSecondInstanceSkipsASessionTheFirstOneIsWorkingOn`, `twoInstancesRunningTogetherWriteOneLinePerItem` |
+| 7 | `ReconciliationRestartTest.aFailedCleanUpIsFinishedLaterWithoutReconcilingAgain`; `ReconciliationSpecialCasesTest.aSessionThatHasItsLinesButWasNotCleanedIsCleanedWithoutReadingAgain` |
+| 8 | `ReconciliationFailureTest.nothingIsWrittenWhileRedisCannotBeRead` |
+| 9 | `ReconcileVersusReleaseRaceTest` (3 ca) |
+| 10 | `ReconciliationSpecialCasesTest` (mục 6.2), `ReconciliationMigrationTest` |
+| 11 | `ReconciliationConditionsTest.aReservationCancelledBeforeTheMarkIsNotCountedAsHeld` |
+| 12 | `ReconciliationConditionsTest.aCancellationAfterTheReconciliationChangesNeitherTheLineNorTheKeys` |
+
+### 6.2 Bảy ca của D239
+
+Bảng của D239 có sáu dòng; dòng "mất `fs:stock`" được tách thành hai ca theo hai điều kiện của nó.
+
+| Ca | Test trong `ReconciliationSpecialCasesTest` |
+|---|---|
+| Mất `fs:stock`, món đã từng có lượt giữ | `aSoldItemThatLostItsKeysGetsNoLineAndTheRestOfTheKeysStay` |
+| Mất `fs:stock`, `fs:item` còn | `anItemThatStillHasItsHashButNoStockIsTreatedAsLost` |
+| Mất cả hai, chưa từng có lượt giữ | `anItemThatWasNeverLoadedDoesNotStopTheCleanUp` |
+| `fs:stock` không phải số nguyên | `aStockThatIsNotAWholeNumberIsTreatedAsLost` |
+| Phiên không có món | `aSessionWithoutItemsLosesItsKeyAndIsMarked` |
+| Phiên khớp chưa dọn xong | `aSessionThatHasItsLinesButWasNotCleanedIsCleanedWithoutReadingAgain` |
+| Phiên đã đánh dấu (gồm phiên `ENDED` trước `V2`) | `aSessionAlreadyMarkedIsLeftAlone`; việc `V2` đánh dấu do `ReconciliationMigrationTest` kiểm |
+
+### 6.3 Test đua hoàn kho được làm cho tất định
+
+Hoàn kho giữ khóa dòng món từ trước khi đổi cơ sở dữ liệu tới khi Redis đã cộng xong. Lớp bọc `ScriptSpyRedisTemplate` (chỉ có trong mã test) cho dừng hoàn kho ở hai điểm, rồi chạy đối soát ở luồng khác:
+
+- **Sau** khi `ROLLBACK` trả về, trước `COMMIT`: Redis đã cộng, cơ sở dữ liệu chưa commit. Nếu đối soát không khóa dòng món, nó đọc số cũ của cơ sở dữ liệu và số mới của Redis, ra lệch `−2`.
+- **Trước** khi `ROLLBACK` được gửi: cả hai bên còn là số cũ nên lệch vẫn là 0; test khẳng định **chưa có dòng nào** trong lúc hoàn kho còn dở. Nếu không khóa, dòng được ghi ngay.
+
+Lượt giữ dùng trong test là `ORDERED` đã quá hạn, hoàn bằng sự kiện `OrderCancelled` thật; lượt `RESERVED` sẽ bị điều kiện chờ chặn trước nên test sẽ rỗng. Ca thứ ba chạy 20 lượt đua thật, không móc.
+
+### 6.4 Test chưa từng thấy đỏ
+
+| Test | Bằng chứng thay thế |
+|---|---|
+| `EndedSessionKeysTest` | hành vi có sẵn (`LifecycleService` chỉ đụng khóa của phiên `SCHEDULED` và `CANCELLED`); khẳng định cuối cho thấy lượt quét có làm việc (đã nạp phiên mới) |
+| `ReconciliationPropertiesTest` (3 ca) | chỉ đỏ ở mức không biên dịch được (chưa có lớp); khẳng định so với số cụ thể (30 giây, 2 phút, 10, ranh giới 69 và 70 giây) |
+
+Các test còn lại của P3 đã đỏ vì khẳng định trên khung rỗng trước khi viết mã.
