@@ -510,7 +510,7 @@ Sau T090 đến T095, chạy gói `reconcile` và ghi số ca đỏ. Ca nào xan
 
 Theo [Quy trình ĐỘT BIẾN](#quy-trình-đột-biến).
 
-- [ ] T103 [US3] **ĐỘT BIẾN D1 [SV]**: `<fmain>/reconcile/ReconciliationService.java`, ghi `redis_remaining` bằng tổng trừ chưa hoàn thay cho số đọc từ Redis → `ReconciliationTest` ca lệch k suất đỏ. (SC-010: đối soát không phát hiện lệch). Chạy trong Git Bash ở gốc repo:
+- [X] T103 [US3] **ĐỘT BIẾN D1 [SV]**: `<fmain>/reconcile/ReconciliationService.java`, ghi `redis_remaining` bằng tổng trừ chưa hoàn thay cho số đọc từ Redis → `ReconciliationTest` ca lệch k suất đỏ. (SC-010: đối soát không phát hiện lệch). Chạy trong Git Bash ở gốc repo:
 
   ```bash
   F=flashsale-service/src/main/java/vn/giaodoan/flashsale/reconcile/ReconciliationService.java
@@ -525,6 +525,7 @@ Theo [Quy trình ĐỘT BIẾN](#quy-trình-đột-biến).
   tr -d '\r' < "$F" | git hash-object --stdin                         # phải bằng mã băm trước
   ./mvnw -pl flashsale-service -am test -Dtest=ReconciliationTest -Dsurefire.failIfNoSpecifiedTests=false   # phải xanh
   ```
+  - Kết quả (sinh viên chạy tay, 2026-12-27): `ReconciliationTest` 4 test, 1 trượt do khẳng định, 0 lỗi: `aMismatchIsRecordedWarnedAboutAndTheKeysOfTheWholeSessionStay` (mong dòng 10, 4, 4, lệch 2; được 10, 6, 4, lệch 0). Mã băm: trước `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, lúc đột biến `767aaa9c5b5746556bd897581b3707a0638a595f`, sau `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`; chạy lại 4/4 xanh.
 
 - [X] T104 [US3] **ĐỘT BIẾN D2**: `<fmain>/reconcile/ReconciliationRepository.java` đếm số lượt giữ thay cho tổng `quantity` → `ReconciliationTest` đỏ. (FR-302)
   - Kết quả (2026-12-27): `ReconciliationTest` đỏ 3/4: `aMatchingSession…`, `aMismatch…`, `aRemovedItem…`. Mã băm trước `084c1cda92a883a07fddc1f8ea082946b0d88105`, đột biến `3380247e05dd8f063cf86e05c72efd3aa0e504c4`, sau `084c1cda92a883a07fddc1f8ea082946b0d88105`. Chạy lại xanh 4/4.
@@ -553,7 +554,8 @@ Theo [Quy trình ĐỘT BIẾN](#quy-trình-đột-biến).
   - Kết quả (2026-12-27): xong.
 - [X] T112 [US3] `specs/015-fs-don-hoan-kho/tinh-nang-015-ket-qua.md` (mục 0 và các mục liên quan: P3, số test, đột biến D2 đến D5 kèm mã băm, SC-008, hạn chế; D1 và smoke ghi "chưa chạy" khi chưa có kết quả; kết quả P1, P2 đã ghi giữ nguyên); `docs/tien-do-thiet-ke-csdl.md` (mục mới cho P3, `V2`, số migration kế tiếp của flashsale-service là `V3`, cập nhật 25.3); `docs/dac-ta-use-case-chi-tiet.md` chỉ sửa câu về đối soát ở dòng ĐM-04. **Không sửa** `-p4.md`, `-p5.md`; chỗ cần sửa thêm thì ghi vào mục 8 của tài liệu kết quả. (SC-008, SC-010)
   - Kết quả (2026-12-27): sửa `tinh-nang-015-ket-qua.md`, `tien-do-thiet-ke-csdl.md`, dòng ĐM-04; không sửa `-p4.md`, `-p5.md`. D1 và smoke ghi "chưa chạy".
-- [ ] T113 [US3] **SMOKE [SV]**, bước 0 đến 10: **sinh viên tự chạy trong PowerShell 5.1** bằng khối lệnh ở [quickstart.md](quickstart.md) mục 3, gồm chờ container khỏe và chờ 120 giây. Dựng lại image `flashsale-service` (các image khác không đổi mã). Gửi lại kết quả, thời gian, commit, ngày dựng image. (SC-008, SC-011)
+- [X] T113 [US3] **SMOKE [SV]**, bước 0 đến 10: **sinh viên tự chạy trong PowerShell 5.1** bằng khối lệnh ở [quickstart.md](quickstart.md) mục 3, gồm chờ container khỏe và chờ 120 giây. Dựng lại image `flashsale-service` (các image khác không đổi mã). Gửi lại kết quả, thời gian, commit, ngày dựng image. (SC-008, SC-011)
+  - Kết quả (sinh viên chạy tay, 2026-12-27): 39/39 đạt, 470 giây, ngay lần chạy đầu của P3. SC-006: 3,5 giây; SC-007 (đường đơn hủy vì `PAYMENT_TIMEOUT`): 32 giây; SC-008: một dòng `5|3|2|0`, bốn khóa đã dọn; SC-011 đạt. Smoke chạy trước khi commit `a6f7ae1`. Ngày dựng image `food-delivery-flashsale-service` (`docker image inspect`, giờ UTC): 2026-12-27T03:52:17Z, tức 10:52:17 (+07:00). Đối chiếu giờ sửa của các tệp trong `a6f7ae1`: chỉ `ReconciliationService.java` muộn hơn giờ dựng image (11:30:19 +07:00); nội dung hiện tại của tệp trùng `a6f7ae1`. Kết luận: mã trùng `a6f7ae1`. Giờ sửa 11:30 (+07:00) là do đột biến D1, chạy sau smoke, trả mã lại: trước D1 và sau smoke tệp có giờ sửa 04:38 (+07:00) và mã băm `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, trùng `a6f7ae1`.
 - [X] T114 **⏸ CỔNG P3**: `clean test` của `flashsale-service` (kèm `event-consumer-common`); ghi số test và thời gian. Module khác chỉ chạy lại nếu mã của nó đổi; không đổi thì ghi "giữ kết quả cũ". `git diff --stat` để chứng minh không đụng order-service, `event-consumer-common`, `spec.md`. Liệt kê tệp theo tên và task [SV] còn mở (T103, T113). **DỪNG, chờ sinh viên commit.** Commit gợi ý: `feat(015): đối soát tồn kho Flash Sale khi đóng phiên (P3)`.
   - Kết quả (2026-12-27): lần đầu 929/930 (`ResellInvariantTest`, test chập chờn của P2; sinh viên chọn sửa test, xanh 5 lần liên tiếp). Lần hai đạt: `flashsale-service` 930/930, `event-consumer-common` 18/18, `Total time` 09:36. `git diff --stat` không có order-service, `event-consumer-common`, `spec.md`. Task [SV] còn mở: T103, T113.
 

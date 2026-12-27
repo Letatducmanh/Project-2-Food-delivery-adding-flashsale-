@@ -99,7 +99,7 @@ Test ở gói `reconcile` của flashsale-service. Giờ ghim ở 2030; các phi
 | FR-406: job đối soát bị chặn không làm phiên mở trễ | `SchedulingPoolTest`, `ReconcileDoesNotDelayLifecycleTest` | |
 | D238: `V2` chạy trên database đã có dữ liệu | `ReconciliationMigrationTest`, `SchemaMigrationTest` | |
 | D239, D242: khoảng đệm đủ dài, cấu hình sai thì không khởi động | `ReconciliationPropertiesTest`, `TimingBudgetTest.theReconciliationBufferLetsUnpaidStockComeBackFirst` | |
-| SC-008 | `ReconciliationTest` (lệch 0; lệch `+2` và `−2`; dọn khóa), `ReconciliationRestartTest` (mỗi món một dòng) | D1 đến D5 |
+| SC-008 | `ReconciliationTest` (lệch 0; lệch `+2` và `−2`; dọn khóa), `ReconciliationRestartTest` (mỗi món một dòng); smoke T113 (chỉ trường hợp khớp) | D1 đến D5 |
 
 ### 6.1 12 kịch bản US3
 
@@ -148,3 +148,8 @@ Lượt giữ dùng trong test là `ORDERED` đã quá hạn, hoàn bằng sự 
 | `ReconciliationPropertiesTest` (3 ca) | chỉ đỏ ở mức không biên dịch được (chưa có lớp); khẳng định so với số cụ thể (30 giây, 2 phút, 10, ranh giới 69 và 70 giây) |
 
 Các test còn lại của P3 đã đỏ vì khẳng định trên khung rỗng trước khi viết mã.
+
+### 6.5 Sinh viên chạy tay (2026-12-27)
+
+- **D1:** `ReconciliationTest` 4 test, 1 trượt do khẳng định, 0 lỗi: `aMismatchIsRecordedWarnedAboutAndTheKeysOfTheWholeSessionStay` (mong dòng 10, 4, 4, lệch 2; được 10, 6, 4, lệch 0). Mã băm: trước `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, lúc đột biến `767aaa9c5b5746556bd897581b3707a0638a595f`, sau `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`; chạy lại 4/4 xanh.
+- **Smoke `scripts/smoke-015.ps1`:** 39/39 đạt. Bước đối soát ra đúng một dòng `5|3|2|0` và dọn bốn khóa của phiên; hủy đơn đã trả tiền sau đó không đổi dòng, không tạo lại khóa. Chỉ đo trường hợp khớp; trường hợp lệch chỉ có test tự động. Số đo ở mục 5 của [tinh-nang-015-ket-qua.md](tinh-nang-015-ket-qua.md).

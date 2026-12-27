@@ -1,6 +1,6 @@
 # Tính năng 015-fs-don-hoan-kho: kết quả (P1, P2, P3)
 
-Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke P2, P3). Giải thích cách kiểm: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md). Chi tiết từng task: [tasks.md](tasks.md).
+Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke P2, P3, D1, smoke P3). Giải thích cách kiểm: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md). Chi tiết từng task: [tasks.md](tasks.md).
 
 ## 0. Trạng thái
 
@@ -8,9 +8,9 @@ Ngày ghi: 2026-12-26, cập nhật 2026-12-27 (J2, smoke P2, P3). Giải thích
 |---|---|
 | P1: order-service tạo đơn Flash Sale từ lượt giữ; flashsale-service gắn đơn vào lượt giữ và cho khách theo dõi | xong, đã commit |
 | P2: hoàn kho khi đơn bị hủy, job dự phòng cho lượt quá hạn không có đơn | xong, đã commit (P2a `33d16ce`, P2b `41b0429`); cổng T083 đạt ngày 2026-12-26 |
-| P3: đối soát tồn kho khi đóng phiên (FR-301 đến FR-308, SC-008) | cài đặt, test, đột biến D2 đến D5 xong; cổng T114 đạt ngày 2026-12-27, chờ sinh viên commit |
-| Đột biến D1 (T103, sinh viên tự chạy) | **chưa chạy** |
-| Smoke có đối soát (T113, sinh viên tự chạy) | **chưa chạy** |
+| P3: đối soát tồn kho khi đóng phiên (FR-301 đến FR-308, SC-008) | cài đặt, test, đột biến D1 đến D5 xong; cổng T114 đạt ngày 2026-12-27, đã commit `a6f7ae1` |
+| Đột biến D1 (T103, sinh viên tự chạy) | đỏ rồi xanh lại, 2026-12-27 |
+| Smoke có đối soát (T113, sinh viên tự chạy) | 39/39 đạt ở lần chạy đầu của P3, 2026-12-27 |
 | Đột biến J2 (T075, sinh viên tự chạy) | đỏ rồi xanh lại, 2026-12-27 |
 | Smoke `scripts/smoke-015.ps1` (T081, sinh viên tự chạy) | 30/30 đạt ở lần chạy thứ hai, 2026-12-27 |
 
@@ -88,11 +88,13 @@ H1 đến H5 ở P2a chạy trên bản `68f1c659…` (kết quả cũ giữ ngu
 
 | Mã | Đột biến | Đỏ | Mã băm trước, lúc đột biến, sau |
 |---|---|---|---|
-| D1 (sinh viên chạy) | ghi `redis_remaining` bằng tổng trừ chưa hoàn | **chưa chạy** | |
+| D1 (sinh viên chạy) | ghi `redis_remaining` bằng tổng trừ chưa hoàn | 1/4 `ReconciliationTest`, ca lệch | `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, `767aaa9c5b5746556bd897581b3707a0638a595f`, `0f1492a9…` |
 | D2 | đếm số lượt giữ thay tổng `quantity` | 3/4 `ReconciliationTest` | `084c1cda92a883a07fddc1f8ea082946b0d88105`, `3380247e05dd8f063cf86e05c72efd3aa0e504c4`, `084c1cda…` |
 | D3 | dọn khóa cả khi phiên lệch | 1/4 `ReconciliationTest`, ở khẳng định khóa còn nguyên | `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, `2d5a6ca56441b51bae43458f98598d86f7ebee4b`, `0f1492a9…` |
 | D4 | bỏ `FOR NO KEY UPDATE` ở câu khóa dòng món | ba lần liên tiếp `ReconcileVersusReleaseRaceTest`, ca (a) và (b) đỏ; ca 20 lượt đỏ thêm ở lần 1 | `084c1cda92a883a07fddc1f8ea082946b0d88105`, `9e79497c87ebe462f593692392dbdf9f230e07d6`, `084c1cda…` |
 | D5 | đánh dấu phiên trước khi xóa khóa | 1/3 `ReconciliationRestartTest`, ca (a) | `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, `a8bc0d5bba5615e2c895bcdc5e692c87f302445b`, `0f1492a9…` |
+
+Ở D1 (sinh viên chạy tay, 2026-12-27), `ReconciliationTest` 4 test, 1 trượt do khẳng định, 0 lỗi: `aMismatchIsRecordedWarnedAboutAndTheKeysOfTheWholeSessionStay` (mong dòng 10, 4, 4, lệch 2; được 10, 6, 4, lệch 0). Mã băm: trước `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, lúc đột biến `767aaa9c5b5746556bd897581b3707a0638a595f`, sau `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`; chạy lại 4/4 xanh.
 
 Ở D4, ca (a) ra dòng `(10, 10, 2, -2)`, ca (b) ghi dòng `(10, 8, 2, 0)` khi hoàn kho còn dở. Mã băm sau bằng mã băm trước ở mọi đột biến đã chạy, và lớp test liên quan xanh lại sau từng đột biến.
 
@@ -141,8 +143,8 @@ Bảng 18 kịch bản US1 nằm ở dòng "Kết quả" dưới T042 trong `tas
 
 | SC | Test |
 |---|---|
-| SC-008 | `ReconciliationTest` (lệch 0; lệch `+2` và `−2`; dọn khóa hoặc giữ khóa), `ReconciliationRestartTest` (mỗi món một dòng khi chạy lặp, dừng giữa chừng, hai bản). Trên hệ thống thật: chờ smoke |
-| SC-010 (đối soát) | D2 đến D5 ở mục 2.3; D1 chờ sinh viên chạy |
+| SC-008 | `ReconciliationTest` (lệch 0; lệch `+2` và `−2`; dọn khóa hoặc giữ khóa), `ReconciliationRestartTest` (mỗi món một dòng khi chạy lặp, dừng giữa chừng, hai bản). Trên hệ thống thật (smoke, 2026-12-27): trường hợp khớp đạt, một dòng `5\|3\|2\|0`, khóa đã dọn; trường hợp lệch chỉ có test tự động |
+| SC-010 (đối soát) | D2 đến D5 ở mục 2.3; D1 do sinh viên chạy ngày 2026-12-27, đỏ rồi xanh lại |
 
 Bảng 12 kịch bản US3 và bảy ca của D239: [giai-thich-kiem-thu.md](giai-thich-kiem-thu.md) mục 6.
 
@@ -182,8 +184,14 @@ P3: `EndedSessionKeysTest` xanh ngay (hành vi có sẵn của `LifecycleService
   - SC-007: `RELEASED` 40 giây sau hạn giữ chỗ. Đây **chỉ là đường đơn hủy** vì `PAYMENT_TIMEOUT`, không phải số của job dự phòng ở gạch trên, dù hai số bằng nhau.
   - SC-011: đạt.
   - Commit của mã: `41b0429`. Ngày dựng image (`docker image inspect`, giờ UTC): `food-delivery-order-service` 2026-12-26T15:44:59Z, `food-delivery-flashsale-service` 2026-12-26T15:45:01Z, `food-delivery-api-gateway` 2026-12-26T15:44:53Z.
-- Smoke có bước đối soát (T113): **chưa chạy**.
-- **Chưa đo trên hệ thống thật:** đối soát (SC-008); SC-007 đường job dự phòng (lượt không có đơn). Đường này không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
+- Smoke có bước đối soát (T113, sinh viên chạy, 2026-12-27): **39/39 đạt**, 470 giây, ngay lần chạy đầu của P3.
+  - Cấu hình lúc chạy: thời hạn giữ chỗ 1 phút, khoảng đệm 70 giây, phiên 240 giây, `PAYMENT_PROVIDER=mock`; sau đó đã trả về 5 phút và 2 phút. `V2` đã áp lên cơ sở dữ liệu dev.
+  - SC-006: có đơn sau 3,5 giây.
+  - SC-007 (đường đơn hủy vì `PAYMENT_TIMEOUT`): `RELEASED` 32 giây sau hạn giữ chỗ.
+  - SC-008: đúng một dòng đối soát `5|3|2|0`, xong 16 giây sau mốc giờ kết thúc + thời hạn giữ chỗ + khoảng đệm; bốn khóa Redis của phiên đã dọn. Hủy đơn đã trả tiền sau đối soát: dòng không đổi, khóa không bị tạo lại. Hai topic thông điệp hỏng không tăng. Chỉ đo trường hợp **khớp**; trường hợp lệch chỉ có test tự động.
+  - SC-011: đạt.
+  - Smoke chạy trước khi commit `a6f7ae1`. Ngày dựng image `food-delivery-flashsale-service` (`docker image inspect`, giờ UTC): 2026-12-27T03:52:17Z, tức 10:52:17 (+07:00). Đối chiếu giờ sửa của các tệp trong `a6f7ae1`: chỉ `ReconciliationService.java` muộn hơn giờ dựng image (11:30:19 +07:00); nội dung hiện tại của tệp trùng `a6f7ae1`. Kết luận: mã trùng `a6f7ae1`. Giờ sửa 11:30 (+07:00) là do đột biến D1, chạy sau smoke, trả mã lại: trước D1 và sau smoke tệp có giờ sửa 04:38 (+07:00) và mã băm `0f1492a9ad2f48efee6dcdcb41bf0095053f8565`, trùng `a6f7ae1`.
+- **Chưa đo trên hệ thống thật:** đối soát trường hợp lệch (SC-008); SC-007 đường job dự phòng (lượt không có đơn). Đường này không nằm trong smoke, chỉ có test tự động và `TimingBudgetTest`.
 
 ## 6. Hạn chế đã biết
 
