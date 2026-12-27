@@ -1,0 +1,838 @@
+{
+    "finished":  true,
+    "reached":  "chạy hết",
+    "stopReason":  null,
+    "sessionId":  9,
+    "passed":  92,
+    "failed":  0,
+    "checks":  [
+                   {
+                       "run":  "W",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "200, \u003e= 0",
+                       "actual":  "150 + 50",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 200",
+                       "actual":  "sold 50, giữ 50",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 50, còn 150",
+                       "actual":  "bán 50, còn 150",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "50 lượt, 50 khách, fs:buyers 50",
+                       "actual":  "50 lượt, 50 khách, fs:buyers 50",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "50 và 50",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "50 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "50 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "50|0|0",
+                       "actual":  "50|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 271 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "50 khách, 0 chưa có",
+                       "actual":  "50 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 200, sold 0, fs:buyers 0",
+                       "actual":  "còn 200, sold 0, fs:buyers 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "100, \u003e= 0",
+                       "actual":  "0 + 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 100",
+                       "actual":  "sold 100, giữ 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 100, còn 0",
+                       "actual":  "bán 100, còn 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "100 lượt, 100 khách, fs:buyers 100",
+                       "actual":  "100 lượt, 100 khách, fs:buyers 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "100 và 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "100|0|0",
+                       "actual":  "100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 284 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "100 khách, 0 chưa có",
+                       "actual":  "100 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 100, sold 0, fs:buyers 0",
+                       "actual":  "còn 100, sold 0, fs:buyers 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "100, \u003e= 0",
+                       "actual":  "0 + 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 100",
+                       "actual":  "sold 100, giữ 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 100, còn 0",
+                       "actual":  "bán 100, còn 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "100 lượt, 100 khách, fs:buyers 100",
+                       "actual":  "100 lượt, 100 khách, fs:buyers 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "100 và 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "100|0|0",
+                       "actual":  "100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 280 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "300 khách, 0 chưa có",
+                       "actual":  "300 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 100, sold 0, fs:buyers 0",
+                       "actual":  "còn 100, sold 0, fs:buyers 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "100, \u003e= 0",
+                       "actual":  "0 + 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 100",
+                       "actual":  "sold 100, giữ 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 100, còn 0",
+                       "actual":  "bán 100, còn 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "100 lượt, 100 khách, fs:buyers 100",
+                       "actual":  "100 lượt, 100 khách, fs:buyers 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "100 và 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "100|0|0",
+                       "actual":  "100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 278 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "1000 khách, 0 chưa có",
+                       "actual":  "1000 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "7a",
+                       "check":  "Trả tiền giả lập và quán xác nhận trước hạn giữ",
+                       "expected":  "30 đơn CONFIRMED",
+                       "actual":  "trả 30, CONFIRMED 30",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 70, sold 30, fs:buyers 30",
+                       "actual":  "còn 70, sold 30, fs:buyers 30",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "100, \u003e= 0",
+                       "actual":  "0 + 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 100",
+                       "actual":  "sold 100, giữ 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 100, còn 0",
+                       "actual":  "bán 100, còn 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "100 lượt, 100 khách, fs:buyers 100",
+                       "actual":  "100 lượt, 100 khách, fs:buyers 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "100 và 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "100|0|0",
+                       "actual":  "100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 282 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "1000 khách, 0 chưa có",
+                       "actual":  "1000 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 100, sold 0, fs:buyers 0",
+                       "actual":  "còn 100, sold 0, fs:buyers 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "100, \u003e= 0",
+                       "actual":  "0 + 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 100",
+                       "actual":  "sold 100, giữ 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 100, còn 0",
+                       "actual":  "bán 100, còn 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "100 lượt, 100 khách, fs:buyers 100",
+                       "actual":  "100 lượt, 100 khách, fs:buyers 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "100 và 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "100 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "100|0|0",
+                       "actual":  "100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 257 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "1000 khách, 0 chưa có",
+                       "actual":  "1000 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 100, sold 0, fs:buyers 0",
+                       "actual":  "còn 100, sold 0, fs:buyers 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "1",
+                       "check":  "fs:stock + suất đang giữ = tổng số suất, fs:stock không âm",
+                       "expected":  "500, \u003e= 0",
+                       "actual":  "100 + 400",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "2a",
+                       "check":  "sold_quantity = suất đang giữ, không vượt tổng",
+                       "expected":  "bằng nhau, \u003c= 500",
+                       "actual":  "sold 400, giữ 400",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "2b",
+                       "check":  "Số suất bán ra và còn lại trên Redis đúng kịch bản",
+                       "expected":  "bán 400, còn 100",
+                       "actual":  "bán 400, còn 100",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "3",
+                       "check":  "Mỗi khách tối đa một lượt giữ; fs:buyers = số lượt giữ",
+                       "expected":  "200 lượt, 200 khách, fs:buyers 200",
+                       "actual":  "200 lượt, 200 khách, fs:buyers 200",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "4",
+                       "check":  "Khách k6 thấy mua được = khách có lượt giữ",
+                       "expected":  "khớp từng khách",
+                       "actual":  "200 và 200",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "5",
+                       "check":  "Mỗi lượt giữ có đúng một đơn FLASH_SALE trong 60 giây",
+                       "expected":  "200 đơn, thiếu 0, trùng 0, lạ 0",
+                       "actual":  "200 đơn, thiếu 0, trùng 0, lạ 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "6a",
+                       "check":  "Outbox của lần chạy: SENT|PENDING|FAILED",
+                       "expected":  "200|0|0",
+                       "actual":  "200|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "6b",
+                       "check":  "Hai topic thông điệp hỏng không tăng",
+                       "expected":  "0, 0",
+                       "actual":  "0, 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "6c",
+                       "check":  "Kiểm xong trước khi hết hạn giữ suất",
+                       "expected":  "còn \u003e 0 giây",
+                       "actual":  "còn 283 giây",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "K1",
+                       "check":  "Mọi khách có kết quả cuối trong 60 giây",
+                       "expected":  "200 khách, 0 chưa có",
+                       "actual":  "200 khách, 0 chưa có",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "K2",
+                       "check":  "Không có 5xx nào ngoài 503",
+                       "expected":  "0",
+                       "actual":  "0",
+                       "ok":  true,
+                       "kind":  "criterion"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "7",
+                       "check":  "Suất chưa trả tiền hoàn đủ, Redis và sold_quantity khớp",
+                       "expected":  "còn 500, sold 0, fs:buyers 0",
+                       "actual":  "còn 500, sold 0, fs:buyers 0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "W",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "200|200|0|0",
+                       "actual":  "200|200|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A1",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "100|100|0|0",
+                       "actual":  "100|100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "A2",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "100|100|0|0",
+                       "actual":  "100|100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B1",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "100|70|30|0",
+                       "actual":  "100|70|30|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B2",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "100|100|0|0",
+                       "actual":  "100|100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "B3",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "100|100|0|0",
+                       "actual":  "100|100|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   },
+                   {
+                       "run":  "C",
+                       "id":  "8",
+                       "check":  "Đối soát: tổng|còn trên Redis|chưa hoàn|lệch",
+                       "expected":  "500|500|0|0",
+                       "actual":  "500|500|0|0",
+                       "ok":  true,
+                       "kind":  "integrity"
+                   }
+               ]
+}

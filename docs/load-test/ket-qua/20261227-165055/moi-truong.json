@@ -1,0 +1,42 @@
+{
+    "startedAt":  "2026-12-27T09:51:12Z",
+    "mode":  "Quick",
+    "commit":  "e9e69aa",
+    "host":  {
+                 "cpu":  "12th Gen Intel(R) Core(TM) i5-12450HX",
+                 "logicalProcessors":  12,
+                 "memoryGiB":  15.7,
+                 "os":  "Microsoft Windows 11 Home Single Language"
+             },
+    "docker":  {
+                   "version":  "29.8.2",
+                   "cpus":  12,
+                   "memoryGiB":  11.7,
+                   "os":  "Docker Desktop (containerized)"
+               },
+    "k6":  {
+               "image":  "grafana/k6:2.4.0",
+               "id":  "sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276"
+           },
+    "config":  {
+                   "FLASHSALE_PURCHASE_RATE":  "2",
+                   "FLASHSALE_PURCHASE_BURST":  "5",
+                   "FLASHSALE_RESERVATION_HOLD":  "5m",
+                   "FLASHSALE_PURCHASE_MAX_CONCURRENT":  "20",
+                   "FLASHSALE_DB_POOL_SIZE":  "30",
+                   "FLASHSALE_LIFECYCLE_INTERVAL":  "5s",
+                   "FLASHSALE_PRELOAD_WINDOW":  "5m",
+                   "FLASHSALE_READBACK_LOCK_TIMEOUT":  "1s",
+                   "FLASHSALE_SWEEP_INTERVAL":  "10s",
+                   "FLASHSALE_SWEEP_GRACE":  "30s",
+                   "FLASHSALE_RECONCILE_BUFFER":  "2m",
+                   "FLASHSALE_ORDER_EVENTS_RETRY_INTERVAL":  "3s",
+                   "ORDER_PAYMENT_TIMEOUT":  "10m",
+                   "ORDER_CONFIRM_TIMEOUT":  "7m",
+                   "ORDER_PAYMENT_GRACE":  "30s",
+                   "ORDER_FS_RETRY_INTERVAL":  "3s",
+                   "PAYMENT_PROVIDER":  "mock"
+               },
+    "dockerClockMinusHostMs":  184,
+    "customerIds":  "1280310001 đến 1280311050"
+}

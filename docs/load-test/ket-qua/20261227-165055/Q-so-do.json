@@ -1,0 +1,136 @@
+{
+    "run":  "Q",
+    "warmup":  false,
+    "itemId":  16,
+    "dish":  "Cơm niêu thịt kho trứng",
+    "plan":  {
+                 "customers":  50,
+                 "stock":  10,
+                 "maxPerCustomer":  1,
+                 "quantity":  1,
+                 "burst":  1,
+                 "pay":  0
+             },
+    "startedAt":  "2026-12-27T09:52:50Z",
+    "metrics":  {
+                    "requests":  50,
+                    "requestsByKind":  {
+                                           "201":  {
+                                                       "count":  10,
+                                                       "percent":  20,
+                                                       "latencyMs":  {
+                                                                         "count":  10,
+                                                                         "p50":  153.4,
+                                                                         "p95":  184.9,
+                                                                         "p99":  184.9,
+                                                                         "max":  184.9
+                                                                     }
+                                                   },
+                                           "SOLD_OUT":  {
+                                                            "count":  40,
+                                                            "percent":  80,
+                                                            "latencyMs":  {
+                                                                              "count":  40,
+                                                                              "p50":  230.4,
+                                                                              "p95":  243.7,
+                                                                              "p99":  245.9,
+                                                                              "max":  245.9
+                                                                          }
+                                                        }
+                                       },
+                    "latencyAllMs":  {
+                                         "count":  50,
+                                         "p50":  224.4,
+                                         "p95":  243.7,
+                                         "p99":  245.9,
+                                         "max":  245.9
+                                     },
+                    "customers":  50,
+                    "outcomes":  {
+                                     "BOUGHT":  10,
+                                     "SOLD_OUT":  40
+                                 },
+                    "timeToFinalMs":  {
+                                          "count":  50,
+                                          "p50":  247,
+                                          "p95":  267,
+                                          "p99":  270,
+                                          "max":  270
+                                      },
+                    "attemptsPerCustomer":  1,
+                    "lastPurchaseMs":  215,
+                    "firingMs":  270,
+                    "requestsPerSecond":  185.2,
+                    "peakRequestsInOneSecond":  50,
+                    "latestStartMs":  3,
+                    "containers":  {
+                                       "api-gateway":  {
+                                                           "maxCpuPercent":  92.32,
+                                                           "maxMemoryMiB":  501.3,
+                                                           "samples":  5
+                                                       },
+                                       "discovery-server":  {
+                                                                "maxCpuPercent":  5.1,
+                                                                "maxMemoryMiB":  428.9,
+                                                                "samples":  5
+                                                            },
+                                       "flashsale-service":  {
+                                                                 "maxCpuPercent":  73.49,
+                                                                 "maxMemoryMiB":  847.8,
+                                                                 "samples":  5
+                                                             },
+                                       "identity-service":  {
+                                                                "maxCpuPercent":  0.46,
+                                                                "maxMemoryMiB":  627.2,
+                                                                "samples":  5
+                                                            },
+                                       "k6":  {
+                                                  "maxCpuPercent":  0.69,
+                                                  "maxMemoryMiB":  21,
+                                                  "samples":  1
+                                              },
+                                       "kafka":  {
+                                                     "maxCpuPercent":  221.21,
+                                                     "maxMemoryMiB":  1119.2,
+                                                     "samples":  5
+                                                 },
+                                       "kafka-ui":  {
+                                                        "maxCpuPercent":  4.78,
+                                                        "maxMemoryMiB":  555.4,
+                                                        "samples":  5
+                                                    },
+                                       "order-service":  {
+                                                             "maxCpuPercent":  66.9,
+                                                             "maxMemoryMiB":  780,
+                                                             "samples":  5
+                                                         },
+                                       "payment-service":  {
+                                                               "maxCpuPercent":  22.03,
+                                                               "maxMemoryMiB":  614.5,
+                                                               "samples":  5
+                                                           },
+                                       "postgres":  {
+                                                        "maxCpuPercent":  13.46,
+                                                        "maxMemoryMiB":  158.4,
+                                                        "samples":  5
+                                                    },
+                                       "redis":  {
+                                                     "maxCpuPercent":  3.2,
+                                                     "maxMemoryMiB":  11.8,
+                                                     "samples":  5
+                                                 },
+                                       "restaurant-service":  {
+                                                                  "maxCpuPercent":  45.34,
+                                                                  "maxMemoryMiB":  633.5,
+                                                                  "samples":  5
+                                                              }
+                                   },
+                    "reservationToOrderMs":  {
+                                                 "count":  10,
+                                                 "p50":  402,
+                                                 "p95":  480,
+                                                 "p99":  480,
+                                                 "max":  480
+                                             }
+                }
+}

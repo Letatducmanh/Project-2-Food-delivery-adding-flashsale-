@@ -1271,3 +1271,25 @@ Làm bằng prompt trực tiếp, không qua Spec Kit. Số liệu, ảnh và h�
 - `OrderDetailPage.test.tsx`, ca `PAYMENT_TIMEOUT`, đỏ chập chờn từ trước 016; tách thành việc riêng.
 - `scripts/clean-test-data.ps1` chưa xóa đơn, lượt giữ và phiên mẫu của khách tạm.
 - Hết suất, Redis lỗi và mất mạng khi giữ suất chỉ có test tự động, chưa kiểm trên hệ thống thật.
+
+## 28. Load test đường mua Flash Sale (2026-12-27)
+
+Làm bằng prompt trực tiếp, không qua Spec Kit. Số liệu, nhận xét và hạn chế: `docs/load-test/bao-cao.md`; kết quả thô: `docs/load-test/ket-qua/20261227-170732/`.
+
+### 28.1 Đã làm
+
+- Bộ script `scripts/load-test/` (k6 2.4.0 chạy bằng container): `run.ps1`, `purchase.js`, `mint-tokens.mjs`. Script tạo phiên, bắn tải, kiểm tính đúng và in lệnh dọn; **không tự xóa dữ liệu**.
+- Sinh viên chạy bản đầy đủ: 92/92 điểm kiểm đạt. Không bán vượt, mỗi khách một lượt giữ, mỗi lượt giữ một đơn, đối soát lệch 0.
+- 1.000 khách tranh 100 suất, ba lần: bán hết sau 2,4, 1,7 và 9,0 giây; khách chờ lâu nhất 6,3, 5,5 và 16,4 giây.
+- Ở mức 1.000 khách, 55% đến 73% yêu cầu nhận `503 SERVICE_UNAVAILABLE` từ api-gateway; `503 PURCHASE_BUSY` của flashsale-service chỉ chiếm 3% đến 9%.
+- Không sửa mã service, cấu hình, `docker-compose.yml`, giới hạn tốc độ hay Bulkhead.
+
+### 28.2 Còn mở
+
+- `503 SERVICE_UNAVAILABLE`: nhật ký api-gateway xác nhận cả 9.031 lần là bước kiểm token hết 500 ms chờ Redis (`gateway-dem-loi.txt` trong thư mục kết quả thô). Nguyên nhân sâu hơn (Gateway quá tải, không phải Redis chậm) vẫn là suy luận.
+- Khi quá tải, bộ giới hạn tốc độ của Gateway hết giờ chờ Redis và cho yêu cầu qua: 122 lần. Tính đúng không bị ảnh hưởng.
+- flashsale-service ghi cảnh báo "suất có thể bị kẹt" khi một khách gửi nhiều yêu cầu cùng lúc: 13 lần ở lần C, không suất nào kẹt. Chưa sửa.
+- Chưa rõ vì sao lần B3 chậm hơn hẳn B1 và B2.
+- Giới hạn tốc độ của đường mua chưa được chứng minh bằng load test (lần C chỉ có một 429).
+- Đề xuất chưa làm: chạy nhiều bản api-gateway, giảm chi phí kiểm token ở Gateway.
+- Dữ liệu của các lần chạy còn trong hệ thống, chưa dọn.

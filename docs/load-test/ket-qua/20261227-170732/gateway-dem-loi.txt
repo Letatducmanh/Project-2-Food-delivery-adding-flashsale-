@@ -1,0 +1,32 @@
+Bảng đếm lỗi trong nhật ký container, bản đầy đủ 20261227-170732. Không kèm nhật ký gốc.
+Nguồn: docker logs --since 2026-12-27T10:08:00Z --until 2026-12-27T10:47:00Z (chỉ đọc), đếm ngày 2026-12-27.
+Chia lần chạy theo giờ UTC bắt đầu: W 10:08, A1 10:14, A2 10:20, B1 10:26, B2 10:32, B3 10:38, C 10:44.
+
+1. food-delivery-api-gateway-1
+
+                                                        W    A1    A2    B1    B2    B3     C   Tổng
+RevocationChecker: TimeoutException                     0     0    96  1464  1015  2727   811   6113
+RevocationChecker: QueryTimeoutException                0     0    46   612   508  1271   481   2918
+RevocationChecker: ngoại lệ khác                        0     0     0     0     0     0     0      0
+RevocationChecker: cộng                                 0     0   142  2076  1523  3998  1292   9031
+
+GatewayErrorWebExceptionHandler, "Lỗi tại cổng":
+  SERVICE_UNAVAILABLE (ResponseStatusException)         0     0   142  2076  1523  3998  1292   9031
+  mã lỗi hoặc ngoại lệ khác                             0     0     0     0     0     0     0      0
+
+k6 đếm được 503_SERVICE_UNAVAILABLE                     0     0   142  2076  1523  3998  1292   9031
+Chênh lệch nhật ký và k6                                0     0     0     0     0     0     0      0
+
+RedisRateLimiter: "Error calling rate limiter lua"
+  (EVALSHA quá 500 ms; yêu cầu được cho qua)            0     0    30     5     1    86     0    122
+Kiểm sức khỏe Redis của Gateway quá hạn (INFO)          0     0     0     0     0     1     0      1
+Reactor onErrorDropped (MGET quá hạn)                   0     0     5     1     1     1     0      8
+
+TimeoutException: hết 500 ms chờ của RevocationChecker (Reactor).
+QueryTimeoutException: hết 500 ms chờ lệnh của Lettuce, thư viện nối Redis trong Gateway.
+Cả hai đồng hồ đều chạy bên trong api-gateway.
+
+2. food-delivery-flashsale-service-1 (dùng chung Redis, cùng thời hạn 500 ms)
+
+Dòng WARN hoặc ERROR do lỗi Redis: 0 ở mọi lần chạy.
+"Khách có trong fs:buyers nhưng không có lượt giữ nào ... suất có thể bị kẹt": 13, tất cả ở lần C.

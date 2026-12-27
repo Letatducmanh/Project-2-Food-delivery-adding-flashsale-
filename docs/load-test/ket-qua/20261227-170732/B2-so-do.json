@@ -1,0 +1,165 @@
+{
+    "run":  "B2",
+    "warmup":  false,
+    "itemId":  21,
+    "dish":  "Cơm niêu chay nấm đùi gà",
+    "plan":  {
+                 "customers":  1000,
+                 "stock":  100,
+                 "maxPerCustomer":  1,
+                 "quantity":  1,
+                 "burst":  1,
+                 "pay":  0
+             },
+    "startedAt":  "2026-12-27T10:33:09Z",
+    "metrics":  {
+                    "requests":  2754,
+                    "requestsByKind":  {
+                                           "201":  {
+                                                       "count":  100,
+                                                       "percent":  3.6,
+                                                       "latencyMs":  {
+                                                                         "count":  100,
+                                                                         "p50":  886.6,
+                                                                         "p95":  1286.2,
+                                                                         "p99":  1307.5,
+                                                                         "max":  1332.5
+                                                                     }
+                                                   },
+                                           "503_SERVICE_UNAVAILABLE":  {
+                                                                           "count":  1523,
+                                                                           "percent":  55.3,
+                                                                           "latencyMs":  {
+                                                                                             "count":  1523,
+                                                                                             "p50":  677.4,
+                                                                                             "p95":  959.5,
+                                                                                             "p99":  1049.5,
+                                                                                             "max":  1105.9
+                                                                                         }
+                                                                       },
+                                           "PURCHASE_BUSY":  {
+                                                                 "count":  231,
+                                                                 "percent":  8.4,
+                                                                 "latencyMs":  {
+                                                                                   "count":  231,
+                                                                                   "p50":  863,
+                                                                                   "p95":  1148.9,
+                                                                                   "p99":  1229.9,
+                                                                                   "max":  1309.7
+                                                                               }
+                                                             },
+                                           "SOLD_OUT":  {
+                                                            "count":  900,
+                                                            "percent":  32.7,
+                                                            "latencyMs":  {
+                                                                              "count":  900,
+                                                                              "p50":  756.7,
+                                                                              "p95":  1166,
+                                                                              "p99":  1258.3,
+                                                                              "max":  1364.9
+                                                                          }
+                                                        }
+                                       },
+                    "latencyAllMs":  {
+                                         "count":  2754,
+                                         "p50":  715.9,
+                                         "p95":  1097.5,
+                                         "p99":  1233.9,
+                                         "max":  1364.9
+                                     },
+                    "customers":  1000,
+                    "outcomes":  {
+                                     "BOUGHT":  100,
+                                     "SOLD_OUT":  900
+                                 },
+                    "timeToFinalMs":  {
+                                          "count":  1000,
+                                          "p50":  3595,
+                                          "p95":  4734,
+                                          "p99":  4979,
+                                          "max":  5543
+                                      },
+                    "attemptsPerCustomer":  2.75,
+                    "lastPurchaseMs":  1742,
+                    "firingMs":  5543,
+                    "requestsPerSecond":  496.8,
+                    "peakRequestsInOneSecond":  1000,
+                    "latestStartMs":  200,
+                    "containers":  {
+                                       "api-gateway":  {
+                                                           "maxCpuPercent":  402.79,
+                                                           "maxMemoryMiB":  891.8,
+                                                           "samples":  6
+                                                       },
+                                       "discovery-server":  {
+                                                                "maxCpuPercent":  3.13,
+                                                                "maxMemoryMiB":  434.8,
+                                                                "samples":  6
+                                                            },
+                                       "flashsale-service":  {
+                                                                 "maxCpuPercent":  169.31,
+                                                                 "maxMemoryMiB":  895.3,
+                                                                 "samples":  6
+                                                             },
+                                       "identity-service":  {
+                                                                "maxCpuPercent":  0.65,
+                                                                "maxMemoryMiB":  628.5,
+                                                                "samples":  6
+                                                            },
+                                       "k6":  {
+                                                  "maxCpuPercent":  85.93,
+                                                  "maxMemoryMiB":  270,
+                                                  "samples":  4
+                                              },
+                                       "kafka":  {
+                                                     "maxCpuPercent":  226.8,
+                                                     "maxMemoryMiB":  1116.2,
+                                                     "samples":  6
+                                                 },
+                                       "kafka-ui":  {
+                                                        "maxCpuPercent":  10.81,
+                                                        "maxMemoryMiB":  555.3,
+                                                        "samples":  6
+                                                    },
+                                       "order-service":  {
+                                                             "maxCpuPercent":  112.67,
+                                                             "maxMemoryMiB":  794.5,
+                                                             "samples":  6
+                                                         },
+                                       "payment-service":  {
+                                                               "maxCpuPercent":  38.33,
+                                                               "maxMemoryMiB":  614.7,
+                                                               "samples":  6
+                                                           },
+                                       "postgres":  {
+                                                        "maxCpuPercent":  79.75,
+                                                        "maxMemoryMiB":  189.1,
+                                                        "samples":  6
+                                                    },
+                                       "redis":  {
+                                                     "maxCpuPercent":  19.69,
+                                                     "maxMemoryMiB":  12.6,
+                                                     "samples":  6
+                                                 },
+                                       "restaurant-service":  {
+                                                                  "maxCpuPercent":  60.36,
+                                                                  "maxMemoryMiB":  636.4,
+                                                                  "samples":  6
+                                                              }
+                                   },
+                    "reservationToOrderMs":  {
+                                                 "count":  100,
+                                                 "p50":  1428,
+                                                 "p95":  1782,
+                                                 "p99":  1859,
+                                                 "max":  1865
+                                             },
+                    "releaseAfterExpiryMs":  {
+                                                 "count":  100,
+                                                 "p50":  40038,
+                                                 "p95":  49771,
+                                                 "p99":  49798,
+                                                 "max":  49801
+                                             }
+                }
+}
