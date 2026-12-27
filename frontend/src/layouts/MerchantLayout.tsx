@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 /** Mục điều hướng theo thứ tự hiện. Chỉ thêm mục khi trang đã có. */
 const NAV_ITEMS = [
   { to: "/nha-hang/don-hang", label: "Đơn hàng" },
+  { to: "/nha-hang/flash-sale", label: "Flash Sale" },
   { to: "/nha-hang/ho-so", label: "Hồ sơ quán" },
 ] as const
 

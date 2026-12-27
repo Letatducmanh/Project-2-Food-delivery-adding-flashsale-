@@ -17,7 +17,7 @@ import {
   parseMerchantOrdersParams,
   type MerchantOrdersTab,
 } from "@/features/merchant-orders/merchantOrdersParams"
-import { RestaurantStatusCard } from "@/features/merchant-restaurant/components/RestaurantStatusCard"
+import { RestaurantGate } from "@/features/merchant-restaurant/components/RestaurantGate"
 import { useMyRestaurant } from "@/features/merchant-restaurant/hooks/useMyRestaurant"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import { normalizeAxiosError } from "@/lib/errors"
@@ -29,16 +29,11 @@ import { cn } from "@/lib/utils"
  */
 export function MerchantOrdersPage() {
   const { data: restaurant, isPending } = useMyRestaurant()
-  const unusable = restaurant === null || (restaurant !== undefined && restaurant.approvalStatus !== "APPROVED")
-  if (unusable) {
-    return (
-      <section className="flex flex-col gap-6">
-        <PageTitle />
-        <RestaurantStatusCard restaurant={restaurant} />
-      </section>
-    )
-  }
-  return <OrdersBoard restaurantPending={isPending} paused={restaurant?.operatingStatus === "PAUSED"} />
+  return (
+    <RestaurantGate header={<PageTitle />}>
+      <OrdersBoard restaurantPending={isPending} paused={restaurant?.operatingStatus === "PAUSED"} />
+    </RestaurantGate>
+  )
 }
 
 function PageTitle() {

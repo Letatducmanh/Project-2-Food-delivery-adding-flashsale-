@@ -43,6 +43,8 @@ export interface ConfirmDialogProps {
   destructive?: boolean
   /** Biểu tượng của nút xác nhận; mặc định khi `destructive` bật là thùng rác. */
   confirmIcon?: ReactNode
+  /** Hộp thoại đã đóng; gọi `preventDefault()` để tự đặt con trỏ thay vì trả về chỗ cũ. */
+  onCloseAutoFocus?: (event: Event) => void
   onConfirm: (reason?: string) => void
 }
 
@@ -51,7 +53,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const { open, onOpenChange, pending = false } = props
   return (
     <AlertDialog open={open} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={props.onCloseAutoFocus}>
         {/* Nội dung được dựng lại mỗi lần mở nên ô lý do luôn trống. */}
         <ConfirmDialogBody {...props} />
       </AlertDialogContent>

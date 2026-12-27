@@ -24,6 +24,8 @@ export type CommerceContext =
   // 017: chủ quán xử lý đơn (008 merchant-order-api.md) và bật, tạm ngưng nhận đơn (004 mục 8).
   | "merchantOrder"
   | "merchantRestaurant"
+  // 017: chủ quán đăng ký món Flash Sale (013 merchant-api.md).
+  | "merchantFlashSale"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -69,6 +71,10 @@ const KNOWN_CODES = new Set([
   "RESERVATION_UNAVAILABLE",
   // 017: restaurant-service, trạng thái nhận đơn
   "RESTAURANT_STATE_INVALID",
+  // 017: flashsale-service, chủ quán đăng ký món
+  "SESSION_NOT_FOUND",
+  "SESSION_NOT_SCHEDULED",
+  "ITEM_ALREADY_REGISTERED",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -307,6 +313,23 @@ function merchantRestaurantMessage(error: ApiError): string | undefined {
   }
 }
 
+/** Đăng ký món Flash Sale. `VALIDATION_ERROR` do biểu mẫu gắn vào từng ô. */
+function merchantFlashSaleMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "SESSION_NOT_FOUND":
+    case "SESSION_NOT_SCHEDULED":
+      return "Phiên này không còn nhận đăng ký."
+    case "ITEM_ALREADY_REGISTERED":
+      return "Món này đã được đăng ký trong phiên."
+    case "DISH_NOT_FOUND":
+      return "Không đăng ký được món này. Món có thể vừa bị gỡ hoặc đang chờ duyệt lại."
+    case "RESTAURANT_SERVICE_UNAVAILABLE":
+      return "Chưa kiểm tra được món. Thử lại sau ít phút."
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -363,6 +386,9 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "merchantRestaurant":
       message = merchantRestaurantMessage(error)
+      break
+    case "merchantFlashSale":
+      message = merchantFlashSaleMessage(error)
       break
   }
   if (message === undefined) {

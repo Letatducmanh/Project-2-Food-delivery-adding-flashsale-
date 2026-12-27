@@ -99,8 +99,8 @@ describe("ma trận truy cập 4×3 (chưa đăng nhập, CUSTOMER, MERCHANT, AD
     expect(resolveAfterLogin({ pathname: "/flash-sale/mua/31" }, ["MERCHANT"])).toBe("/nha-hang/don-hang")
   })
 
-  // 017: hai đường đơn hàng của khu chủ quán
-  for (const path of ["/nha-hang", "/nha-hang/don-hang", "/nha-hang/don-hang?the=dang-xu-ly", "/nha-hang/don-hang/41"]) {
+  // 017: các đường của khu chủ quán
+  for (const path of ["/nha-hang", "/nha-hang/don-hang", "/nha-hang/don-hang?the=dang-xu-ly", "/nha-hang/don-hang/41", "/nha-hang/flash-sale", "/nha-hang/flash-sale/dang-ky/7"]) {
     const EXPECTED: Array<[Viewer, AccessDecision["action"]]> = [
       ["anonymous", "login"],
       ["CUSTOMER", "forbidden"],

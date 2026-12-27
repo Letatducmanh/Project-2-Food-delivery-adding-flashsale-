@@ -12,6 +12,11 @@ const DATE_TIME_FORMAT = new Intl.DateTimeFormat("vi-VN", {
   hourCycle: "h23",
 })
 
+/** Số nguyên có dấu chấm ngăn nhóm ba chữ số, không đơn vị: `1.000`. */
+export function formatInteger(value: number): string {
+  return MONEY_FORMAT.format(value)
+}
+
 /** Tiền là số nguyên đồng; hiển thị `45.000₫`, không bao giờ có phần thập phân. */
 export function formatMoney(amountDong: number): string {
   return `${MONEY_FORMAT.format(Math.round(amountDong))}₫`

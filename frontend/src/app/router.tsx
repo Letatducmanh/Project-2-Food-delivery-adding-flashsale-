@@ -14,6 +14,8 @@ import { CartPage } from "@/features/cart/pages/CartPage"
 import { FlashSalePage } from "@/features/flash-sale/pages/FlashSalePage"
 import { PurchasePage } from "@/features/flash-sale/pages/PurchasePage"
 import { ReservationPage } from "@/features/flash-sale/pages/ReservationPage"
+import { MerchantFlashSalePage } from "@/features/merchant-flash-sale/pages/MerchantFlashSalePage"
+import { RegisterDishPage } from "@/features/merchant-flash-sale/pages/RegisterDishPage"
 import { MerchantOrderPage } from "@/features/merchant-orders/pages/MerchantOrderPage"
 import { MerchantOrdersPage } from "@/features/merchant-orders/pages/MerchantOrdersPage"
 import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
@@ -90,7 +92,7 @@ const routes: RouteObject[] = [
           },
         ],
       },
-      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. 017 thêm hai trang đơn hàng; hồ sơ quán còn giữ chỗ.
+      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. 017 thêm trang đơn hàng và Flash Sale của quán; hồ sơ quán còn giữ chỗ.
       {
         path: "nha-hang",
         element: <RequireAuth />,
@@ -104,6 +106,8 @@ const routes: RouteObject[] = [
                   { index: true, element: <Navigate to="/nha-hang/don-hang" replace /> },
                   { path: "don-hang", Component: MerchantOrdersPage },
                   { path: "don-hang/:id", Component: MerchantOrderPage },
+                  { path: "flash-sale", Component: MerchantFlashSalePage },
+                  { path: "flash-sale/dang-ky/:sessionId", Component: RegisterDishPage },
                   { path: "ho-so", Component: MerchantProfilePlaceholder },
                   { path: "*", Component: NotFoundPage },
                 ],

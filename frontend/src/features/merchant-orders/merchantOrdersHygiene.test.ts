@@ -1,16 +1,28 @@
 import { describe, expect, it } from "vitest"
 
-// Kiểm tĩnh mã nguồn hai thư mục của khu chủ quán (tính năng 017), theo mẫu flashSaleHygiene.test.ts.
+// Kiểm tĩnh mã nguồn các thư mục của khu chủ quán (tính năng 017), theo mẫu flashSaleHygiene.test.ts.
 const modules = import.meta.glob<string>(
-  ["/src/features/merchant-orders/**/*.{ts,tsx}", "/src/features/merchant-restaurant/**/*.{ts,tsx}"],
+  [
+    "/src/features/merchant-orders/**/*.{ts,tsx}",
+    "/src/features/merchant-restaurant/**/*.{ts,tsx}",
+    "/src/features/merchant-flash-sale/**/*.{ts,tsx}",
+    "/src/features/merchant-dishes/**/*.{ts,tsx}",
+  ],
   { query: "?raw", import: "default", eager: true }
 )
 const sources = Object.entries(modules).filter(([path]) => !/\.test\.[jt]sx?$|\/testData\.ts$/.test(path))
 
 describe("vệ sinh mã nguồn khu chủ quán", () => {
-  it("quét đủ cả hai thư mục", () => {
+  it("quét đủ cả bốn thư mục", () => {
     expect(sources.filter(([path]) => path.includes("/merchant-orders/")).length).toBeGreaterThan(5)
     expect(sources.filter(([path]) => path.includes("/merchant-restaurant/")).length).toBeGreaterThan(2)
+    expect(sources.filter(([path]) => path.includes("/merchant-flash-sale/")).length).toBeGreaterThan(5)
+    expect(sources.filter(([path]) => path.includes("/merchant-dishes/")).length).toBeGreaterThan(2)
+  })
+
+  it("Flash Sale của quán không tự tính phần trăm giảm", () => {
+    const flashSale = sources.filter(([path]) => path.includes("/merchant-flash-sale/"))
+    expect(flashSale.filter(([, text]) => /Math\.|\* 100|\/ 100|<PriceTag(?![^>]*discountPercent)/.test(text)).map(([path]) => path)).toEqual([])
   })
 
   it.each([

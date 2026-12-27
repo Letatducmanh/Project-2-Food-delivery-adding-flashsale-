@@ -490,3 +490,29 @@ describe("commerceErrorMessage – trạng thái nhận đơn (merchantRestauran
     }
   })
 })
+
+// 017 lượt 2: chủ quán đăng ký món Flash Sale (specs/013-fs-phien/contracts/merchant-api.md).
+describe("commerceErrorMessage – đăng ký món Flash Sale (merchantFlashSale)", () => {
+  it.each([
+    [404, "SESSION_NOT_FOUND", "Phiên này không còn nhận đăng ký."],
+    [409, "SESSION_NOT_SCHEDULED", "Phiên này không còn nhận đăng ký."],
+    [409, "ITEM_ALREADY_REGISTERED", "Món này đã được đăng ký trong phiên."],
+    [404, "DISH_NOT_FOUND", "Không đăng ký được món này. Món có thể vừa bị gỡ hoặc đang chờ duyệt lại."],
+    [503, "RESTAURANT_SERVICE_UNAVAILABLE", "Chưa kiểm tra được món. Thử lại sau ít phút."],
+  ])("%i %s", (status, code, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), "merchantFlashSale")).toBe(expected)
+  })
+
+  it("mất mạng, hết giờ chờ như merchantOrder; 5xx là câu chung", () => {
+    for (const error of [network, timeout]) {
+      expect(commerceErrorMessage(error, "merchantFlashSale")).toBe(commerceErrorMessage(error, "merchantOrder"))
+    }
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), "merchantFlashSale")).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+  })
+
+  it("mã mới là mã đã biết: ngữ cảnh khác không báo 'ngoài dự kiến'", () => {
+    for (const code of ["SESSION_NOT_FOUND", "SESSION_NOT_SCHEDULED", "ITEM_ALREADY_REGISTERED"]) {
+      expect(commerceErrorMessage(httpErr(409, code), "flashSale")).not.toBe("Có lỗi ngoài dự kiến, vui lòng thử lại")
+    }
+  })
+})
