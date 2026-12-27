@@ -4,12 +4,12 @@ import { canAccess, homeFor, isCustomer, isGuardedPath } from "@/features/auth/r
 describe("homeFor: khu mặc định, ưu tiên ADMIN → MERCHANT → CUSTOMER", () => {
   it("từng vai trò", () => {
     expect(homeFor(["ADMIN"])).toBe("/quan-tri/tong-quan")
-    expect(homeFor(["MERCHANT"])).toBe("/nha-hang/ho-so")
+    expect(homeFor(["MERCHANT"])).toBe("/nha-hang/don-hang")
     expect(homeFor(["CUSTOMER"])).toBe("/")
   })
 
   it("nhiều vai trò: theo thứ tự ưu tiên, không phụ thuộc thứ tự trong mảng", () => {
-    expect(homeFor(["CUSTOMER", "MERCHANT"])).toBe("/nha-hang/ho-so")
+    expect(homeFor(["CUSTOMER", "MERCHANT"])).toBe("/nha-hang/don-hang")
     expect(homeFor(["MERCHANT", "CUSTOMER", "ADMIN"])).toBe("/quan-tri/tong-quan")
   })
 

@@ -448,3 +448,45 @@ describe("commerceErrorMessage – mua Flash Sale (flashSale)", () => {
     )
   })
 })
+
+// 017: chủ quán xử lý đơn (specs/008-order-service/contracts/merchant-order-api.md) và nhận đơn (004 mục 8).
+describe("commerceErrorMessage – chủ quán xử lý đơn (merchantOrder)", () => {
+  const conflict = (details?: Record<string, unknown>) => httpErr(409, "INVALID_STATUS_TRANSITION", { details, serverMessage: "câu máy chủ" })
+
+  it.each([
+    [{ currentStatus: "CANCELLED" }, "Đơn này đã bị hủy nên không thao tác được nữa."],
+    [{ currentStatus: "CONFIRMED" }, 'Đơn đã ở trạng thái "Quán đã xác nhận".'],
+    [{ currentStatus: "COMPLETED" }, 'Đơn đã ở trạng thái "Hoàn tất".'],
+    [{ currentStatus: "LA_GI" }, "Đơn vừa đổi trạng thái."],
+    [{}, "Đơn vừa đổi trạng thái."],
+    [undefined, "Đơn vừa đổi trạng thái."],
+  ])("INVALID_STATUS_TRANSITION %o", (details, expected) => {
+    expect(commerceErrorMessage(conflict(details), "merchantOrder")).toBe(expected)
+  })
+
+  it("ORDER_NOT_FOUND và FORBIDDEN cùng một câu", () => {
+    const expected = "Không tìm thấy đơn này trong quán của bạn."
+    expect(commerceErrorMessage(httpErr(404, "ORDER_NOT_FOUND"), "merchantOrder")).toBe(expected)
+    expect(commerceErrorMessage(httpErr(403, "FORBIDDEN"), "merchantOrder")).toBe(expected)
+  })
+
+  it("VALIDATION_ERROR: câu của trường reason", () => {
+    const err = httpErr(400, "VALIDATION_ERROR", { fieldErrors: { khac: "Câu khác", reason: "Lý do từ 1 đến 255 ký tự" } })
+    expect(commerceErrorMessage(err, "merchantOrder")).toBe("Lý do từ 1 đến 255 ký tự")
+  })
+})
+
+describe("commerceErrorMessage – trạng thái nhận đơn (merchantRestaurant)", () => {
+  it("quán chưa duyệt, chưa có hồ sơ", () => {
+    expect(commerceErrorMessage(httpErr(409, "RESTAURANT_STATE_INVALID"), "merchantRestaurant")).toBe("Quán được duyệt rồi mới nhận đơn được.")
+    expect(commerceErrorMessage(httpErr(404, "RESTAURANT_NOT_FOUND"), "merchantRestaurant")).toBe("Bạn chưa khai hồ sơ quán.")
+  })
+
+  it("mất mạng, hết giờ chờ: cùng câu ở hai ngữ cảnh chủ quán; 5xx là câu chung", () => {
+    for (const context of ["merchantOrder", "merchantRestaurant"] as const) {
+      expect(commerceErrorMessage(network, context)).toBe("Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại.")
+      expect(commerceErrorMessage(timeout, context)).toBe("Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả.")
+      expect(commerceErrorMessage(httpErr(503, undefined), context)).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+    }
+  })
+})

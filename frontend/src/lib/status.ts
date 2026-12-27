@@ -110,6 +110,15 @@ export const CANCEL_REASON_LABELS: Record<string, string> = {
   CONFIRMATION_TIMEOUT: "Quán không xác nhận kịp",
 }
 
+/** Lý do hủy nhìn từ phía quán (017). Bảng trên viết cho khách ("Bạn đã hủy đơn") nên dùng cho quán sẽ sai nghĩa. */
+export const MERCHANT_CANCEL_REASON_LABELS: Record<string, string> = {
+  CUSTOMER_CANCELLED: "Khách đã hủy đơn",
+  RESTAURANT_REJECTED: "Bạn đã từ chối đơn",
+  CONFIRMATION_TIMEOUT: "Quá hạn xác nhận",
+  PAYMENT_FAILED: "Khách thanh toán không thành công",
+  PAYMENT_TIMEOUT: "Khách quá hạn thanh toán",
+}
+
 /** Giá trị lạ: hiển thị nguyên chuỗi với tông trung tính, không báo lỗi. */
 export function getStatusInfo(domain: StatusDomain, value: string): StatusInfo {
   return STATUS_MAP[domain][value] ?? { label: value, tone: "neutral" }

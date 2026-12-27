@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from "react-router"
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 import { GuestOnly } from "@/app/guards/GuestOnly"
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { RequireRole } from "@/app/guards/RequireRole"
@@ -14,6 +14,8 @@ import { CartPage } from "@/features/cart/pages/CartPage"
 import { FlashSalePage } from "@/features/flash-sale/pages/FlashSalePage"
 import { PurchasePage } from "@/features/flash-sale/pages/PurchasePage"
 import { ReservationPage } from "@/features/flash-sale/pages/ReservationPage"
+import { MerchantOrderPage } from "@/features/merchant-orders/pages/MerchantOrderPage"
+import { MerchantOrdersPage } from "@/features/merchant-orders/pages/MerchantOrdersPage"
 import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
 import { OrderDetailPage } from "@/features/orders/pages/OrderDetailPage"
 import { OrdersPage } from "@/features/orders/pages/OrdersPage"
@@ -88,7 +90,7 @@ const routes: RouteObject[] = [
           },
         ],
       },
-      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. Trang thật do tính năng sau thêm.
+      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. 017 thêm hai trang đơn hàng; hồ sơ quán còn giữ chỗ.
       {
         path: "nha-hang",
         element: <RequireAuth />,
@@ -99,6 +101,9 @@ const routes: RouteObject[] = [
               {
                 Component: MerchantLayout,
                 children: [
+                  { index: true, element: <Navigate to="/nha-hang/don-hang" replace /> },
+                  { path: "don-hang", Component: MerchantOrdersPage },
+                  { path: "don-hang/:id", Component: MerchantOrderPage },
                   { path: "ho-so", Component: MerchantProfilePlaceholder },
                   { path: "*", Component: NotFoundPage },
                 ],

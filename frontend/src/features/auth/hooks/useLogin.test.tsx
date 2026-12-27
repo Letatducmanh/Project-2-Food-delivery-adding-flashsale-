@@ -83,7 +83,7 @@ describe("useLogin", () => {
     await act(async () => {
       destination = await result.current.submit({ email: "chu@example.com", password: "Matkhau1" })
     })
-    expect(destination).toBe("/nha-hang/ho-so")
+    expect(destination).toBe("/nha-hang/don-hang")
     expect(getState().status).toBe("authenticated")
     expect(getState().user?.fullName).toBe("Chủ quán")
     expect(getAccessToken()).toBe("AT-1")

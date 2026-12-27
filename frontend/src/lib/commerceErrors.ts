@@ -1,6 +1,8 @@
 import { z } from "zod"
 import { currentRestaurantSchema } from "@/features/cart/api/types"
+import { currentStatusSchema, type OrderStatus } from "@/features/orders/api/types"
 import { messageFor, type ApiError } from "@/lib/errors"
+import { getStatusInfo } from "@/lib/status"
 
 /**
  * Ánh xạ mã lỗi của 006, 008 sang câu tiếng Việt theo ngữ cảnh (specs/009-giao-dien-dat-hang-cod/research.md D104,
@@ -19,6 +21,9 @@ export type CommerceContext =
   | "mockPayment"
   // 016: giữ suất Flash Sale (specs/014-fs-giu-suat/contracts/purchase-api.md mục 4).
   | "flashSale"
+  // 017: chủ quán xử lý đơn (008 merchant-order-api.md) và bật, tạm ngưng nhận đơn (004 mục 8).
+  | "merchantOrder"
+  | "merchantRestaurant"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -62,6 +67,8 @@ const KNOWN_CODES = new Set([
   "SOLD_OUT",
   "PURCHASE_BUSY",
   "RESERVATION_UNAVAILABLE",
+  // 017: restaurant-service, trạng thái nhận đơn
+  "RESTAURANT_STATE_INVALID",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -258,6 +265,48 @@ function flashSaleMessage(error: ApiError): string | undefined {
   return undefined
 }
 
+/** Hình dạng `details` của `INVALID_STATUS_TRANSITION`. */
+const transitionDetailsSchema = z.object({ currentStatus: currentStatusSchema })
+
+/** Đơn đã sang trạng thái khác khi quán định thao tác: câu thông tin, không phải lỗi. `undefined`: không rõ trạng thái. */
+export function orderMovedMessage(status: OrderStatus | undefined): string {
+  if (status === undefined) return "Đơn vừa đổi trạng thái."
+  if (status === "CANCELLED") return "Đơn này đã bị hủy nên không thao tác được nữa."
+  return `Đơn đã ở trạng thái "${getStatusInfo("order", status).label}".`
+}
+
+/** Mất mạng và hết giờ chờ của mọi thao tác ở khu chủ quán. */
+function merchantTransportMessage(error: ApiError): string | undefined {
+  if (error.kind === "network") return "Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại."
+  if (error.kind === "timeout") return "Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả."
+  return undefined
+}
+
+function merchantOrderMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "INVALID_STATUS_TRANSITION":
+      return orderMovedMessage(readDetails(error, transitionDetailsSchema)?.currentStatus)
+    case "ORDER_NOT_FOUND":
+    case "FORBIDDEN":
+      return "Không tìm thấy đơn này trong quán của bạn."
+    case "VALIDATION_ERROR":
+      return fieldMessage(error, "reason")
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
+function merchantRestaurantMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "RESTAURANT_STATE_INVALID":
+      return "Quán được duyệt rồi mới nhận đơn được."
+    case "RESTAURANT_NOT_FOUND":
+      return "Bạn chưa khai hồ sơ quán."
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -308,6 +357,12 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "flashSale":
       message = flashSaleMessage(error)
+      break
+    case "merchantOrder":
+      message = merchantOrderMessage(error)
+      break
+    case "merchantRestaurant":
+      message = merchantRestaurantMessage(error)
       break
   }
   if (message === undefined) {
