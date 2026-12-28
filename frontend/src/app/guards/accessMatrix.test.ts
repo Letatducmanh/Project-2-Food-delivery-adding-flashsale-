@@ -100,7 +100,7 @@ describe("ma trận truy cập 4×3 (chưa đăng nhập, CUSTOMER, MERCHANT, AD
   })
 
   // 017: các đường của khu chủ quán
-  for (const path of ["/nha-hang", "/nha-hang/don-hang", "/nha-hang/don-hang?the=dang-xu-ly", "/nha-hang/don-hang/41", "/nha-hang/flash-sale", "/nha-hang/flash-sale/dang-ky/7"]) {
+  for (const path of ["/nha-hang", "/nha-hang/don-hang", "/nha-hang/don-hang?the=dang-xu-ly", "/nha-hang/don-hang/41", "/nha-hang/flash-sale", "/nha-hang/flash-sale/dang-ky/7", "/nha-hang/mon-an?trang=2", "/nha-hang/mon-an/them", "/nha-hang/mon-an/31/sua"]) {
     const EXPECTED: Array<[Viewer, AccessDecision["action"]]> = [
       ["anonymous", "login"],
       ["CUSTOMER", "forbidden"],

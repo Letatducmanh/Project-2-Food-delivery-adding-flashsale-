@@ -27,6 +27,15 @@ describe("router: khu chủ quán", () => {
 
     await act(() => router.navigate("/nha-hang/don-hang/abc"))
     expect(await screen.findByText("Không tìm thấy đơn này trong quán của bạn.")).toBeTruthy()
+
+    for (const [path, title] of [
+      ["/nha-hang/mon-an", "Món ăn"],
+      ["/nha-hang/mon-an/them", "Thêm món"],
+      ["/nha-hang/mon-an/31/sua", "Sửa món"],
+    ]) {
+      await act(() => router.navigate(path))
+      expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeTruthy()
+    }
     // Dựng cả ứng dụng: máy đang bận thì quá 5 giây mặc định.
   }, 20_000)
 })

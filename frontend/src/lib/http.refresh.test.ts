@@ -262,3 +262,39 @@ describe("lỗi tạm thời khi làm mới KHÔNG xóa phiên", () => {
     expect(mock.count("POST", "/auth/refresh")).toBe(2)
   })
 })
+
+// 017: ảnh món có đăng nhập tải bằng `responseType: "blob"` nên thân lỗi cũng là Blob.
+describe("thân lỗi là Blob", () => {
+  const blob = (text: string) => new Blob([text], { type: "application/json" })
+  const IMAGE = "/dishes/31/image"
+
+  it("401 UNAUTHENTICATED: làm mới token rồi tải lại được ảnh", async () => {
+    const image = new Blob(["anh"], { type: "image/png" })
+    setup([
+      {
+        method: "GET",
+        url: IMAGE,
+        respond: ({ authorization }) =>
+          authorization === "Bearer NEW" ? { status: 200, data: image } : { status: 401, data: blob('{"code":"UNAUTHENTICATED"}') },
+      },
+      REFRESH_OK,
+    ])
+    const { data } = await http.get<Blob>(IMAGE, { responseType: "blob" })
+    expect(data).toBe(image)
+    expect(mock.count("POST", "/auth/refresh")).toBe(1)
+  })
+
+  it("lỗi khác: đọc được mã lỗi của máy chủ", async () => {
+    setup([{ method: "GET", url: IMAGE, respond: { status: 404, data: blob('{"code":"DISH_NOT_FOUND"}') } }])
+    const error = await http.get(IMAGE, { responseType: "blob" }).catch((e: unknown) => e)
+    expect(error).toMatchObject({ status: 404, code: "DISH_NOT_FOUND" })
+  })
+
+  it("không phải JSON: vẫn là lỗi của máy chủ, không làm mới", async () => {
+    setup([{ method: "GET", url: IMAGE, respond: { status: 401, data: blob("<html>") } }, REFRESH_OK])
+    const error = await http.get(IMAGE, { responseType: "blob" }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ kind: "http", status: 401, code: undefined })
+    expect(mock.count("POST", "/auth/refresh")).toBe(0)
+  })
+})

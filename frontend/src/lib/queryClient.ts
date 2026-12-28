@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query"
+import { notifyManager, QueryClient } from "@tanstack/react-query"
 
 /** Cấu hình React Query của cả ứng dụng; test dựng trang cũng dùng hàm này để chạy đúng cấu hình thật. */
 export function createQueryClient(): QueryClient {
@@ -11,4 +11,12 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: false, networkMode: "always" },
     },
   })
+}
+
+/**
+ * Chờ các thành phần nhận dữ liệu vừa ghi vào bộ nhớ đệm (TanStack Query báo cho chúng ở lượt sau). Không chờ thì có một
+ * khung hình đã hết "đang gửi" mà màn hình còn giá trị cũ.
+ */
+export function cacheDelivered(): Promise<void> {
+  return new Promise((resolve) => notifyManager.schedule(resolve))
 }

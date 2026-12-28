@@ -7,17 +7,19 @@ const modules = import.meta.glob<string>(
     "/src/features/merchant-restaurant/**/*.{ts,tsx}",
     "/src/features/merchant-flash-sale/**/*.{ts,tsx}",
     "/src/features/merchant-dishes/**/*.{ts,tsx}",
+    "/src/features/merchant-menu-categories/**/*.{ts,tsx}",
   ],
   { query: "?raw", import: "default", eager: true }
 )
 const sources = Object.entries(modules).filter(([path]) => !/\.test\.[jt]sx?$|\/testData\.ts$/.test(path))
 
 describe("vệ sinh mã nguồn khu chủ quán", () => {
-  it("quét đủ cả bốn thư mục", () => {
+  it("quét đủ cả năm thư mục", () => {
     expect(sources.filter(([path]) => path.includes("/merchant-orders/")).length).toBeGreaterThan(5)
     expect(sources.filter(([path]) => path.includes("/merchant-restaurant/")).length).toBeGreaterThan(2)
     expect(sources.filter(([path]) => path.includes("/merchant-flash-sale/")).length).toBeGreaterThan(5)
-    expect(sources.filter(([path]) => path.includes("/merchant-dishes/")).length).toBeGreaterThan(2)
+    expect(sources.filter(([path]) => path.includes("/merchant-dishes/")).length).toBeGreaterThan(15)
+    expect(sources.filter(([path]) => path.includes("/merchant-menu-categories/")).length).toBeGreaterThan(4)
   })
 
   it("Flash Sale của quán không tự tính phần trăm giảm", () => {

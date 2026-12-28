@@ -108,7 +108,7 @@ describe("món đã đăng ký", () => {
     expect(row("Món 901").getByText("12:00 – 13:00, 28/12/2026")).toBeTruthy()
     expect(row("Món 902").getByText("Phiên #3")).toBeTruthy()
     expect(row("Món 902").getByText("Đã kết thúc")).toBeTruthy()
-    expect(row("Món 902").getByText("Đăng ký lúc 27/12/2026 10:15")).toBeTruthy()
+    expect(row("Món 902").getByText("Đăng ký 27/12/2026 10:15")).toBeTruthy()
   })
 
   it("hai nguồn tên phiên đều lỗi: bảng vẫn hiện, chỉ thiếu tên", async () => {

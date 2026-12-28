@@ -31,12 +31,13 @@ afterEach(() => {
 })
 
 describe("thanh trên", () => {
-  it("logo về đơn hàng, đúng ba mục, không hiện vai trò", async () => {
+  it("logo về đơn hàng, đúng bốn mục, không hiện vai trò", async () => {
     await renderMerchant(PROFILE)
     expect(screen.getByRole("link", { name: "DishDy, về trang chủ" }).getAttribute("href")).toBe("/nha-hang/don-hang")
     const links = within(screen.getByRole("navigation", { name: "Khu chủ quán" })).getAllByRole("link")
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Đơn hàng", "/nha-hang/don-hang"],
+      ["Món ăn", "/nha-hang/mon-an"],
       ["Flash Sale", "/nha-hang/flash-sale"],
       ["Hồ sơ quán", "/nha-hang/ho-so"],
     ])
@@ -48,6 +49,9 @@ describe("thanh trên", () => {
     [PROFILE, "Hồ sơ quán"],
     ["/nha-hang/don-hang?the=dang-xu-ly", "Đơn hàng"],
     ["/nha-hang/don-hang/41", "Đơn hàng"],
+    ["/nha-hang/mon-an?trang=2", "Món ăn"],
+    ["/nha-hang/mon-an/them", "Món ăn"],
+    ["/nha-hang/mon-an/abc/sua", "Món ăn"],
     ["/nha-hang/flash-sale?trang=2", "Flash Sale"],
     ["/nha-hang/flash-sale/dang-ky/7", "Flash Sale"],
   ])("%s: mục đang mở là '%s'", async (entry, label) => {

@@ -22,3 +22,20 @@ export interface MerchantDish {
   createdAt: string
   updatedAt: string
 }
+
+export interface CreateDishBody {
+  name: string
+  /** Rỗng là không có mô tả. */
+  description: string
+  price: number
+  categoryId: number | null
+  image: File
+}
+
+export interface EditDishBody {
+  version: number
+  name: string
+  description: string
+  /** `null`: giữ ảnh cũ. */
+  image: File | null
+}

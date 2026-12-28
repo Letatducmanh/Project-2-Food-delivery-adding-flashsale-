@@ -516,3 +516,41 @@ describe("commerceErrorMessage – đăng ký món Flash Sale (merchantFlashSale
     }
   })
 })
+
+// 017 lượt 3: món ăn và danh mục của quán (specs/005-thuc-don/contracts/menu-api.md).
+describe("commerceErrorMessage – món và danh mục của quán", () => {
+  it.each([
+    ["merchantDish", 409, "STALE_VERSION", "Món vừa thay đổi ở nơi khác. Kiểm tra lại rồi thử lần nữa."],
+    ["merchantDish", 409, "DISH_LOCKED", "Món đang chờ duyệt nên chưa sửa được."],
+    ["merchantDish", 409, "DISH_REMOVED", "Món đã bị gỡ nên không sửa được. Hãy tạo món mới."],
+    ["merchantDish", 404, "DISH_NOT_FOUND", "Không tìm thấy món này. Món có thể đã bị xóa."],
+    ["merchantDish", 413, "PAYLOAD_TOO_LARGE", "Ảnh quá lớn. Chọn ảnh tối đa 5 MB."],
+    ["merchantCategory", 409, "CATEGORY_NAME_TAKEN", "Đã có danh mục tên này."],
+    ["merchantCategory", 404, "CATEGORY_NOT_FOUND", "Danh mục này không còn nữa."],
+    ["merchantCategory", 409, "CATEGORY_LIST_CHANGED", "Danh mục vừa thay đổi ở nơi khác. Đã tải lại, hãy sắp xếp lại."],
+  ] as const)("%s %i %s", (context, status, code, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), context)).toBe(expected)
+  })
+
+  it.each(["merchantDish", "merchantCategory"] as const)("%s: mất mạng, hết giờ chờ như merchantOrder; 5xx là câu chung", (context) => {
+    for (const error of [network, timeout]) {
+      expect(commerceErrorMessage(error, context)).toBe(commerceErrorMessage(error, "merchantOrder"))
+    }
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), context)).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+  })
+
+  it.each([
+    ["merchantDish", "categoryId"],
+    ["merchantCategory", "name"],
+  ] as const)("%s: lỗi theo ô lấy câu của máy chủ", (context, field) => {
+    const error = new ApiError({ kind: "http", message: "x", status: 400, code: "VALIDATION_ERROR", fieldErrors: { [field]: "Câu của ô" } })
+    expect(commerceErrorMessage(error, context)).toBe("Câu của ô")
+  })
+
+  it("mã mới là mã đã biết: ngữ cảnh khác không báo 'ngoài dự kiến'", () => {
+    const codes = ["STALE_VERSION", "DISH_LOCKED", "DISH_REMOVED", "PAYLOAD_TOO_LARGE", "CATEGORY_NAME_TAKEN", "CATEGORY_NOT_FOUND", "CATEGORY_LIST_CHANGED"]
+    for (const code of codes) {
+      expect(commerceErrorMessage(httpErr(409, code), "flashSale")).not.toBe("Có lỗi ngoài dự kiến, vui lòng thử lại")
+    }
+  })
+})

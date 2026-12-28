@@ -26,6 +26,9 @@ export type CommerceContext =
   | "merchantRestaurant"
   // 017: chủ quán đăng ký món Flash Sale (013 merchant-api.md).
   | "merchantFlashSale"
+  // 017: món và danh mục của quán (005 menu-api.md).
+  | "merchantDish"
+  | "merchantCategory"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -75,6 +78,14 @@ const KNOWN_CODES = new Set([
   "SESSION_NOT_FOUND",
   "SESSION_NOT_SCHEDULED",
   "ITEM_ALREADY_REGISTERED",
+  // 017: restaurant-service, món và danh mục của quán
+  "STALE_VERSION",
+  "DISH_LOCKED",
+  "DISH_REMOVED",
+  "PAYLOAD_TOO_LARGE",
+  "CATEGORY_NAME_TAKEN",
+  "CATEGORY_NOT_FOUND",
+  "CATEGORY_LIST_CHANGED",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -330,6 +341,46 @@ function merchantFlashSaleMessage(error: ApiError): string | undefined {
   }
 }
 
+/** Vì sao món không sửa được; dùng cả khi máy chủ từ chối lẫn khi trang tự khóa theo trạng thái. */
+export const DISH_LOCK_MESSAGES = {
+  PENDING: "Món đang chờ duyệt nên chưa sửa được.",
+  REMOVED: "Món đã bị gỡ nên không sửa được. Hãy tạo món mới.",
+} as const
+
+function merchantDishMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "STALE_VERSION":
+      return "Món vừa thay đổi ở nơi khác. Kiểm tra lại rồi thử lần nữa."
+    case "DISH_LOCKED":
+      return DISH_LOCK_MESSAGES.PENDING
+    case "DISH_REMOVED":
+      return DISH_LOCK_MESSAGES.REMOVED
+    case "DISH_NOT_FOUND":
+      return "Không tìm thấy món này. Món có thể đã bị xóa."
+    case "PAYLOAD_TOO_LARGE":
+      return "Ảnh quá lớn. Chọn ảnh tối đa 5 MB."
+    case "VALIDATION_ERROR":
+      return fieldMessage(error)
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
+function merchantCategoryMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "CATEGORY_NAME_TAKEN":
+      return "Đã có danh mục tên này."
+    case "CATEGORY_NOT_FOUND":
+      return "Danh mục này không còn nữa."
+    case "CATEGORY_LIST_CHANGED":
+      return "Danh mục vừa thay đổi ở nơi khác. Đã tải lại, hãy sắp xếp lại."
+    case "VALIDATION_ERROR":
+      return fieldMessage(error)
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -389,6 +440,12 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "merchantFlashSale":
       message = merchantFlashSaleMessage(error)
+      break
+    case "merchantDish":
+      message = merchantDishMessage(error)
+      break
+    case "merchantCategory":
+      message = merchantCategoryMessage(error)
       break
   }
   if (message === undefined) {

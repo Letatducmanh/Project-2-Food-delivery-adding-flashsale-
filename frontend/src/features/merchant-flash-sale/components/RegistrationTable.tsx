@@ -91,7 +91,7 @@ function SessionCell({ item, session, pending }: { item: Registration; session: 
       )}
       <StatusBadge domain="flashSaleSession" value={item.sessionStatus} />
       <p className={`${SMALL} tabular-nums`}>
-        {session ? sessionWindow(session.startAt, session.endAt) : `Đăng ký lúc ${formatDateTime(item.createdAt)}`}
+        {session ? sessionWindow(session.startAt, session.endAt) : `Đăng ký ${formatDateTime(item.createdAt)}`}
       </p>
     </div>
   )
