@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { REJECT_BUTTON } from "@/features/admin-restaurants/components/DocumentItem"
 import type { Review } from "@/features/admin-restaurants/hooks/useReview"
 import { profileDecision } from "@/features/admin-restaurants/reviewRules"
+import { REJECT_BUTTON } from "@/features/admin-shared/styles"
 import type { RestaurantView } from "@/features/merchant-restaurant/api/types"
 import { formatDateTime } from "@/lib/format"
 

@@ -1,21 +1,16 @@
 import { ClipboardCheck, FileCheck } from "lucide-react"
-import { useRef, type ReactNode } from "react"
-import { Navigate, useNavigate, useSearchParams } from "react-router"
+import { useRef } from "react"
+import { useNavigate, useSearchParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
-import { ErrorState } from "@/components/ErrorState"
 import { NoticeAlert } from "@/components/NoticeAlert"
-import { Pagination } from "@/components/Pagination"
 import { TabButton } from "@/components/TabButton"
-import { Skeleton } from "@/components/ui/skeleton"
 import { adminRestaurantsPath, parseAdminRestaurantsParams, type AdminRestaurantsTab } from "@/features/admin-restaurants/adminRestaurantsParams"
 import { DocumentQueueList } from "@/features/admin-restaurants/components/DocumentQueueList"
 import { ProfileQueueTable } from "@/features/admin-restaurants/components/ProfileQueueTable"
 import { ReviewDialog } from "@/features/admin-restaurants/components/ReviewDialog"
-import { useRestaurantQueueContext, type QueueList } from "@/features/admin-restaurants/hooks/useRestaurantQueue"
 import { useReview } from "@/features/admin-restaurants/hooks/useReview"
-import type { Page } from "@/features/restaurants/api/types"
-import { commerceErrorMessage } from "@/lib/commerceErrors"
-import { normalizeAxiosError } from "@/lib/errors"
+import { QueueView } from "@/features/admin-shared/components/QueueView"
+import { useAdminQueues } from "@/features/admin-shared/hooks/useAdminQueues"
 
 const INTRO: Record<AdminRestaurantsTab, string> = {
   profiles: "Hồ sơ khai trước nằm trên cùng.",
@@ -27,7 +22,7 @@ export function AdminRestaurantsPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { tab, page } = parseAdminRestaurantsParams(searchParams)
-  const { profiles, documents } = useRestaurantQueueContext()
+  const { profiles, documents } = useAdminQueues().restaurants
   const noticeRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const review = useReview({ noticeRef, headingRef })
@@ -64,8 +59,8 @@ export function AdminRestaurantsPage() {
       {tab === "profiles" ? (
         <QueueView
           list={profiles}
-          tab={tab}
           page={page}
+          pagePath={(next) => adminRestaurantsPath(tab, next)}
           onPageChange={(next) => go(tab, next)}
           empty={<EmptyState icon={ClipboardCheck} title="Không có hồ sơ nào chờ duyệt" />}
         >
@@ -74,8 +69,8 @@ export function AdminRestaurantsPage() {
       ) : (
         <QueueView
           list={documents}
-          tab={tab}
           page={page}
+          pagePath={(next) => adminRestaurantsPath(tab, next)}
           onPageChange={(next) => go(tab, next)}
           empty={<EmptyState icon={FileCheck} title="Không có giấy nào chờ xem" />}
         >
@@ -84,61 +79,5 @@ export function AdminRestaurantsPage() {
       )}
       <ReviewDialog review={review} />
     </section>
-  )
-}
-
-interface QueueViewProps<T> {
-  list: QueueList<T>
-  tab: AdminRestaurantsTab
-  page: number
-  onPageChange: (page: number) => void
-  empty: ReactNode
-  children: (data: Page<T>) => ReactNode
-}
-
-/** Một hàng chờ ở đủ trạng thái: đang tải, lỗi, trống, có dữ liệu, trang vượt quá. */
-function QueueView<T>({ list, tab, page, onPageChange, empty, children }: QueueViewProps<T>) {
-  const { page: data, isPlaceholder } = list
-  if (data === undefined) return list.hasFailed ? <LoadError error={list.error} onRetry={list.retry} /> : <QueueSkeleton />
-  if (data.content.length === 0) {
-    if (data.totalElements === 0) return <div className="rounded-card border border-border bg-surface">{empty}</div>
-    // Trang này vừa hết mà hàng chờ còn: về trang cuối. Đang giữ tạm trang trước hoặc đang tải bù thì chưa kết luận.
-    if (!isPlaceholder && page > data.totalPages) return <Navigate to={adminRestaurantsPath(tab, data.totalPages)} replace />
-    return <QueueSkeleton />
-  }
-  return (
-    <>
-      {children(data)}
-      <Pagination page={page} totalPages={data.totalPages} onPageChange={onPageChange} />
-    </>
-  )
-}
-
-function LoadError({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
-  const apiError = error ? normalizeAxiosError(error) : undefined
-  return (
-    <div className="rounded-card border border-border bg-surface">
-      <ErrorState
-        title="Không tải được danh sách"
-        message={apiError ? commerceErrorMessage(apiError, "browse") : "Đang thử tải lại danh sách"}
-        traceId={apiError?.traceId}
-        onRetry={onRetry}
-        className="max-w-md items-center py-10 text-center"
-      />
-    </div>
-  )
-}
-
-function QueueSkeleton() {
-  return (
-    <div role="status" aria-busy="true" aria-label="Đang tải danh sách" className="divide-y divide-border rounded-card border border-border bg-surface">
-      {Array.from({ length: 4 }, (_, index) => (
-        <div key={index} className="flex items-center justify-between gap-6 px-6 py-5">
-          <Skeleton className="h-6 w-56" />
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-11 w-28" />
-        </div>
-      ))}
-    </div>
   )
 }

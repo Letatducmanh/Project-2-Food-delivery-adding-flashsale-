@@ -3,13 +3,12 @@ import { StatusBadge } from "@/components/StatusBadge"
 import { Button } from "@/components/ui/button"
 import type { Review } from "@/features/admin-restaurants/hooks/useReview"
 import { canReviewDocument } from "@/features/admin-restaurants/reviewRules"
+import { REJECT_BUTTON } from "@/features/admin-shared/styles"
 import type { ApprovalStatus, DocumentView } from "@/features/merchant-restaurant/api/types"
 import { DOCUMENT_LABELS } from "@/features/merchant-restaurant/profileRules"
 import { formatDateTime } from "@/lib/format"
 import { formatFileSize } from "@/lib/uploadFile"
 import { cn } from "@/lib/utils"
-
-export const REJECT_BUTTON = "border-destructive text-destructive hover:bg-tone-danger"
 
 export interface DocumentItemProps {
   restaurant: { id: number; name: string; approvalStatus: ApprovalStatus }

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { getAdminRestaurant } from "@/features/admin-restaurants/api/adminRestaurantsApi"
 import { adminRestaurantKey } from "@/features/admin-restaurants/hooks/adminRestaurantKeys"
-import { ADMIN_POLL_MS } from "@/features/admin-restaurants/hooks/useRestaurantQueue"
+import { ADMIN_POLL_MS } from "@/features/admin-shared/hooks/useQueueList"
 import { useAdmin } from "@/features/auth/hooks/useAdmin"
 import { isWaitingForAdmin } from "@/features/merchant-restaurant/profileRules"
 

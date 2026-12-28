@@ -1,8 +1,7 @@
-import { ChevronLeft, SearchX } from "lucide-react"
-import { useRef, type ReactNode } from "react"
-import { Link, useParams, useSearchParams } from "react-router"
+import { SearchX } from "lucide-react"
+import { useRef } from "react"
+import { useParams, useSearchParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
-import { ErrorState } from "@/components/ErrorState"
 import { NoticeAlert } from "@/components/NoticeAlert"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -12,10 +11,12 @@ import { DocumentItem } from "@/features/admin-restaurants/components/DocumentIt
 import { ReviewDialog } from "@/features/admin-restaurants/components/ReviewDialog"
 import { useAdminRestaurant } from "@/features/admin-restaurants/hooks/useAdminRestaurant"
 import { useReview } from "@/features/admin-restaurants/hooks/useReview"
+import { RestaurantDishesLink } from "@/features/admin-dishes/components/RestaurantDishesLink"
+import { BackLink, Info } from "@/features/admin-shared/components/DetailParts"
+import { LoadError } from "@/features/admin-shared/components/QueueView"
 import type { RestaurantView } from "@/features/merchant-restaurant/api/types"
 import { DOCUMENT_TYPES, documentRows } from "@/features/merchant-restaurant/profileRules"
-import { commerceErrorMessage } from "@/lib/commerceErrors"
-import { ApiError, normalizeAxiosError } from "@/lib/errors"
+import { ApiError } from "@/lib/errors"
 import { formatDateTime, formatMoney } from "@/lib/format"
 
 /** `/quan-tri/nha-hang/:id` (018): giấy tờ, thông tin và quyết định của một hồ sơ, xem được ở mọi trạng thái. */
@@ -29,13 +30,7 @@ export function AdminRestaurantPage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <Link
-        to={adminRestaurantsPath(tab, page)}
-        className="inline-flex items-center gap-1.5 self-start text-base leading-6 text-foreground-muted hover:text-foreground hover:underline"
-      >
-        <ChevronLeft className="size-5" aria-hidden="true" />
-        Quay lại Nhà hàng
-      </Link>
+      <BackLink to={adminRestaurantsPath(tab, page)}>Quay lại Nhà hàng</BackLink>
       {missing ? (
         <div className="rounded-card border border-border bg-surface">
           <h1 className="sr-only">Không tìm thấy quán</h1>
@@ -44,7 +39,13 @@ export function AdminRestaurantPage() {
       ) : query.data ? (
         <RestaurantReview key={query.data.id} restaurant={query.data} refreshFailed={query.isError} />
       ) : query.errorUpdateCount > 0 ? (
-        <LoadError error={query.error} onRetry={() => void query.refetch()} />
+        <LoadError
+          heading="Hồ sơ quán"
+          title="Không tải được hồ sơ"
+          retrying="Đang thử tải lại hồ sơ"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
       ) : (
         <ReviewSkeleton />
       )}
@@ -110,32 +111,8 @@ function InfoCard({ restaurant }: { restaurant: RestaurantView }) {
           )}
         </Info>
       </dl>
+      {restaurant.approvalStatus === "APPROVED" ? <RestaurantDishesLink restaurantId={restaurant.id} /> : null}
     </section>
-  )
-}
-
-function Info({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5 text-base leading-6">
-      <dt className="text-sm leading-5 text-foreground-muted">{label}</dt>
-      <dd className="wrap-anywhere">{children}</dd>
-    </div>
-  )
-}
-
-function LoadError({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
-  const apiError = error ? normalizeAxiosError(error) : undefined
-  return (
-    <div className="rounded-card border border-border bg-surface">
-      <h1 className="sr-only">Hồ sơ quán</h1>
-      <ErrorState
-        title="Không tải được hồ sơ"
-        message={apiError ? commerceErrorMessage(apiError, "browse") : "Đang thử tải lại hồ sơ"}
-        traceId={apiError?.traceId}
-        onRetry={onRetry}
-        className="max-w-md items-center py-10 text-center"
-      />
-    </div>
   )
 }
 

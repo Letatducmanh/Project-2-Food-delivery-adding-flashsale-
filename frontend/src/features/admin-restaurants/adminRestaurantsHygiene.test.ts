@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 // Kiểm tĩnh mã nguồn khu quản trị (tính năng 018), theo mẫu merchantOrdersHygiene.test.ts.
-const modules = import.meta.glob<string>(["/src/features/admin-restaurants/**/*.{ts,tsx}", "/src/layouts/AdminLayout.tsx"], {
+const modules = import.meta.glob<string>(["/src/features/admin-*/**/*.{ts,tsx}", "/src/layouts/AdminLayout.tsx"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -11,6 +11,8 @@ const sources = Object.entries(modules).filter(([path]) => !/\.test\.[jt]sx?$|\/
 describe("vệ sinh mã nguồn khu quản trị", () => {
   it("quét đủ thư mục và khung", () => {
     expect(sources.filter(([path]) => path.includes("/admin-restaurants/")).length).toBeGreaterThan(12)
+    expect(sources.filter(([path]) => path.includes("/admin-dishes/")).length).toBeGreaterThan(12)
+    expect(sources.filter(([path]) => path.includes("/admin-shared/")).length).toBeGreaterThan(6)
     expect(sources.some(([path]) => path.endsWith("/AdminLayout.tsx"))).toBe(true)
   })
 

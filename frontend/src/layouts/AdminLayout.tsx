@@ -1,7 +1,10 @@
 import { Outlet, useLocation } from "react-router"
 import { Logo } from "@/components/brand/Logo"
+import { isAdminDishesList, parseAdminDishesParams } from "@/features/admin-dishes/adminDishesParams"
+import { useDishQueue } from "@/features/admin-dishes/hooks/useDishQueue"
 import { isAdminRestaurantsList, parseAdminRestaurantsParams } from "@/features/admin-restaurants/adminRestaurantsParams"
-import { useRestaurantQueue, type AdminQueues } from "@/features/admin-restaurants/hooks/useRestaurantQueue"
+import { useRestaurantQueue } from "@/features/admin-restaurants/hooks/useRestaurantQueue"
+import type { AdminQueues } from "@/features/admin-shared/hooks/useAdminQueues"
 import { AccountBar } from "@/features/auth/components/AccountBar"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { HeaderNavLink } from "@/layouts/HeaderNavLink"
@@ -9,6 +12,7 @@ import { HeaderNavLink } from "@/layouts/HeaderNavLink"
 /** Mục điều hướng theo thứ tự hiện. Chỉ thêm mục khi trang đã có; `count` là số việc chờ, không biết thì `undefined`. */
 const NAV_ITEMS: ReadonlyArray<{ to: string; label: string; count?: (queues: AdminQueues) => number | undefined }> = [
   { to: "/quan-tri/nha-hang", label: "Nhà hàng", count: (queues) => queues.restaurants.total },
+  { to: "/quan-tri/mon-an", label: "Món ăn", count: (queues) => queues.dishes.count },
 ]
 
 /**
@@ -18,8 +22,10 @@ const NAV_ITEMS: ReadonlyArray<{ to: string; label: string; count?: (queues: Adm
 export function AdminLayout() {
   const { user } = useSession()
   const { pathname, search } = useLocation()
-  const restaurants = useRestaurantQueue(isAdminRestaurantsList(pathname) ? parseAdminRestaurantsParams(new URLSearchParams(search)) : null)
-  const queues: AdminQueues = { restaurants }
+  const params = new URLSearchParams(search)
+  const restaurants = useRestaurantQueue(isAdminRestaurantsList(pathname) ? parseAdminRestaurantsParams(params) : null)
+  const dishes = useDishQueue(isAdminDishesList(pathname) ? parseAdminDishesParams(params) : null)
+  const queues: AdminQueues = { restaurants, dishes }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">

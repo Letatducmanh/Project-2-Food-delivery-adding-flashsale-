@@ -5,6 +5,8 @@ import { RequireRole } from "@/app/guards/RequireRole"
 import { NotFoundPage } from "@/app/pages/NotFoundPage"
 import { RouteErrorPage } from "@/app/pages/RouteErrorPage"
 import { PageSkeleton } from "@/components/PageSkeleton"
+import { AdminDishesPage } from "@/features/admin-dishes/pages/AdminDishesPage"
+import { AdminDishPage } from "@/features/admin-dishes/pages/AdminDishPage"
 import { AdminRestaurantPage } from "@/features/admin-restaurants/pages/AdminRestaurantPage"
 import { AdminRestaurantsPage } from "@/features/admin-restaurants/pages/AdminRestaurantsPage"
 import { LoginPage } from "@/features/auth/pages/LoginPage"
@@ -138,6 +140,8 @@ const routes: RouteObject[] = [
                   { path: "tong-quan", element: <Navigate to="/quan-tri/nha-hang" replace /> },
                   { path: "nha-hang", Component: AdminRestaurantsPage },
                   { path: "nha-hang/:id", Component: AdminRestaurantPage },
+                  { path: "mon-an", Component: AdminDishesPage },
+                  { path: "mon-an/:id", Component: AdminDishPage },
                   { path: "*", Component: NotFoundPage },
                 ],
               },

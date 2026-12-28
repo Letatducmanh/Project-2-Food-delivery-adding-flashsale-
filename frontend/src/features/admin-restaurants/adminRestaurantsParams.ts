@@ -1,4 +1,5 @@
 import { pathOnly } from "@/features/auth/roles"
+import { parseAdminId, parsePageParam } from "@/features/admin-shared/adminParams"
 
 // Địa chỉ của khu duyệt nhà hàng. Hàm thuần; giá trị sai → mặc định.
 
@@ -14,10 +15,9 @@ const BASE = "/quan-tri/nha-hang"
 const DOCUMENTS_SLUG = "giay-moi"
 
 export function parseAdminRestaurantsParams(search: URLSearchParams): AdminRestaurantsParams {
-  const page = search.get("trang")
   return {
     tab: search.get("the") === DOCUMENTS_SLUG ? "documents" : "profiles",
-    page: page !== null && /^[1-9]\d{0,8}$/.test(page) ? Number(page) : 1,
+    page: parsePageParam(search.get("trang")),
   }
 }
 
@@ -43,9 +43,4 @@ export function isAdminRestaurantsList(pathname: string): boolean {
   return pathOnly(pathname) === BASE
 }
 
-/** Mã quán trên địa chỉ: số nguyên dương an toàn; sai → `null`, không gọi API. */
-export function parseAdminRestaurantId(raw: string | undefined): number | null {
-  if (!raw || !/^[1-9]\d{0,15}$/.test(raw)) return null
-  const id = Number(raw)
-  return Number.isSafeInteger(id) ? id : null
-}
+export { parseAdminId as parseAdminRestaurantId }

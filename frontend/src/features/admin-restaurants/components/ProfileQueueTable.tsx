@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { PendingRestaurantItem } from "@/features/admin-restaurants/api/types"
 import { adminRestaurantPath } from "@/features/admin-restaurants/adminRestaurantsParams"
+import { TABLE_CELL, TABLE_HEAD } from "@/features/admin-shared/styles"
 import { formatDateTime } from "@/lib/format"
 import { getStatusInfo } from "@/lib/status"
 
@@ -12,9 +13,6 @@ const COLUMNS = [
   { title: "Khai hồ sơ lúc", width: "w-[18%]" },
   { title: "Giấy tờ", width: "w-[25%]" },
 ] as const
-
-const HEAD = "px-3 py-3 text-sm leading-5 font-medium text-foreground-muted first:pl-6 last:pr-6"
-const CELL = "px-3 py-4 align-middle text-base leading-6 first:pl-6 last:pr-6"
 
 export interface ProfileQueueTableProps {
   items: PendingRestaurantItem[]
@@ -31,11 +29,11 @@ export function ProfileQueueTable({ items, page, busy }: ProfileQueueTableProps)
         <thead className="bg-background">
           <tr>
             {COLUMNS.map(({ title, width }) => (
-              <th key={title} scope="col" className={`${width} ${HEAD}`}>
+              <th key={title} scope="col" className={`${width} ${TABLE_HEAD}`}>
                 {title}
               </th>
             ))}
-            <th scope="col" className={HEAD}>
+            <th scope="col" className={TABLE_HEAD}>
               <span className="sr-only">Thao tác</span>
             </th>
           </tr>
@@ -43,17 +41,17 @@ export function ProfileQueueTable({ items, page, busy }: ProfileQueueTableProps)
         <tbody>
           {items.map((item) => (
             <tr key={item.id} className="border-t border-border">
-              <td className={CELL}>
+              <td className={TABLE_CELL}>
                 <span className="line-clamp-2 font-semibold wrap-anywhere" title={item.name}>
                   {item.name}
                 </span>
               </td>
-              <td className={`${CELL} break-words`}>{item.province}</td>
-              <td className={`${CELL} tabular-nums`}>{formatDateTime(item.submittedAt)}</td>
-              <td className={CELL}>
+              <td className={`${TABLE_CELL} break-words`}>{item.province}</td>
+              <td className={`${TABLE_CELL} tabular-nums`}>{formatDateTime(item.submittedAt)}</td>
+              <td className={TABLE_CELL}>
                 <DocumentCounts counts={item.documentCounts} />
               </td>
-              <td className={`${CELL} text-right`}>
+              <td className={`${TABLE_CELL} text-right`}>
                 <Button asChild>
                   <Link to={adminRestaurantPath(item.id, "profiles", page)}>
                     <span>

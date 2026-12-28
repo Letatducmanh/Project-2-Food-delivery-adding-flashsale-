@@ -2,6 +2,7 @@ import { focusManager } from "@tanstack/react-query"
 import { act, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
+  DISHES,
   DOCUMENTS,
   DOCUMENTS_URL,
   headerCount,
@@ -26,12 +27,12 @@ afterEach(() => {
 const three = () => [newProfile(1), newProfile(2), openRestaurant(3, license(39))]
 
 describe("thanh trên", () => {
-  it("logo, nhãn 'Quản trị', đúng một mục, không vai trò, không công tắc nhận đơn", async () => {
+  it("logo, nhãn 'Quản trị', đúng hai mục, không vai trò, không công tắc nhận đơn", async () => {
     await renderAdmin(LIST, three())
     expect(screen.getByRole("link", { name: "DishDy, về trang chủ" }).getAttribute("href")).toBe(LIST)
     expect(within(screen.getByRole("banner")).getByText("Quản trị")).toBeTruthy()
     const links = within(screen.getByRole("navigation", { name: "Khu quản trị" })).getAllByRole("link")
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([LIST])
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([LIST, DISHES])
     expect(screen.getByText("Quản trị viên hệ thống")).toBeTruthy()
     expect(screen.queryByText("Quản trị viên")).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
@@ -63,7 +64,7 @@ describe("thanh trên", () => {
 describe("hỏi số đếm", () => {
   it("ở trang danh sách lấy cả trang; ở trang khác chỉ hỏi size=1", async () => {
     const { requests } = await renderAdmin(LIST, three())
-    expect(requests.map(({ params }) => params)).toEqual([{ page: 0, size: 20 }, { page: 0, size: 20 }])
+    expect(requests.map(({ params }) => params)).toEqual([{ page: 0, size: 20 }, { page: 0, size: 20 }, { page: 0, size: 1 }])
     requests.length = 0
     stopAdminSession()
     startAdminSession()

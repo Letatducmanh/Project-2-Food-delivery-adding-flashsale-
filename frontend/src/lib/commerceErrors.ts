@@ -35,6 +35,8 @@ export type CommerceContext =
   | "merchantProfileImage"
   // 018: quản trị viên duyệt nhà hàng (004 restaurant-api.md mục 9 đến 16).
   | "adminRestaurant"
+  // 018: quản trị viên duyệt và gỡ món (005 admin-dish-api.md).
+  | "adminDish"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -102,6 +104,8 @@ const KNOWN_CODES = new Set([
   // 018: restaurant-service, quản trị viên duyệt
   "ALREADY_PROCESSED",
   "DOCUMENTS_NOT_APPROVED",
+  "DISH_STATE_INVALID",
+  "IMAGE_FILE_MISSING",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -448,6 +452,25 @@ function adminRestaurantMessage(error: ApiError): string | undefined {
   }
 }
 
+function adminDishMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "ALREADY_PROCESSED":
+      return ADMIN_ALREADY_PROCESSED
+    case "DISH_STATE_INVALID":
+      return "Chỉ gỡ được món đã duyệt."
+    case "DISH_NOT_FOUND":
+      return "Không tìm thấy món này. Món có thể đã bị chủ quán xóa."
+    case "RESTAURANT_NOT_FOUND":
+      return "Không tìm thấy quán này."
+    case "IMAGE_FILE_MISSING":
+      return "Không đọc được ảnh món này."
+    case "VALIDATION_ERROR":
+      return fieldMessage(error, "reason")
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -522,6 +545,9 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "adminRestaurant":
       message = adminRestaurantMessage(error)
+      break
+    case "adminDish":
+      message = adminDishMessage(error)
       break
   }
   if (message === undefined) {
