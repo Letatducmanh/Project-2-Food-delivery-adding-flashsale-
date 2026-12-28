@@ -10,7 +10,7 @@ import { InfoCard } from "@/features/merchant-restaurant/components/InfoCard"
 import { ProfileStatusBanner } from "@/features/merchant-restaurant/components/ProfileStatusBanner"
 import { useFocusAfterUnlock } from "@/features/merchant-restaurant/hooks/useFormOutcome"
 import { useRestaurantWriter, type WriteOutcome } from "@/features/merchant-restaurant/hooks/useRestaurantWriter"
-import { canEditProfile, documentAction, DOCUMENT_LABELS, IMAGE_LABELS } from "@/features/merchant-restaurant/profileRules"
+import { adminReplied, canEditProfile, documentAction, DOCUMENT_LABELS, IMAGE_LABELS } from "@/features/merchant-restaurant/profileRules"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import type { ApiError } from "@/lib/errors"
 import { formatFileSize } from "@/lib/uploadFile"
@@ -73,6 +73,13 @@ export function RestaurantProfile({ restaurant }: { restaurant: RestaurantView }
   const [request, setRequest] = useState<DialogRequest | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogError, setDialogError] = useState<string | undefined>(undefined)
+
+  // Quản trị viên vừa trả lời thì câu "Chờ quản trị viên duyệt" không còn đúng (điều chỉnh state khi render). Câu lỗi vẫn giữ.
+  const [seen, setSeen] = useState(restaurant)
+  if (restaurant !== seen) {
+    setSeen(restaurant)
+    if (adminReplied(seen, restaurant)) setNotice((current) => (current?.tone === "success" ? null : current))
+  }
 
   // Hồ sơ sang chờ duyệt trong lúc đang làm dở (điều chỉnh state khi render). Đang ghi thì chờ kết quả của lần ghi đó.
   if (!canEdit && writing === null && (editing !== null || dialogOpen)) {

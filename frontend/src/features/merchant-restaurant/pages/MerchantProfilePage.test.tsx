@@ -703,6 +703,100 @@ describe("hỏi lại mỗi 15 giây khi đang chờ quản trị viên", () => 
   })
 })
 
+describe("câu báo thành công khi quản trị viên trả lời", () => {
+  const SENT = "Đã nộp giấy mới. Chờ quản trị viên duyệt."
+  const withDocument = (id: number, status: "PENDING" | "APPROVED" | "REJECTED") => view({ documents: [documentView(1), documentView(id, { status })] })
+  /** Máy chủ trả hồ sơ hiện tại; đổi bằng `server.now`. */
+  async function openLive(first: RestaurantView, ...scenarios: Scenario[]) {
+    const server = { now: first }
+    const harness = await open(first, get(() => ok(server.now)), ...scenarios)
+    return { ...harness, server }
+  }
+  async function submitLicense() {
+    await choose(licenses().getByRole("button", { name: /^Nộp giấy mới/ }), pdf())
+    await click(dialog().getByRole("button", { name: "Nộp giấy mới" }))
+  }
+
+  it("gửi duyệt lại rồi hồ sơ được duyệt: câu báo mất", async () => {
+    const { server } = await openLive(READY, on("POST", "/resubmit", ok(PENDING)))
+    await click(button("Gửi duyệt lại"))
+    await click(dialog().getByRole("button", { name: "Gửi duyệt lại" }))
+    expect(screen.getByText("Đã gửi duyệt lại hồ sơ.")).toBeTruthy()
+    server.now = view({ version: 5 })
+    await advance(15_100)
+    expect(screen.getByRole("switch", { name: "Nhận đơn" })).toBeTruthy()
+    expect(screen.queryByText("Đã gửi duyệt lại hồ sơ.")).toBeNull()
+  })
+
+  it.each([
+    ["REJECTED", "Bị từ chối"],
+    ["APPROVED", "Đã duyệt"],
+  ] as const)("nộp giấy mới rồi giấy thành %s: câu báo mất cùng lúc", async (status, label) => {
+    const { server } = await openLive(view(), on("POST", "/documents/BUSINESS_LICENSE", () => ((server.now = withDocument(9, "PENDING")), { status: 201, data: documentView(9) })))
+    await submitLicense()
+    expect(screen.getByText(SENT)).toBeTruthy()
+    server.now = withDocument(9, status)
+    await advance(15_100)
+    expect(licenses().queryByText("Chờ duyệt")).toBeNull()
+    expect(licenses().getAllByText(label).length).toBeGreaterThan(0)
+    expect(screen.queryByText(SENT)).toBeNull()
+  })
+
+  it("nộp giấy thay giấy đang chờ: câu báo còn sau khi hồ sơ tải lại", async () => {
+    const { server, mock } = await openLive(
+      withDocument(5, "PENDING"),
+      on("POST", "/documents/BUSINESS_LICENSE", () => ((server.now = withDocument(9, "PENDING")), { status: 201, data: documentView(9) }))
+    )
+    await submitLicense()
+    expect(licenses().getByText("giay-9.pdf")).toBeTruthy()
+    expect(licenses().queryByText("giay-5.pdf")).toBeNull()
+    expect(mock.count("GET", RESTAURANT_URL)).toBe(2)
+    expect(screen.getByText(SENT)).toBeTruthy()
+  })
+
+  it("nộp giấy thay giấy đang chờ, lần tải lại đầu hỏng: câu báo còn khi hồ sơ mới về sau", async () => {
+    const before = withDocument(5, "PENDING")
+    await open(
+      before,
+      get((_request, nth) => (nth === 1 ? ok(before) : nth <= 3 ? { networkError: true } : ok(withDocument(9, "PENDING")))),
+      on("POST", "/documents/BUSINESS_LICENSE", { status: 201, data: documentView(9) })
+    )
+    await submitLicense()
+    expect(licenses().getByText("giay-5.pdf")).toBeTruthy()
+    expect(screen.getByText(SENT)).toBeTruthy()
+    await advance(15_100)
+    expect(licenses().getByText("giay-9.pdf")).toBeTruthy()
+    expect(licenses().queryByText("giay-5.pdf")).toBeNull()
+    expect(screen.getByText(SENT)).toBeTruthy()
+  })
+
+  it("chủ quán gạt công tắc nhận đơn: câu báo còn", async () => {
+    await openLive(view(), on("PUT", "/logo", ok(view({ version: 4 }))), on("PUT", "/operating-status", ok(view({ operatingStatus: "PAUSED", version: 5 }))))
+    await choose(button("Đổi logo"), image())
+    await click(screen.getByRole("switch", { name: "Nhận đơn" }))
+    expect(screen.getByRole("switch", { name: "Nhận đơn" }).getAttribute("aria-checked")).toBe("false")
+    expect(screen.getByText("Đã lưu logo.")).toBeTruthy()
+  })
+
+  it("lượt hỏi định kỳ không có gì đổi: câu báo còn", async () => {
+    const { mock } = await openLive(withDocument(5, "PENDING"), on("PUT", "/logo", ok(withDocument(5, "PENDING"))))
+    await choose(button("Đổi logo"), image())
+    await advance(30_100)
+    expect(mock.count("GET", RESTAURANT_URL)).toBe(3)
+    expect(screen.getByText("Đã lưu logo.")).toBeTruthy()
+  })
+
+  it("câu lỗi đang hiện: không gỡ", async () => {
+    const { server } = await openLive(withDocument(5, "PENDING"), on("PUT", "/logo", failure(500, "INTERNAL_ERROR")))
+    await choose(button("Đổi logo"), image())
+    const text = screen.getByRole("alert").textContent
+    server.now = withDocument(5, "REJECTED")
+    await advance(15_100)
+    expect(licenses().getByText("Bị từ chối")).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toBe(text)
+  })
+})
+
 describe("chuyển sang chờ duyệt ở nơi khác", () => {
   const MOVED = "Hồ sơ vừa chuyển sang chờ duyệt ở nơi khác nên phần đang làm đã đóng."
 

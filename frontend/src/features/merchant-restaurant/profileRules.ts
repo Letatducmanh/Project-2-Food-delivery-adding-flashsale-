@@ -49,6 +49,13 @@ export function resubmitState({ approvalStatus, documents }: RestaurantView): "h
   return DOCUMENT_TYPES.some((type) => documentRows(documents, type)[0]?.status === "REJECTED") ? "documents" : "ready"
 }
 
+/** Quản trị viên vừa duyệt hoặc từ chối hồ sơ hay một giấy. Giấy bị thay bằng giấy khác, gửi duyệt lại là việc của chủ quán. */
+export function adminReplied(before: RestaurantView, after: RestaurantView): boolean {
+  if (before.approvalStatus === "PENDING" && after.approvalStatus !== "PENDING") return true
+  const waiting = new Set(before.documents.filter((row) => row.status === "PENDING").map((row) => row.id))
+  return after.documents.some((row) => waiting.has(row.id) && (row.status === "APPROVED" || row.status === "REJECTED"))
+}
+
 /** Đang có hồ sơ hoặc giấy chờ quản trị viên duyệt. */
 export function isWaitingForAdmin(restaurant: RestaurantView | null | undefined): boolean {
   if (!restaurant) return false
