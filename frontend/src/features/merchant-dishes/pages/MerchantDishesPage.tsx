@@ -146,10 +146,10 @@ function DishBoard() {
         </p>
       ) : null}
       <div className="flex flex-col gap-4">{content()}</div>
-      {target && Dialog ? <Dialog key={target.key} initial={target.dish} {...dialogControl(target)} /> : null}
+      {target && Dialog ? <Dialog key={`dish-${target.key}`} initial={target.dish} {...dialogControl(target)} /> : null}
       {categoryDialog.key > 0 ? (
         <CategoryDialog
-          key={categoryDialog.key}
+          key={`categories-${categoryDialog.key}`}
           open={categoryDialog.open}
           onOpenChange={(open) => setCategoryDialog(({ key }) => ({ key, open }))}
           onClosed={() => categoriesButton.current?.focus()}

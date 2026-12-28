@@ -1,6 +1,6 @@
 import { focusManager } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest"
 import type { MerchantDish } from "@/features/merchant-dishes/api/types"
 import { dish } from "@/features/merchant-flash-sale/testData"
 import { categories } from "@/features/merchant-menu-categories/testData"
@@ -533,5 +533,63 @@ describe("xóa món", () => {
     await confirm()
     await advance(20)
     expect(router.state.location.search).toBe("")
+  })
+})
+
+describe("hộp danh mục và hộp thoại của món mở trong cùng một lượt vào trang", () => {
+  const menu: Scenario = { method: "GET", url: CATEGORIES_URL, respond: ok(categories("Món chính", "Đồ uống")) }
+  const dialogs = () => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')]
+  /** React báo trùng `key` qua console rồi dựng thừa hộp thoại. */
+  let consoleError: MockInstance<typeof console.error>
+  const duplicateKeyWarnings = () => consoleError.mock.calls.filter(([message]) => String(message).includes("two children with the same key"))
+
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+  afterEach(() => consoleError.mockRestore())
+
+  async function openAndCloseCategories() {
+    await click(button("Quản lý danh mục"))
+    expect(dialogs()).toHaveLength(1)
+    await click(dialog().getAllByRole("button", { name: "Đóng" })[0])
+    expect(dialogs()).toHaveLength(0)
+  }
+
+  it("mở rồi đóng hộp danh mục, sau đó xóa món: không còn hộp thoại nào", async () => {
+    const { mock } = await renderMerchant(LIST, [menu, on("DELETE", "/31", { status: 204 }), list((_r, nth) => (nth === 1 ? reply([PHO, REJECTED]) : never()))])
+    await openAndCloseCategories()
+    await click(button("Xóa Phở gà"))
+    expect(dialogs()).toHaveLength(1)
+    await click(confirmation().getByRole("button", { name: "Xóa món" }))
+    expect(mock.count("DELETE", "/31")).toBe(1)
+    expect(screen.queryByText("Phở gà")).toBeNull()
+    expect(dialogs()).toHaveLength(0)
+    expect(duplicateKeyWarnings()).toEqual([])
+  })
+
+  it.each([
+    ["đổi giá", "Đổi giá Phở gà", "Giá món (đồng)", "50.000", "/31/price", { price: 50000 }],
+    ["đổi danh mục", "Đổi danh mục Phở gà", "Danh mục", "2", "/31/category", { categoryId: 2, categoryName: "Đồ uống" }],
+  ])("mở rồi đóng hộp danh mục, sau đó %s: không còn hộp thoại nào", async (_name, opener, label, value, path, change) => {
+    const saved = { ...PHO, ...change, version: 3 }
+    const { mock } = await renderMerchant(LIST, [menu, on("PUT", path, ok(saved)), list((_r, nth) => (nth === 1 ? reply([PHO]) : never()))])
+    await openAndCloseCategories()
+    await click(button(opener))
+    expect(dialogs()).toHaveLength(1)
+    type(dialog().getByLabelText(label), value)
+    await click(dialog().getByRole("button", { name: "Lưu" }))
+    expect(bodies(mock)).toHaveLength(1)
+    expect(dialogs()).toHaveLength(0)
+    expect(duplicateKeyWarnings()).toEqual([])
+  })
+
+  it("mở hộp thoại của món trước, rồi mở và đóng hộp danh mục: không còn hộp thoại nào", async () => {
+    await renderMerchant(LIST, [menu, list(reply([PHO]))])
+    await click(button("Đổi giá Phở gà"))
+    expect(dialogs()).toHaveLength(1)
+    await click(dialog().getByRole("button", { name: "Hủy" }))
+    expect(dialogs()).toHaveLength(0)
+    await openAndCloseCategories()
+    expect(duplicateKeyWarnings()).toEqual([])
   })
 })
