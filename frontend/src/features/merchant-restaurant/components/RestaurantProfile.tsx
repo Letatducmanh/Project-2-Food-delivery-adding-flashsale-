@@ -185,7 +185,7 @@ export function RestaurantProfile({ restaurant }: { restaurant: RestaurantView }
   return (
     <section className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
-        <h1 className="text-2xl leading-8 font-semibold">Hồ sơ quán</h1>
+        <h1 className="text-3xl leading-9 font-bold tracking-tight">Hồ sơ quán</h1>
         <StatusBadge domain="approval" value={restaurant.approvalStatus} />
       </div>
       {notice ? <NoticeAlert notice={notice} onClose={() => setNotice(null)} ref={noticeRef} /> : null}

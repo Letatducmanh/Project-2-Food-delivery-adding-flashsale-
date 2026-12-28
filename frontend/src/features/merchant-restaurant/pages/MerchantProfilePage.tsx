@@ -39,7 +39,7 @@ export function MerchantProfilePage() {
 function Frame({ children }: { children: ReactNode }) {
   return (
     <section className="flex flex-col gap-6">
-      <h1 className="text-2xl leading-8 font-semibold">Hồ sơ quán</h1>
+      <h1 className="text-3xl leading-9 font-bold tracking-tight">Hồ sơ quán</h1>
       {children}
     </section>
   )

@@ -63,7 +63,7 @@ export function SubmitProfileForm() {
   return (
     <section className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl leading-8 font-semibold">Khai hồ sơ quán</h1>
+        <h1 className="text-3xl leading-9 font-bold tracking-tight">Khai hồ sơ quán</h1>
         <p className="text-base leading-6 text-foreground-muted">
           Quản trị viên duyệt hồ sơ xong thì bạn mới thêm món và nhận đơn được.
         </p>
