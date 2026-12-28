@@ -186,7 +186,7 @@ describe("quay lại sau đăng nhập: chỉ khi canAccess, ngược lại vào
   it("đích cụ thể khớp bảng", () => {
     expect(resolveAfterLogin({ pathname: "/nha-hang/ho-so" }, ["MERCHANT"])).toBe("/nha-hang/ho-so")
     expect(resolveAfterLogin({ pathname: "/quan-tri/tong-quan" }, ["CUSTOMER"])).toBe("/")
-    expect(resolveAfterLogin({ pathname: "/nha-hang/ho-so" }, ["ADMIN"])).toBe("/quan-tri/tong-quan")
+    expect(resolveAfterLogin({ pathname: "/nha-hang/ho-so" }, ["ADMIN"])).toBe("/quan-tri/nha-hang")
     expect(resolveAfterLogin(undefined, [])).toBe("/")
   })
 })

@@ -33,6 +33,8 @@ export type CommerceContext =
   // 017: hồ sơ quán (004 restaurant-api.md, 007 merchant-media-api.md); logo và ảnh bìa có giới hạn dung lượng riêng.
   | "merchantProfile"
   | "merchantProfileImage"
+  // 018: quản trị viên duyệt nhà hàng (004 restaurant-api.md mục 9 đến 16).
+  | "adminRestaurant"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -97,6 +99,9 @@ const KNOWN_CODES = new Set([
   "DOCUMENTS_REJECTED",
   "DOCUMENT_NOT_FOUND",
   "DOCUMENT_FILE_MISSING",
+  // 018: restaurant-service, quản trị viên duyệt
+  "ALREADY_PROCESSED",
+  "DOCUMENTS_NOT_APPROVED",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -303,7 +308,7 @@ export function orderMovedMessage(status: OrderStatus | undefined): string {
   return `Đơn đã ở trạng thái "${getStatusInfo("order", status).label}".`
 }
 
-/** Mất mạng và hết giờ chờ của mọi thao tác ở khu chủ quán. */
+/** Mất mạng và hết giờ chờ của mọi thao tác ở khu chủ quán và khu quản trị. */
 function merchantTransportMessage(error: ApiError): string | undefined {
   if (error.kind === "network") return "Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại."
   if (error.kind === "timeout") return "Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả."
@@ -419,6 +424,30 @@ function merchantProfileMessage(error: ApiError, upload: UploadRule): string | u
   }
 }
 
+/** Người khác vừa xử lý; dùng cả khi máy chủ báo lẫn khi trang tự thấy lúc tải lại. */
+export const ADMIN_ALREADY_PROCESSED = "Việc này vừa được xử lý ở nơi khác. Đã tải lại trạng thái mới nhất."
+
+function adminRestaurantMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "ALREADY_PROCESSED":
+      return ADMIN_ALREADY_PROCESSED
+    case "RESTAURANT_STATE_INVALID":
+      return "Hồ sơ đang bị từ chối. Chờ chủ quán gửi lại rồi mới xử lý giấy được."
+    case "DOCUMENTS_NOT_APPROVED":
+      return "Còn giấy chưa được duyệt nên chưa duyệt được hồ sơ."
+    case "RESTAURANT_NOT_FOUND":
+      return "Không tìm thấy quán này."
+    case "DOCUMENT_NOT_FOUND":
+      return "Không tìm thấy giấy này."
+    case "DOCUMENT_FILE_MISSING":
+      return "Không đọc được tệp này."
+    case "VALIDATION_ERROR":
+      return fieldMessage(error, "reason")
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -490,6 +519,9 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "merchantProfileImage":
       message = merchantProfileMessage(error, IMAGE_UPLOAD)
+      break
+    case "adminRestaurant":
+      message = adminRestaurantMessage(error)
       break
   }
   if (message === undefined) {

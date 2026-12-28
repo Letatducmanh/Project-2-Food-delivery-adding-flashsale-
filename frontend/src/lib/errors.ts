@@ -34,6 +34,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Bấm lại đúng thao tác đó là đủ: mất mạng, hết giờ chờ, bấm quá nhanh, máy chủ bận. */
+export function isTransient({ kind, status }: ApiError): boolean {
+  return kind !== "http" || status === undefined || status === 429 || status >= 500
+}
+
 export interface MessageInput {
   kind: "network" | "timeout" | "http"
   status?: number

@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
 import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"
 import { Pagination } from "@/components/Pagination"
+import { TabButton } from "@/components/TabButton"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { ActionNotice } from "@/features/merchant-orders/actionNotice"
@@ -21,7 +22,6 @@ import { RestaurantGate } from "@/features/merchant-restaurant/components/Restau
 import { useMyRestaurant } from "@/features/merchant-restaurant/hooks/useMyRestaurant"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
 import { normalizeAxiosError } from "@/lib/errors"
-import { cn } from "@/lib/utils"
 
 /**
  * `/nha-hang/don-hang` (017): đơn chờ xác nhận và đơn đang xử lý. Thẻ và trang nằm trên địa chỉ.
@@ -178,22 +178,6 @@ function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) 
       onRetry={onRetry}
       className="max-w-md items-center py-10 text-center"
     />
-  )
-}
-
-function TabButton({ label, count, active, onClick }: { label: string; count?: number; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "flex h-10 items-center rounded-full border px-4 text-base leading-6 font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        active ? "border-action bg-action text-on-action" : "border-border bg-surface text-foreground hover:bg-background"
-      )}
-    >
-      {count === undefined ? label : `${label} (${count})`}
-    </button>
   )
 }
 
