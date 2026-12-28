@@ -105,17 +105,17 @@ Khung `AdminLayout`. Tiền tố `/quan-tri`.
 
 | Đường dẫn | Trang | UC |
 | --- | --- | --- |
-| `/quan-tri/tong-quan` | Dashboard thống kê (Should) | UC38 |
-| `/quan-tri/nguoi-dung` | Danh sách người dùng, khóa/mở khóa | UC30 |
-| `/quan-tri/nha-hang` | Hàng chờ duyệt nhà hàng, xem giấy tờ, duyệt hoặc từ chối kèm lý do | UC31 |
-| `/quan-tri/mon-an` | Hàng chờ duyệt món, từ chối, gỡ món vi phạm | UC32 |
-| `/quan-tri/loai-hinh` | Quản lý loại hình quán (Could) | UC33 |
-| `/quan-tri/flash-sale` | Tạo, sửa, hủy phiên; danh sách đăng ký theo phiên: duyệt, từ chối, **gỡ món khỏi phiên** | UC34, UC35 |
-| `/quan-tri/danh-gia` | Ẩn đánh giá vi phạm (Could) | UC36 |
-| `/quan-tri/don-hang` | Giám sát đơn toàn hệ thống, lọc theo trạng thái (Should) | UC37 |
-| `/quan-tri/tai-khoan` | Hồ sơ, đổi mật khẩu | UC10 |
+| `/quan-tri/nha-hang` | Hàng chờ: hồ sơ mới và giấy mới của quán đã duyệt | UC31 |
+| `/quan-tri/nha-hang/:id` | Chi tiết hồ sơ: xem giấy tờ, duyệt hoặc từ chối từng giấy và cả hồ sơ, từ chối phải kèm lý do | UC31 |
+| `/quan-tri/mon-an` | Món chờ duyệt; món theo quán, lọc theo trạng thái, gỡ món vi phạm | UC32 |
+| `/quan-tri/mon-an/:id` | Chi tiết món: duyệt, từ chối, gỡ món | UC32 |
+| `/quan-tri/flash-sale` | Danh sách phiên; tạo, sửa, hủy phiên | UC34 |
+| `/quan-tri/flash-sale/:id` | Đăng ký của một phiên: duyệt, từ chối | UC35 |
+| `/quan-tri/hoan-tien` | Lệnh hoàn tiền theo trạng thái; chạy lại lệnh chưa hoàn được | UC40.2 |
 
-Admin đăng nhập cùng trang `/dang-nhap`; sau khi đăng nhập hệ thống chuyển theo vai trò (khách → `/`, Merchant → `/nha-hang/ho-so`, Admin → `/quan-tri/tong-quan`).
+Không làm trang tổng quan, người dùng, loại hình quán, đánh giá, đơn hàng và tài khoản, vì ngoài phạm vi đã cắt hoặc backend chưa có.
+
+Admin đăng nhập cùng trang `/dang-nhap`; sau khi đăng nhập hệ thống chuyển theo vai trò (khách → `/`, Merchant → `/nha-hang/don-hang`, Admin → `/quan-tri/nha-hang`).
 
 ## 3. Bố cục khung trang
 

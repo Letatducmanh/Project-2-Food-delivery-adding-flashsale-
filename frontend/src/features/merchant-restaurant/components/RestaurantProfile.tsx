@@ -12,15 +12,12 @@ import { useFocusAfterUnlock } from "@/features/merchant-restaurant/hooks/useFor
 import { useRestaurantWriter, type WriteOutcome } from "@/features/merchant-restaurant/hooks/useRestaurantWriter"
 import { adminReplied, canEditProfile, documentAction, DOCUMENT_LABELS, IMAGE_LABELS } from "@/features/merchant-restaurant/profileRules"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
-import type { ApiError } from "@/lib/errors"
+import { isTransient } from "@/lib/errors"
 import { formatFileSize } from "@/lib/uploadFile"
 
 type EditForm = "info" | "description"
 type Write = EditForm | ImageSlot | "dialog"
 type DialogRequest = { kind: "delete-image"; slot: ImageSlot } | { kind: "document"; type: DocumentType; file: File } | { kind: "resubmit" }
-
-/** Bấm lại đúng thao tác đó là đủ: mất mạng, hết giờ chờ, máy chủ bận. */
-const isTransient = ({ kind, status }: ApiError) => kind !== "http" || status === undefined || status === 429 || status >= 500
 
 function describeDialog(
   request: DialogRequest,

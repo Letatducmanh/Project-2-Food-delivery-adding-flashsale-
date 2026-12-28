@@ -5,7 +5,13 @@ import { RequireRole } from "@/app/guards/RequireRole"
 import { NotFoundPage } from "@/app/pages/NotFoundPage"
 import { RouteErrorPage } from "@/app/pages/RouteErrorPage"
 import { PageSkeleton } from "@/components/PageSkeleton"
-import { AdminOverviewPlaceholder } from "@/features/auth/pages/AdminOverviewPlaceholder"
+import { AdminDishesPage } from "@/features/admin-dishes/pages/AdminDishesPage"
+import { AdminDishPage } from "@/features/admin-dishes/pages/AdminDishPage"
+import { AdminSessionPage } from "@/features/admin-flash-sale/pages/AdminSessionPage"
+import { AdminSessionsPage } from "@/features/admin-flash-sale/pages/AdminSessionsPage"
+import { AdminRefundsPage } from "@/features/admin-refunds/pages/AdminRefundsPage"
+import { AdminRestaurantPage } from "@/features/admin-restaurants/pages/AdminRestaurantPage"
+import { AdminRestaurantsPage } from "@/features/admin-restaurants/pages/AdminRestaurantsPage"
 import { LoginPage } from "@/features/auth/pages/LoginPage"
 import { RegisterPartnerPage } from "@/features/auth/pages/RegisterPartnerPage"
 import { RegisterCustomerPage } from "@/features/auth/pages/RegisterCustomerPage"
@@ -122,7 +128,7 @@ const routes: RouteObject[] = [
           },
         ],
       },
-      // Khu quản trị.
+      // Khu quản trị (018): duyệt nhà hàng và giấy tờ. `tong-quan` là đường cũ của trang giữ chỗ.
       {
         path: "quan-tri",
         element: <RequireAuth />,
@@ -133,7 +139,15 @@ const routes: RouteObject[] = [
               {
                 Component: AdminLayout,
                 children: [
-                  { path: "tong-quan", Component: AdminOverviewPlaceholder },
+                  { index: true, element: <Navigate to="/quan-tri/nha-hang" replace /> },
+                  { path: "tong-quan", element: <Navigate to="/quan-tri/nha-hang" replace /> },
+                  { path: "nha-hang", Component: AdminRestaurantsPage },
+                  { path: "nha-hang/:id", Component: AdminRestaurantPage },
+                  { path: "mon-an", Component: AdminDishesPage },
+                  { path: "mon-an/:id", Component: AdminDishPage },
+                  { path: "flash-sale", Component: AdminSessionsPage },
+                  { path: "flash-sale/:id", Component: AdminSessionPage },
+                  { path: "hoan-tien", Component: AdminRefundsPage },
                   { path: "*", Component: NotFoundPage },
                 ],
               },

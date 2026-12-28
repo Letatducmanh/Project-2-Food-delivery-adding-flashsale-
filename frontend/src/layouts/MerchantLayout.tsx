@@ -1,5 +1,5 @@
 import { CircleAlert, X } from "lucide-react"
-import { NavLink, Outlet } from "react-router"
+import { Outlet } from "react-router"
 import { Logo } from "@/components/brand/Logo"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -9,8 +9,8 @@ import { OperatingSwitch } from "@/features/merchant-restaurant/components/Opera
 import { useMyRestaurant } from "@/features/merchant-restaurant/hooks/useMyRestaurant"
 import { useSetOperatingStatus } from "@/features/merchant-restaurant/hooks/useSetOperatingStatus"
 import { commerceErrorMessage } from "@/lib/commerceErrors"
+import { HeaderNavLink } from "@/layouts/HeaderNavLink"
 import { normalizeAxiosError } from "@/lib/errors"
-import { cn } from "@/lib/utils"
 
 /** Mục điều hướng theo thứ tự hiện. Chỉ thêm mục khi trang đã có. */
 const NAV_ITEMS = [
@@ -36,18 +36,9 @@ export function MerchantLayout() {
           <Logo to="/nha-hang/don-hang" size="lg" />
           <nav aria-label="Khu chủ quán" className="flex flex-1 items-stretch gap-6 self-stretch">
             {NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  cn(
-                    "-mb-px inline-flex items-center border-b-2 pt-0.5 text-base leading-6 font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    isActive ? "border-action text-action" : "border-transparent text-foreground-muted hover:text-foreground"
-                  )
-                }
-              >
+              <HeaderNavLink key={item.to} to={item.to}>
                 {item.label}
-              </NavLink>
+              </HeaderNavLink>
             ))}
           </nav>
           <OperatingSwitch pending={operating.isPending} onChange={(status) => operating.mutate(status)} />

@@ -45,7 +45,7 @@ describe("resolveAfterLogin", () => {
   })
 
   it("không có from → khu mặc định", () => {
-    expect(resolveAfterLogin(undefined, ["ADMIN"])).toBe("/quan-tri/tong-quan")
+    expect(resolveAfterLogin(undefined, ["ADMIN"])).toBe("/quan-tri/nha-hang")
     expect(resolveAfterLogin(null, ["MERCHANT"])).toBe("/nha-hang/don-hang")
     expect(resolveAfterLogin(undefined, ["CUSTOMER"])).toBe("/")
   })
@@ -53,7 +53,7 @@ describe("resolveAfterLogin", () => {
   it("from ngoài tên miền hoặc độc hại → khu mặc định", () => {
     expect(resolveAfterLogin("//evil.com", ["CUSTOMER"])).toBe("/")
     expect(resolveAfterLogin("https://evil.com", ["MERCHANT"])).toBe("/nha-hang/don-hang")
-    expect(resolveAfterLogin("/\\evil", ["ADMIN"])).toBe("/quan-tri/tong-quan")
+    expect(resolveAfterLogin("/\\evil", ["ADMIN"])).toBe("/quan-tri/nha-hang")
     expect(resolveAfterLogin("javascript:alert(1)", ["CUSTOMER"])).toBe("/")
     expect(resolveAfterLogin({ pathname: "//evil.com", search: "", hash: "" }, ["CUSTOMER"])).toBe("/")
   })
@@ -61,7 +61,7 @@ describe("resolveAfterLogin", () => {
   it("from là trang cần vai trò mà người dùng không có → khu mặc định", () => {
     expect(resolveAfterLogin({ pathname: "/quan-tri/tong-quan", search: "", hash: "" }, ["CUSTOMER"])).toBe("/")
     expect(resolveAfterLogin("/quan-tri/tong-quan", ["MERCHANT"])).toBe("/nha-hang/don-hang")
-    expect(resolveAfterLogin("/nha-hang/ho-so", ["ADMIN"])).toBe("/quan-tri/tong-quan")
+    expect(resolveAfterLogin("/nha-hang/ho-so", ["ADMIN"])).toBe("/quan-tri/nha-hang")
   })
 
   it("không quay lại trang xác thực", () => {

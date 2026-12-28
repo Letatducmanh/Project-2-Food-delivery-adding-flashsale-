@@ -119,6 +119,14 @@ export const MERCHANT_CANCEL_REASON_LABELS: Record<string, string> = {
   PAYMENT_TIMEOUT: "Khách quá hạn thanh toán",
 }
 
+/** Lý do hoàn tiền (refunds.reason), nhìn từ phía quản trị viên (018): chữ thường, không phải huy hiệu. */
+export const REFUND_REASON_LABELS: Record<string, string> = {
+  CUSTOMER_CANCELLED: "Khách hủy đơn",
+  RESTAURANT_REJECTED: "Quán từ chối đơn",
+  CONFIRMATION_TIMEOUT: "Quán không xác nhận kịp",
+  LATE_PAYMENT: "Tiền về sau khi đơn đã hủy",
+}
+
 /** Giá trị lạ: hiển thị nguyên chuỗi với tông trung tính, không báo lỗi. */
 export function getStatusInfo(domain: StatusDomain, value: string): StatusInfo {
   return STATUS_MAP[domain][value] ?? { label: value, tone: "neutral" }

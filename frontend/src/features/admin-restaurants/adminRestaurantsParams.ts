@@ -1,0 +1,46 @@
+import { pathOnly } from "@/features/auth/roles"
+import { parseAdminId, parsePageParam } from "@/features/admin-shared/adminParams"
+
+// Địa chỉ của khu duyệt nhà hàng. Hàm thuần; giá trị sai → mặc định.
+
+export type AdminRestaurantsTab = "profiles" | "documents"
+
+export interface AdminRestaurantsParams {
+  tab: AdminRestaurantsTab
+  /** Tính từ 1 (API tính từ 0). */
+  page: number
+}
+
+const BASE = "/quan-tri/nha-hang"
+const DOCUMENTS_SLUG = "giay-moi"
+
+export function parseAdminRestaurantsParams(search: URLSearchParams): AdminRestaurantsParams {
+  return {
+    tab: search.get("the") === DOCUMENTS_SLUG ? "documents" : "profiles",
+    page: parsePageParam(search.get("trang")),
+  }
+}
+
+function withPlace(path: string, tab: AdminRestaurantsTab, page: number): string {
+  const search = new URLSearchParams()
+  if (tab === "documents") search.set("the", DOCUMENTS_SLUG)
+  if (page > 1) search.set("trang", String(page))
+  const query = search.toString()
+  return query ? `${path}?${query}` : path
+}
+
+/** Đường tới một thẻ và trang; bỏ giá trị mặc định. */
+export function adminRestaurantsPath(tab: AdminRestaurantsTab, page = 1): string {
+  return withPlace(BASE, tab, page)
+}
+
+/** `tab`, `page`: chỗ đang đứng ở danh sách, để từ trang chi tiết quay về đúng chỗ. */
+export function adminRestaurantPath(id: number, tab: AdminRestaurantsTab = "profiles", page = 1): string {
+  return withPlace(`${BASE}/${id}`, tab, page)
+}
+
+export function isAdminRestaurantsList(pathname: string): boolean {
+  return pathOnly(pathname) === BASE
+}
+
+export { parseAdminId as parseAdminRestaurantId }

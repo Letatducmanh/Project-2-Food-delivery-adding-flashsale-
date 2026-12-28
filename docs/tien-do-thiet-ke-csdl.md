@@ -1313,3 +1313,26 @@ Làm bằng prompt trực tiếp, không qua Spec Kit, chia bốn lượt. Số 
 - Hai tab cùng sửa hồ sơ quán: sau `STALE_VERSION`, lần lưu kế tiếp ghi đè thay đổi của tab kia mà trang không chỉ ra ô nào đã đổi.
 - Các trường hợp chưa thử trên hệ thống thật được liệt kê ở mục 5 của `ket-qua.md`.
 - Quán thử id 206 (tài khoản `chu.thu017`) còn trong hệ thống, đang tạm ngưng nhận đơn; dọn bằng `scripts/clean-test-data.ps1`.
+
+## 30. Tính năng 018-giao-dien-admin: giao diện quản trị viên (2026-12-28)
+
+Làm bằng prompt trực tiếp, không qua Spec Kit, chia ba lượt. Số liệu, ảnh và hạn chế: `docs/018-giao-dien-admin/ket-qua.md`.
+
+### 30.1 Đã làm
+
+- Khu `/quan-tri` cho quản trị viên: duyệt hồ sơ quán và giấy tờ, duyệt và gỡ món, tạo, sửa, hủy phiên Flash Sale, duyệt món đăng ký, chạy lại lệnh hoàn tiền. Thanh trên có số việc chờ.
+- Trang hỏi lại mỗi 15 giây và ngừng khi tab ẩn. Quyết định không hoàn tác được đều hỏi lại. Thao tác ghi không tự gửi lại.
+- Giờ phiên Flash Sale luôn nhập và hiện theo giờ Việt Nam. Kết quả chạy lại hoàn tiền đọc từ `status`, vì API trả `200` cả khi cổng từ chối.
+- Backend, migration, Gateway và `docker-compose.yml` không đổi; không thêm gói npm, không thêm màu.
+- Cập nhật mục 2.3 của `docs/frontend-quy-luat-giao-dien.md` theo các trang đã làm.
+- Kiểm thử: 2538 test frontend, 144 tệp; lint sạch, build thành công. Cả ba lượt đã thử trên hệ thống thật, không tìm thấy lỗi phải sửa mã.
+
+### 30.2 Còn mở
+
+- Backend chưa có cho quản trị viên: quản lý người dùng, giám sát đơn, thống kê, quản lý loại hình quán, ẩn đánh giá, gỡ món khỏi phiên, đọc một phiên theo mã, danh sách mọi quán.
+- API duyệt món không nhận phiên bản: quản trị viên có thể duyệt nội dung vừa gửi lại mà chưa xem.
+- Hai tab cùng sửa một phiên: sau `VERSION_CONFLICT`, lần lưu kế tiếp ghi đè thay đổi của tab kia.
+- Gỡ món không tự hủy đăng ký Flash Sale của món đó.
+- Hoàn tiền chưa thử với sandbox VNPay. Các trường hợp khác chưa thử được liệt kê ở mục 5 của `ket-qua.md`.
+- Quán thử id 207 (tài khoản `chu.thu018`, `khach.thu018`) còn trong hệ thống, đang tạm ngưng nhận đơn; dọn bằng `scripts/clean-test-data.ps1`.
+- Hai tài khoản trống id 358 và 359 (đăng ký nhầm email lúc thử) script trên không nhận ra; phải dọn riêng.

@@ -88,8 +88,8 @@ function ConfirmDialogBody({
   return (
     <>
       <AlertDialogHeader>
-        <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
+        <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
       </AlertDialogHeader>
       {mode !== "none" ? (
         <div className="flex flex-col gap-2">
