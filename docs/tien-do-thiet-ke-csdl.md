@@ -1304,7 +1304,7 @@ Làm bằng prompt trực tiếp, không qua Spec Kit, chia bốn lượt. Số 
 - Trang hỏi lại định kỳ (đơn hàng 5 giây, các trang khác 15 giây) và ngừng khi tab ẩn. Thao tác ghi không tự gửi lại. Gặp `STALE_VERSION` thì giữ nội dung đang nhập và tải lại dữ liệu.
 - Sửa lỗi dùng chung của frontend: thao tác ghi bị treo khi ngoại tuyến; token không được làm mới khi tải ảnh hoặc giấy tờ.
 - Backend, migration, Gateway và `docker-compose.yml` không đổi; không thêm gói npm, không thêm màu.
-- @@CHAY_DU2@@ Cả bốn lượt đã thử trên hệ thống thật.
+- Kiểm thử: 1953 test frontend, 115 tệp; lint sạch, build thành công. Chạy đủ bộ hai lần: lần đầu đỏ một ca chập chờn có từ trước (`useOrderDetail.test.tsx`, chưa sửa), lần hai đạt hết. Cả bốn lượt đã thử trên hệ thống thật.
 
 ### 29.2 Còn mở
 

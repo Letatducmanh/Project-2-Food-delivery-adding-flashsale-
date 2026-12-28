@@ -42,7 +42,7 @@ Mốc trước 017: 1110 test, 73 tệp.
 | 3. Món ăn, danh mục | 1734, 107 tệp | Ảnh tải lên nguyên vẹn từng byte, có ảnh 4,9 MB; `STALE_VERSION` hai tab; token hết hạn khi gửi ảnh: `401`, làm mới, `201`; 180 yêu cầu ảnh có đăng nhập, không có `429` |
 | 4. Hồ sơ quán | 1953, 115 tệp | Khai hồ sơ với hai PDF hơn 9 MB, bị từ chối, sửa, gửi duyệt lại, được duyệt; `STALE_VERSION` hai tab; giấy mới bị từ chối; token hết hạn khi tải giấy: `401`, làm mới, `200` |
 
-@@CHAY_DU@@
+Kết quả cuối, sau khi tắt hệ thống: lint sạch, build thành công (có cảnh báo gói JavaScript 983 kB). Chạy đủ bộ test hai lần, không sửa gì ở giữa: lần đầu 1952 trên 1953 đạt, lần hai đạt cả 1953. Ca đỏ ở lần đầu là "đơn PENDING_CONFIRMATION: gọi lại sau 5 giây" trong `useOrderDetail.test.tsx`, có từ tính năng 009 và **đỏ chập chờn, chưa sửa**. Tệp này còn dùng `shouldAdvanceTime`, nhiều khả năng cùng nguyên nhân với hai tệp test chập chờn nêu bên dưới.
 
 Lượt 4 thử trên hệ thống thật bằng một tài khoản và một quán lập riêng (id 206), đủ các bước sau:
 
