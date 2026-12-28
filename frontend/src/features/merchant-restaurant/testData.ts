@@ -1,4 +1,4 @@
-import type { RestaurantView } from "@/features/merchant-restaurant/api/types"
+import type { DocumentView, RestaurantView } from "@/features/merchant-restaurant/api/types"
 
 // Dữ liệu dựng test (không dùng trong mã chạy thật).
 export function restaurantView(overrides: Partial<RestaurantView> = {}): RestaurantView {
@@ -20,6 +20,26 @@ export function restaurantView(overrides: Partial<RestaurantView> = {}): Restaur
     submittedAt: "2026-11-21T09:00:00Z",
     cuisines: [],
     documents: [],
+    description: null,
+    hasLogo: false,
+    hasCover: false,
+    ...overrides,
+  }
+}
+
+/** Giấy phép kinh doanh đã duyệt. */
+export function documentView(id: number, overrides: Partial<DocumentView> = {}): DocumentView {
+  return {
+    id,
+    docType: "BUSINESS_LICENSE",
+    fileName: `giay-${id}.pdf`,
+    contentType: "application/pdf",
+    fileSizeBytes: 348_160,
+    status: "APPROVED",
+    reviewNote: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    uploadedAt: "2026-11-21T09:00:00Z",
     ...overrides,
   }
 }

@@ -12,13 +12,14 @@ import { RegisterDishPage } from "@/features/merchant-flash-sale/pages/RegisterD
 import { MerchantOrderPage } from "@/features/merchant-orders/pages/MerchantOrderPage"
 import { MerchantOrdersPage } from "@/features/merchant-orders/pages/MerchantOrdersPage"
 import type { MerchantOrderSummary } from "@/features/merchant-orders/api/types"
+import { MerchantProfilePage } from "@/features/merchant-restaurant/pages/MerchantProfilePage"
 import { restaurantView } from "@/features/merchant-restaurant/testData"
 import { MerchantLayout } from "@/layouts/MerchantLayout"
 import { http, installAuthInterceptors } from "@/lib/http"
 import { createQueryClient } from "@/lib/queryClient"
 import { createMockAdapter, type MockAdapter, type Reply, type Scenario } from "@/test/mockAdapter"
 
-/** Dựng khu chủ quán (khung thật, hai trang đơn, ba trang món ăn, hai trang Flash Sale) trên adapter giả, cho test của tính năng 017. */
+/** Dựng khu chủ quán (khung thật, hai trang đơn, ba trang món ăn, hai trang Flash Sale, trang hồ sơ) trên adapter giả, cho test của tính năng 017. */
 
 export const PENDING_URL = "/api/order-service/merchant/orders/pending"
 export const IN_PROGRESS_URL = "/api/order-service/merchant/orders/in-progress"
@@ -28,6 +29,8 @@ export const REGISTRATIONS_URL = "/api/flashsale-service/merchant/items"
 export const PUBLIC_SESSIONS_URL = "/api/flashsale-service/sessions"
 export const DISHES_URL = "/api/restaurant-service/restaurants/me/dishes"
 export const CATEGORIES_URL = "/api/restaurant-service/restaurants/me/menu-categories"
+export const CUISINES_URL = "/api/restaurant-service/cuisine-types"
+export const CUISINE_TYPES = ["Cơm", "Bún, phở, mì", "Đồ uống", "Món chay"].map((name, index) => ({ id: index + 1, name, slug: `loai-${index + 1}`, displayOrder: index + 1 }))
 /** Ảnh món có đăng nhập, mọi mã. */
 export const privateImageUrl = () => /\/restaurants\/me\/dishes\/\d+\/image$/
 export const orderUrl = (id: number) => `/api/order-service/merchant/orders/${id}`
@@ -115,6 +118,8 @@ export async function renderMerchant(entry: string, scenarios: Scenario[] = []):
     { method: "GET", url: PUBLIC_SESSIONS_URL, respond: ok({ serverTime: "2026-12-28T05:00:00Z", sessions: [] }) },
     { method: "GET", url: DISHES_URL, respond: page([]) },
     { method: "GET", url: CATEGORIES_URL, respond: ok([]) },
+    { method: "GET", url: CUISINES_URL, respond: ok(CUISINE_TYPES) },
+    { method: "GET", url: /\/restaurants\/me\/(logo|cover)$/, respond: () => ok(new Blob(["anh"], { type: "image/png" })) },
     { method: "GET", url: privateImageUrl(), respond: () => ok(new Blob(["anh"], { type: "image/jpeg" })) },
   ])
   const requests: Harness["requests"] = []
@@ -138,7 +143,7 @@ export async function renderMerchant(entry: string, scenarios: Scenario[] = []):
           { path: "mon-an/:id/sua", element: <EditDishPage /> },
           { path: "flash-sale", element: <MerchantFlashSalePage /> },
           { path: "flash-sale/dang-ky/:sessionId", element: <RegisterDishPage /> },
-          { path: "ho-so", element: <p>TRANG HỒ SƠ</p> },
+          { path: "ho-so", element: <MerchantProfilePage /> },
         ],
       },
     ],

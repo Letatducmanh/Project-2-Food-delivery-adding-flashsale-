@@ -3,6 +3,7 @@ import { currentRestaurantSchema } from "@/features/cart/api/types"
 import { currentStatusSchema, type OrderStatus } from "@/features/orders/api/types"
 import { messageFor, type ApiError } from "@/lib/errors"
 import { getStatusInfo } from "@/lib/status"
+import { DOCUMENT_UPLOAD, IMAGE_UPLOAD, type UploadRule } from "@/lib/uploadFile"
 
 /**
  * Ánh xạ mã lỗi của 006, 008 sang câu tiếng Việt theo ngữ cảnh (specs/009-giao-dien-dat-hang-cod/research.md D104,
@@ -29,6 +30,9 @@ export type CommerceContext =
   // 017: món và danh mục của quán (005 menu-api.md).
   | "merchantDish"
   | "merchantCategory"
+  // 017: hồ sơ quán (004 restaurant-api.md, 007 merchant-media-api.md); logo và ảnh bìa có giới hạn dung lượng riêng.
+  | "merchantProfile"
+  | "merchantProfileImage"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -86,6 +90,13 @@ const KNOWN_CODES = new Set([
   "CATEGORY_NAME_TAKEN",
   "CATEGORY_NOT_FOUND",
   "CATEGORY_LIST_CHANGED",
+  // 017: restaurant-service, hồ sơ quán
+  "RESTAURANT_ALREADY_EXISTS",
+  "RESTAURANT_LOCKED",
+  "DOCUMENT_LOCKED",
+  "DOCUMENTS_REJECTED",
+  "DOCUMENT_NOT_FOUND",
+  "DOCUMENT_FILE_MISSING",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -381,6 +392,33 @@ function merchantCategoryMessage(error: ApiError): string | undefined {
   }
 }
 
+function merchantProfileMessage(error: ApiError, upload: UploadRule): string | undefined {
+  switch (error.code) {
+    case "STALE_VERSION":
+      return "Hồ sơ vừa thay đổi ở nơi khác. Kiểm tra lại rồi thử lần nữa."
+    case "RESTAURANT_LOCKED":
+      return "Hồ sơ đang chờ duyệt nên chưa sửa được."
+    case "RESTAURANT_STATE_INVALID":
+      return "Hồ sơ vừa đổi trạng thái."
+    case "RESTAURANT_NOT_FOUND":
+      return "Bạn chưa khai hồ sơ quán."
+    case "DOCUMENT_LOCKED":
+      return "Giấy này đã được duyệt, không cần nộp lại."
+    case "DOCUMENTS_REJECTED":
+      return "Còn giấy bị từ chối. Thay giấy rồi gửi lại."
+    case "DOCUMENT_NOT_FOUND":
+      return "Không tìm thấy giấy này."
+    case "DOCUMENT_FILE_MISSING":
+      return "Không đọc được tệp này."
+    case "PAYLOAD_TOO_LARGE":
+      return upload.tooLarge
+    case "VALIDATION_ERROR":
+      return fieldMessage(error)
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -446,6 +484,12 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "merchantCategory":
       message = merchantCategoryMessage(error)
+      break
+    case "merchantProfile":
+      message = merchantProfileMessage(error, DOCUMENT_UPLOAD)
+      break
+    case "merchantProfileImage":
+      message = merchantProfileMessage(error, IMAGE_UPLOAD)
       break
   }
   if (message === undefined) {

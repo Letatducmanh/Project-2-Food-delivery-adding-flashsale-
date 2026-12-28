@@ -9,7 +9,6 @@ import { AdminOverviewPlaceholder } from "@/features/auth/pages/AdminOverviewPla
 import { LoginPage } from "@/features/auth/pages/LoginPage"
 import { RegisterPartnerPage } from "@/features/auth/pages/RegisterPartnerPage"
 import { RegisterCustomerPage } from "@/features/auth/pages/RegisterCustomerPage"
-import { MerchantProfilePlaceholder } from "@/features/auth/pages/MerchantProfilePlaceholder"
 import { CartPage } from "@/features/cart/pages/CartPage"
 import { FlashSalePage } from "@/features/flash-sale/pages/FlashSalePage"
 import { PurchasePage } from "@/features/flash-sale/pages/PurchasePage"
@@ -21,6 +20,7 @@ import { MerchantFlashSalePage } from "@/features/merchant-flash-sale/pages/Merc
 import { RegisterDishPage } from "@/features/merchant-flash-sale/pages/RegisterDishPage"
 import { MerchantOrderPage } from "@/features/merchant-orders/pages/MerchantOrderPage"
 import { MerchantOrdersPage } from "@/features/merchant-orders/pages/MerchantOrdersPage"
+import { MerchantProfilePage } from "@/features/merchant-restaurant/pages/MerchantProfilePage"
 import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
 import { OrderDetailPage } from "@/features/orders/pages/OrderDetailPage"
 import { OrdersPage } from "@/features/orders/pages/OrdersPage"
@@ -114,7 +114,7 @@ const routes: RouteObject[] = [
                   { path: "mon-an/:id/sua", Component: EditDishPage },
                   { path: "flash-sale", Component: MerchantFlashSalePage },
                   { path: "flash-sale/dang-ky/:sessionId", Component: RegisterDishPage },
-                  { path: "ho-so", Component: MerchantProfilePlaceholder },
+                  { path: "ho-so", Component: MerchantProfilePage },
                   { path: "*", Component: NotFoundPage },
                 ],
               },

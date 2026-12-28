@@ -32,6 +32,7 @@ describe("router: khu chủ quán", () => {
       ["/nha-hang/mon-an", "Món ăn"],
       ["/nha-hang/mon-an/them", "Thêm món"],
       ["/nha-hang/mon-an/31/sua", "Sửa món"],
+      ["/nha-hang/ho-so", "Khai hồ sơ quán"],
     ]) {
       await act(() => router.navigate(path))
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeTruthy()
