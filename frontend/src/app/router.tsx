@@ -7,6 +7,9 @@ import { RouteErrorPage } from "@/app/pages/RouteErrorPage"
 import { PageSkeleton } from "@/components/PageSkeleton"
 import { AdminDishesPage } from "@/features/admin-dishes/pages/AdminDishesPage"
 import { AdminDishPage } from "@/features/admin-dishes/pages/AdminDishPage"
+import { AdminSessionPage } from "@/features/admin-flash-sale/pages/AdminSessionPage"
+import { AdminSessionsPage } from "@/features/admin-flash-sale/pages/AdminSessionsPage"
+import { AdminRefundsPage } from "@/features/admin-refunds/pages/AdminRefundsPage"
 import { AdminRestaurantPage } from "@/features/admin-restaurants/pages/AdminRestaurantPage"
 import { AdminRestaurantsPage } from "@/features/admin-restaurants/pages/AdminRestaurantsPage"
 import { LoginPage } from "@/features/auth/pages/LoginPage"
@@ -142,6 +145,9 @@ const routes: RouteObject[] = [
                   { path: "nha-hang/:id", Component: AdminRestaurantPage },
                   { path: "mon-an", Component: AdminDishesPage },
                   { path: "mon-an/:id", Component: AdminDishPage },
+                  { path: "flash-sale", Component: AdminSessionsPage },
+                  { path: "flash-sale/:id", Component: AdminSessionPage },
+                  { path: "hoan-tien", Component: AdminRefundsPage },
                   { path: "*", Component: NotFoundPage },
                 ],
               },

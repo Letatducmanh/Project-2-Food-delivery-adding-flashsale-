@@ -12,6 +12,8 @@ describe("vệ sinh mã nguồn khu quản trị", () => {
   it("quét đủ thư mục và khung", () => {
     expect(sources.filter(([path]) => path.includes("/admin-restaurants/")).length).toBeGreaterThan(12)
     expect(sources.filter(([path]) => path.includes("/admin-dishes/")).length).toBeGreaterThan(12)
+    expect(sources.filter(([path]) => path.includes("/admin-flash-sale/")).length).toBeGreaterThan(12)
+    expect(sources.filter(([path]) => path.includes("/admin-refunds/")).length).toBeGreaterThan(6)
     expect(sources.filter(([path]) => path.includes("/admin-shared/")).length).toBeGreaterThan(6)
     expect(sources.some(([path]) => path.endsWith("/AdminLayout.tsx"))).toBe(true)
   })

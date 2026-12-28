@@ -1,12 +1,11 @@
-import { ImageWithFallback } from "@/components/ImageWithFallback"
 import { PriceTag } from "@/components/PriceTag"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { sessionWindow } from "@/features/flash-sale/sessionView"
 import type { Registration } from "@/features/merchant-flash-sale/api/types"
 import { registrationNotes, type SessionInfo } from "@/features/merchant-flash-sale/registrationView"
-import { formatDateTime, formatInteger } from "@/lib/format"
-import { gatewayUrl } from "@/lib/imageUrls"
+import { RegisteredDish, RegisteredPortions } from "@/features/merchant-flash-sale/components/RegistrationCells"
+import { formatDateTime } from "@/lib/format"
 
 const COLUMNS = [
   { title: "Món", width: "w-[27%]" },
@@ -46,10 +45,7 @@ export function RegistrationTable({ items, sessions, sessionsPending, busy }: Re
           {items.map((item) => (
             <tr key={item.id} className="border-t border-border">
               <td className={CELL}>
-                <div className="flex items-center gap-3">
-                  <ImageWithFallback src={gatewayUrl(item.imageUrl)} alt={item.dishName} className="size-14 shrink-0 rounded-control" />
-                  <span className="line-clamp-2 min-w-0 text-base leading-6 font-medium break-words">{item.dishName}</span>
-                </div>
+                <RegisteredDish item={item} />
               </td>
               <td className={CELL}>
                 <SessionCell item={item} session={sessions.get(item.sessionId)} pending={sessionsPending} />
@@ -58,8 +54,7 @@ export function RegistrationTable({ items, sessions, sessionsPending, busy }: Re
                 <PriceTag amount={item.salePrice} originalAmount={item.originalPrice} discountPercent={item.discountPercent} size="sm" />
               </td>
               <td className={CELL}>
-                <p className="text-base leading-6 tabular-nums">{formatInteger(item.totalQuantity)} suất</p>
-                <p className={`${SMALL} tabular-nums`}>Tối đa {item.maxPerCustomer} mỗi khách</p>
+                <RegisteredPortions item={item} />
               </td>
               <td className={CELL}>
                 <div className="flex flex-col items-start gap-1">

@@ -5,6 +5,9 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import type { AdminDishView } from "@/features/admin-dishes/api/types"
 import { AdminDishesPage } from "@/features/admin-dishes/pages/AdminDishesPage"
 import { AdminDishPage } from "@/features/admin-dishes/pages/AdminDishPage"
+import { AdminSessionPage } from "@/features/admin-flash-sale/pages/AdminSessionPage"
+import { AdminSessionsPage } from "@/features/admin-flash-sale/pages/AdminSessionsPage"
+import { AdminRefundsPage } from "@/features/admin-refunds/pages/AdminRefundsPage"
 import { AdminRestaurantPage } from "@/features/admin-restaurants/pages/AdminRestaurantPage"
 import { AdminRestaurantsPage } from "@/features/admin-restaurants/pages/AdminRestaurantsPage"
 import { getAccessToken, setSession } from "@/features/auth/session/sessionStore"
@@ -13,22 +16,29 @@ import { documentView, restaurantView } from "@/features/merchant-restaurant/tes
 import { AdminLayout } from "@/layouts/AdminLayout"
 import { http, installAuthInterceptors } from "@/lib/http"
 import { createQueryClient } from "@/lib/queryClient"
-import { ADMIN_ID, createAdminServer, type AdminServer } from "@/test/adminServer"
+import { ADMIN_ID, createAdminServer, type AdminServer, type AdminServerExtra } from "@/test/adminServer"
 import { advance, startMerchantSession, stopMerchantSession, type Harness } from "@/test/merchantHarness"
 import { createMockAdapter, type RecordedRequest, type Reply, type Scenario } from "@/test/mockAdapter"
 
-/** Dựng khu quản trị (khung thật, hai trang nhà hàng, hai trang món ăn) trên restaurant-service giả, cho test của tính năng 018. */
+/** Dựng khu quản trị (khung thật, các trang nhà hàng, món ăn, Flash Sale, hoàn tiền) trên máy chủ giả, cho test của tính năng 018. */
 
 const BASE = "/api/restaurant-service/admin/restaurants"
 export const PROFILES_URL = `${BASE}/pending`
 export const DOCUMENTS_URL = `${BASE}/pending-documents`
 export const DISHES_URL = "/api/restaurant-service/admin/dishes/pending"
+export const SESSIONS_URL = "/api/flashsale-service/admin/sessions"
+export const REFUNDS_URL = "/api/payment-service/admin/refunds"
 export const PICKER_URL = "/api/restaurant-service/restaurants"
 export const LIST = "/quan-tri/nha-hang"
 export const DISHES = "/quan-tri/mon-an"
+export const FLASH_SALE = "/quan-tri/flash-sale"
+export const REFUNDS = "/quan-tri/hoan-tien"
 export const BY_RESTAURANT = `${DISHES}?the=theo-quan`
 export const DOCUMENTS = "/quan-tri/nha-hang?the=giay-moi"
 export const restaurantUrl = (id: number) => `${BASE}/${id}`
+export const sessionUrl = (id: number, action?: "cancel" | "items") => `${SESSIONS_URL}/${id}${action ? `/${action}` : ""}`
+export const itemUrl = (id: number, action: "approve" | "reject") => `/api/flashsale-service/admin/items/${id}/${action}`
+export const retryUrl = (id: number) => `${REFUNDS_URL}/${id}/retry`
 export const dishUrl = (id: number) => `/api/restaurant-service/admin/dishes/${id}`
 export const restaurantDishesUrl = (id: number) => `${BASE}/${id}/dishes`
 export const documentUrl = (id: number, documentId: number, action: "approve" | "reject" | "file") => `${BASE}/${id}/documents/${documentId}/${action}`
@@ -86,9 +96,10 @@ export async function renderAdmin(
   entry: string,
   restaurants: RestaurantView[],
   scenarios: (serve: (request: RecordedRequest) => Reply) => Scenario[] = () => [],
-  dishes: AdminDishView[] = []
+  dishes: AdminDishView[] = [],
+  extra: AdminServerExtra = {}
 ): Promise<AdminHarness> {
-  const server = createAdminServer(restaurants, dishes)
+  const server = createAdminServer(restaurants, dishes, extra)
   const requests: Harness["requests"] = []
   const serve = ({ method, url, body }: RecordedRequest): Reply => {
     const reply = server.handle(method, url, requests.findLast((request) => request.url === url)?.params ?? {}, body)
@@ -99,6 +110,7 @@ export async function renderAdmin(
     ...scenarios(serve),
     { method: "GET", url: /./, respond: serve },
     { method: "POST", url: /./, respond: serve },
+    { method: "PUT", url: /./, respond: serve },
   ])
   const adapter: AxiosAdapter = (config) => {
     requests.push({ url: config.url ?? "", params: (config.params ?? {}) as Record<string, unknown> })
@@ -117,6 +129,9 @@ export async function renderAdmin(
           { path: "nha-hang/:id", element: <AdminRestaurantPage /> },
           { path: "mon-an", element: <AdminDishesPage /> },
           { path: "mon-an/:id", element: <AdminDishPage /> },
+          { path: "flash-sale", element: <AdminSessionsPage /> },
+          { path: "flash-sale/:id", element: <AdminSessionPage /> },
+          { path: "hoan-tien", element: <AdminRefundsPage /> },
         ],
       },
     ],
@@ -128,12 +143,12 @@ export async function renderAdmin(
     </QueryClientProvider>
   )
   await advance(20)
-  const writes = () => mock.calls.filter((call) => call.method === "POST").map((call): [string, unknown] => [call.url, call.body])
+  const writes = () => mock.calls.filter((call) => call.method !== "GET").map((call): [string, unknown] => [call.url, call.body])
   return { mock, client, requests, router, server, writes }
 }
 
 /** Số việc chờ ở thanh trên, đọc như trình đọc màn hình; không có viên số thì `null`. Đọc được cả khi hộp thoại đang mở. */
-export function headerCount(label: "Nhà hàng" | "Món ăn" = "Nhà hàng"): number | null {
+export function headerCount(label: "Nhà hàng" | "Món ăn" | "Flash Sale" | "Hoàn tiền" = "Nhà hàng"): number | null {
   const link = within(screen.getByRole("navigation", { name: "Khu quản trị", hidden: true })).getByRole("link", { name: new RegExp(`^${label}`), hidden: true })
   const match = /(\d+) việc chờ$/.exec(link.textContent ?? "")
   return match ? Number(match[1]) : null

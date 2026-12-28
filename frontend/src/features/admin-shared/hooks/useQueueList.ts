@@ -36,6 +36,8 @@ export function toQueueList<T>(query: UseQueryResult<Page<T>>): QueueList<T> {
   }
 }
 
+const POLLING = { refetchIntervalInBackground: false, refetchOnWindowFocus: true, gcTime: 0 } as const
+
 /**
  * Một hàng chờ, hỏi lại định kỳ, tab ẩn thì ngừng. `page`: trang đang đứng (từ 1), `null` khi chỉ cần tổng số. `gcTime: 0`:
  * đổi trang thì giữ con số vừa thấy cho tới khi có số mới, không quay về số cũ trong bản đệm.
@@ -50,10 +52,31 @@ export function useQueueList<T>(queryKey: readonly unknown[], load: (page: numbe
       queryFn: () => load(current - 1, size),
       enabled: isAdmin,
       placeholderData: keepPreviousData,
-      gcTime: 0,
       refetchInterval: ADMIN_POLL_MS,
-      refetchIntervalInBackground: false,
-      refetchOnWindowFocus: true,
+      ...POLLING,
+    })
+  )
+}
+
+/**
+ * Một trang của danh sách có bộ lọc. `prefix`: khóa gồm cả bộ lọc; chỉ giữ tạm trang trước của cùng bộ lọc. `poll`: hỏi lại
+ * định kỳ, tab ẩn thì ngừng.
+ */
+export function useFilteredList<T>(
+  prefix: readonly unknown[],
+  load: (page: number, size: number) => Promise<Page<T>>,
+  page: number,
+  { enabled = true, poll = true }: { enabled?: boolean; poll?: boolean } = {}
+): QueueList<T> {
+  const { isAdmin } = useAdmin()
+  return toQueueList(
+    useQuery({
+      queryKey: [...prefix, page],
+      queryFn: () => load(page - 1, ADMIN_PAGE_SIZE),
+      enabled: isAdmin && enabled,
+      placeholderData: (previous, query) => (prefix.every((part, index) => query?.queryKey[index] === part) ? previous : undefined),
+      refetchInterval: poll ? ADMIN_POLL_MS : false,
+      ...POLLING,
     })
   )
 }

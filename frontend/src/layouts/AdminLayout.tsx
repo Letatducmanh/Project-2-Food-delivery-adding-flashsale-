@@ -2,6 +2,8 @@ import { Outlet, useLocation } from "react-router"
 import { Logo } from "@/components/brand/Logo"
 import { isAdminDishesList, parseAdminDishesParams } from "@/features/admin-dishes/adminDishesParams"
 import { useDishQueue } from "@/features/admin-dishes/hooks/useDishQueue"
+import { isAdminRefundsList, parseRefundsPlace } from "@/features/admin-refunds/adminRefundsParams"
+import { useFailedRefunds } from "@/features/admin-refunds/hooks/useRefunds"
 import { isAdminRestaurantsList, parseAdminRestaurantsParams } from "@/features/admin-restaurants/adminRestaurantsParams"
 import { useRestaurantQueue } from "@/features/admin-restaurants/hooks/useRestaurantQueue"
 import type { AdminQueues } from "@/features/admin-shared/hooks/useAdminQueues"
@@ -13,6 +15,8 @@ import { HeaderNavLink } from "@/layouts/HeaderNavLink"
 const NAV_ITEMS: ReadonlyArray<{ to: string; label: string; count?: (queues: AdminQueues) => number | undefined }> = [
   { to: "/quan-tri/nha-hang", label: "Nhà hàng", count: (queues) => queues.restaurants.total },
   { to: "/quan-tri/mon-an", label: "Món ăn", count: (queues) => queues.dishes.count },
+  { to: "/quan-tri/flash-sale", label: "Flash Sale" },
+  { to: "/quan-tri/hoan-tien", label: "Hoàn tiền", count: (queues) => queues.refunds.count },
 ]
 
 /**
@@ -25,7 +29,8 @@ export function AdminLayout() {
   const params = new URLSearchParams(search)
   const restaurants = useRestaurantQueue(isAdminRestaurantsList(pathname) ? parseAdminRestaurantsParams(params) : null)
   const dishes = useDishQueue(isAdminDishesList(pathname) ? parseAdminDishesParams(params) : null)
-  const queues: AdminQueues = { restaurants, dishes }
+  const refunds = useFailedRefunds(isAdminRefundsList(pathname) ? parseRefundsPlace(params) : null)
+  const queues: AdminQueues = { restaurants, dishes, refunds }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">

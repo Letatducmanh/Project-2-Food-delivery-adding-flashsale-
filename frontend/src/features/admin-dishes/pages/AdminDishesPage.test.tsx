@@ -59,7 +59,7 @@ describe("khung và thẻ", () => {
   it("mục 'Món ăn' đứng sau 'Nhà hàng', có số món chờ; hai nút thẻ, chỉ 'Chờ duyệt' có số", async () => {
     await open(DISHES, [adminDish(1), adminDish(2), approved(3)])
     const links = within(screen.getByRole("navigation", { name: "Khu quản trị" })).getAllByRole("link")
-    expect(links.map((link) => link.textContent)).toEqual(["Nhà hàng", "Món ăn2, 2 việc chờ"])
+    expect(links.map((link) => link.textContent)).toEqual(["Nhà hàng", "Món ăn2, 2 việc chờ", "Flash Sale", "Hoàn tiền"])
     expect(links[1].getAttribute("aria-current")).toBe("page")
     const tabs = within(screen.getByRole("list", { name: "Nhóm việc" })).getAllByRole("button")
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Chờ duyệt (2)", "Món theo quán"])

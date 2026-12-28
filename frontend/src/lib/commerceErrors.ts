@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { currentRestaurantSchema } from "@/features/cart/api/types"
+import { sessionWindow } from "@/features/flash-sale/sessionView"
 import { currentStatusSchema, type OrderStatus } from "@/features/orders/api/types"
 import { messageFor, type ApiError } from "@/lib/errors"
 import { getStatusInfo } from "@/lib/status"
@@ -37,6 +38,10 @@ export type CommerceContext =
   | "adminRestaurant"
   // 018: quản trị viên duyệt và gỡ món (005 admin-dish-api.md).
   | "adminDish"
+  // 018: quản trị viên quản lý phiên Flash Sale và duyệt đăng ký (013 admin-api.md).
+  | "adminFlashSale"
+  // 018: quản trị viên chạy lại lệnh hoàn tiền (011 payment-api.md mục 7).
+  | "adminRefund"
 
 const UNEXPECTED = "Có lỗi ngoài dự kiến, vui lòng thử lại"
 const CART_STORE_DOWN = "Giỏ hàng tạm thời không dùng được, thử lại sau ít phút"
@@ -106,6 +111,13 @@ const KNOWN_CODES = new Set([
   "DOCUMENTS_NOT_APPROVED",
   "DISH_STATE_INVALID",
   "IMAGE_FILE_MISSING",
+  // 018: flashsale-service, quản trị viên quản lý phiên và duyệt đăng ký
+  "SESSION_OVERLAP",
+  "VERSION_CONFLICT",
+  "ITEM_ALREADY_REVIEWED",
+  // 018: payment-service, chạy lại lệnh hoàn tiền
+  "REFUND_NOT_FAILED",
+  "REFUND_NOT_FOUND",
 ])
 
 /** Kiểm `error.details` bằng zod; sai hình dạng hoặc không có → `undefined` (data-model.md mục 6). */
@@ -471,6 +483,60 @@ function adminDishMessage(error: ApiError): string | undefined {
   }
 }
 
+/** Hình dạng `details` của `SESSION_OVERLAP`; không có khi phiên bị chồng vừa biến mất. */
+export const overlapDetailsSchema = z.object({ overlapping: z.object({ name: z.string(), startAt: z.string(), endAt: z.string() }) })
+
+/** Phiên đã mở, kết thúc hoặc bị hủy; dùng cả khi máy chủ báo lẫn khi trang tự thấy lúc tải lại. */
+export const SESSION_NOT_SCHEDULED_TEXT = "Phiên không còn ở trạng thái sắp diễn ra nên không làm được việc này."
+
+function adminFlashSaleMessage(error: ApiError): string | undefined {
+  switch (error.code) {
+    case "SESSION_OVERLAP": {
+      const other = readDetails(error, overlapDetailsSchema)?.overlapping
+      return other ? `Khung giờ trùng với phiên ${other.name} (${sessionWindow(other.startAt, other.endAt)}).` : "Khung giờ trùng với phiên khác."
+    }
+    case "VERSION_CONFLICT":
+      return "Phiên vừa thay đổi ở nơi khác. Kiểm tra lại rồi thử lần nữa."
+    case "SESSION_NOT_SCHEDULED":
+      return SESSION_NOT_SCHEDULED_TEXT
+    case "SESSION_NOT_FOUND":
+      return "Không tìm thấy phiên này."
+    case "ITEM_ALREADY_REVIEWED":
+      return ADMIN_ALREADY_PROCESSED
+    case "ITEM_NOT_FOUND":
+      return "Không tìm thấy đăng ký này."
+    case "VALIDATION_ERROR":
+      return fieldMessage(error, "reason")
+    default:
+      return merchantTransportMessage(error)
+  }
+}
+
+/** Hình dạng `details` của `REFUND_NOT_FAILED`. */
+const refundDetailsSchema = z.object({ currentStatus: z.enum(["PENDING", "SUCCESS"]) })
+
+/** Chạy lại lệnh hoàn tiền. Mất phản hồi thì lệnh có thể vẫn đang chạy: không nói là thất bại, không mời bấm lại ngay. */
+function adminRefundMessage(error: ApiError): string | undefined {
+  if (error.kind !== "http" || (error.status !== undefined && error.status >= 500)) {
+    return "Chưa rõ kết quả. Kiểm tra lại danh sách trước khi bấm lần nữa."
+  }
+  switch (error.code) {
+    case "REFUND_NOT_FAILED":
+      switch (readDetails(error, refundDetailsSchema)?.currentStatus) {
+        case "SUCCESS":
+          return "Đơn này đã được hoàn tiền."
+        case "PENDING":
+          return "Đơn này đang được hoàn tiền."
+        default:
+          return ADMIN_ALREADY_PROCESSED
+      }
+    case "REFUND_NOT_FOUND":
+      return "Không tìm thấy lệnh hoàn này."
+    default:
+      return undefined
+  }
+}
+
 function cancelOrderMessage(error: ApiError): string | undefined {
   switch (error.code) {
     case "INVALID_STATUS_TRANSITION":
@@ -548,6 +614,12 @@ export function commerceErrorMessage(error: ApiError, context: CommerceContext):
       break
     case "adminDish":
       message = adminDishMessage(error)
+      break
+    case "adminFlashSale":
+      message = adminFlashSaleMessage(error)
+      break
+    case "adminRefund":
+      message = adminRefundMessage(error)
       break
   }
   if (message === undefined) {

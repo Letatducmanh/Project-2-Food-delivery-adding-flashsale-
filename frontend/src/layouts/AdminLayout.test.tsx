@@ -1,17 +1,23 @@
 import { focusManager } from "@tanstack/react-query"
 import { act, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { adminDish, adminSession, refund } from "@/test/adminData"
 import {
   DISHES,
+  DISHES_URL,
   DOCUMENTS,
   DOCUMENTS_URL,
+  FLASH_SALE,
   headerCount,
   license,
   LIST,
   newProfile,
   openRestaurant,
   PROFILES_URL,
+  REFUNDS,
+  REFUNDS_URL,
   renderAdmin,
+  SESSIONS_URL,
   startAdminSession,
   stopAdminSession,
   tabCount,
@@ -27,12 +33,12 @@ afterEach(() => {
 const three = () => [newProfile(1), newProfile(2), openRestaurant(3, license(39))]
 
 describe("thanh trên", () => {
-  it("logo, nhãn 'Quản trị', đúng hai mục, không vai trò, không công tắc nhận đơn", async () => {
+  it("logo, nhãn 'Quản trị', đúng bốn mục, không vai trò, không công tắc nhận đơn", async () => {
     await renderAdmin(LIST, three())
     expect(screen.getByRole("link", { name: "DishDy, về trang chủ" }).getAttribute("href")).toBe(LIST)
     expect(within(screen.getByRole("banner")).getByText("Quản trị")).toBeTruthy()
     const links = within(screen.getByRole("navigation", { name: "Khu quản trị" })).getAllByRole("link")
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([LIST, DISHES])
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([LIST, DISHES, FLASH_SALE, REFUNDS])
     expect(screen.getByText("Quản trị viên hệ thống")).toBeTruthy()
     expect(screen.queryByText("Quản trị viên")).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
@@ -61,10 +67,41 @@ describe("thanh trên", () => {
   })
 })
 
+describe("bốn mục", () => {
+  const extra = () => ({ sessions: [adminSession(7)], refunds: [refund(14), refund(15), refund(16, { status: "SUCCESS" })] })
+  const labels = () => within(screen.getByRole("navigation", { name: "Khu quản trị" })).getAllByRole("link").map((link) => link.textContent)
+
+  it.each([LIST, DISHES, FLASH_SALE, `${FLASH_SALE}/7`, REFUNDS, `${REFUNDS}?trang-thai=da-hoan`])("%s: đủ số chờ, 'Flash Sale' không có số", async (entry) => {
+    await renderAdmin(entry, three(), undefined, [adminDish(1)], extra())
+    expect(labels()).toEqual(["Nhà hàng3, 3 việc chờ", "Món ăn1, 1 việc chờ", "Flash Sale", "Hoàn tiền2, 2 việc chờ"])
+  })
+
+  it.each([
+    ["payment-service", REFUNDS_URL, [3, 1, null]],
+    ["restaurant-service, phần món", DISHES_URL, [3, null, 2]],
+    ["flashsale-service", SESSIONS_URL, [3, 1, 2]],
+  ])("%s lỗi: các số còn lại vẫn hiện, trang đang xem vẫn chạy", async (_name, url, counts) => {
+    await renderAdmin(LIST, three(), () => [{ method: "GET", url, respond: failure(503, "DOWN") }], [adminDish(1)], extra())
+    expect([headerCount("Nhà hàng"), headerCount("Món ăn"), headerCount("Hoàn tiền")]).toEqual(counts)
+    expect(screen.getAllByRole("link", { name: /^Xét duyệt/ })).toHaveLength(2)
+  })
+
+  it("flashsale-service lỗi thì chỉ trang Flash Sale báo lỗi", async () => {
+    await renderAdmin(FLASH_SALE, three(), () => [{ method: "GET", url: SESSIONS_URL, respond: failure(503, "DOWN") }], [adminDish(1)], extra())
+    expect(screen.getByText("Không tải được danh sách")).toBeTruthy()
+    expect([headerCount("Nhà hàng"), headerCount("Món ăn"), headerCount("Hoàn tiền")]).toEqual([3, 1, 2])
+  })
+})
+
 describe("hỏi số đếm", () => {
   it("ở trang danh sách lấy cả trang; ở trang khác chỉ hỏi size=1", async () => {
     const { requests } = await renderAdmin(LIST, three())
-    expect(requests.map(({ params }) => params)).toEqual([{ page: 0, size: 20 }, { page: 0, size: 20 }, { page: 0, size: 1 }])
+    expect(requests.map(({ params }) => params)).toEqual([
+      { page: 0, size: 20 },
+      { page: 0, size: 20 },
+      { page: 0, size: 1 },
+      { status: "FAILED", page: 0, size: 1 },
+    ])
     requests.length = 0
     stopAdminSession()
     startAdminSession()
