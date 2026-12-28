@@ -96,7 +96,26 @@ describe("ma trận truy cập 4×3 (chưa đăng nhập, CUSTOMER, MERCHANT, AD
 
   it("016: đăng nhập xong quay lại đúng món đang mua; vai trò khác về khu mặc định", () => {
     expect(resolveAfterLogin({ pathname: "/flash-sale/mua/31" }, ["CUSTOMER"])).toBe("/flash-sale/mua/31")
-    expect(resolveAfterLogin({ pathname: "/flash-sale/mua/31" }, ["MERCHANT"])).toBe("/nha-hang/ho-so")
+    expect(resolveAfterLogin({ pathname: "/flash-sale/mua/31" }, ["MERCHANT"])).toBe("/nha-hang/don-hang")
+  })
+
+  // 017: các đường của khu chủ quán
+  for (const path of ["/nha-hang", "/nha-hang/don-hang", "/nha-hang/don-hang?the=dang-xu-ly", "/nha-hang/don-hang/41", "/nha-hang/flash-sale", "/nha-hang/flash-sale/dang-ky/7", "/nha-hang/mon-an?trang=2", "/nha-hang/mon-an/them", "/nha-hang/mon-an/31/sua"]) {
+    const EXPECTED: Array<[Viewer, AccessDecision["action"]]> = [
+      ["anonymous", "login"],
+      ["CUSTOMER", "forbidden"],
+      ["MERCHANT", "allow"],
+      ["ADMIN", "forbidden"],
+      ["no-known-role", "forbidden"],
+    ]
+    it.each(EXPECTED)(`017: %s mở ${path} → %s`, (viewer, expected) => {
+      expect(outcome(viewer, path).action).toBe(expected)
+    })
+  }
+
+  it("017: chủ quán đăng nhập xong quay lại đúng đơn đang xem", () => {
+    expect(resolveAfterLogin({ pathname: "/nha-hang/don-hang/41" }, ["MERCHANT"])).toBe("/nha-hang/don-hang/41")
+    expect(resolveAfterLogin({ pathname: "/nha-hang/don-hang/41" }, ["CUSTOMER"])).toBe("/")
   })
 
   it("009: trang khách công khai /tim-kiem, /quan/:id ai cũng xem", () => {

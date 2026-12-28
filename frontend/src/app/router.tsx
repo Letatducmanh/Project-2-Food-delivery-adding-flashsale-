@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from "react-router"
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 import { GuestOnly } from "@/app/guards/GuestOnly"
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { RequireRole } from "@/app/guards/RequireRole"
@@ -9,11 +9,18 @@ import { AdminOverviewPlaceholder } from "@/features/auth/pages/AdminOverviewPla
 import { LoginPage } from "@/features/auth/pages/LoginPage"
 import { RegisterPartnerPage } from "@/features/auth/pages/RegisterPartnerPage"
 import { RegisterCustomerPage } from "@/features/auth/pages/RegisterCustomerPage"
-import { MerchantProfilePlaceholder } from "@/features/auth/pages/MerchantProfilePlaceholder"
 import { CartPage } from "@/features/cart/pages/CartPage"
 import { FlashSalePage } from "@/features/flash-sale/pages/FlashSalePage"
 import { PurchasePage } from "@/features/flash-sale/pages/PurchasePage"
 import { ReservationPage } from "@/features/flash-sale/pages/ReservationPage"
+import { AddDishPage } from "@/features/merchant-dishes/pages/AddDishPage"
+import { EditDishPage } from "@/features/merchant-dishes/pages/EditDishPage"
+import { MerchantDishesPage } from "@/features/merchant-dishes/pages/MerchantDishesPage"
+import { MerchantFlashSalePage } from "@/features/merchant-flash-sale/pages/MerchantFlashSalePage"
+import { RegisterDishPage } from "@/features/merchant-flash-sale/pages/RegisterDishPage"
+import { MerchantOrderPage } from "@/features/merchant-orders/pages/MerchantOrderPage"
+import { MerchantOrdersPage } from "@/features/merchant-orders/pages/MerchantOrdersPage"
+import { MerchantProfilePage } from "@/features/merchant-restaurant/pages/MerchantProfilePage"
 import { CheckoutPage } from "@/features/orders/pages/CheckoutPage"
 import { OrderDetailPage } from "@/features/orders/pages/OrderDetailPage"
 import { OrdersPage } from "@/features/orders/pages/OrdersPage"
@@ -88,7 +95,7 @@ const routes: RouteObject[] = [
           },
         ],
       },
-      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. Trang thật do tính năng sau thêm.
+      // Khu chủ nhà hàng: RequireAuth rồi RequireRole. 017 thêm trang đơn hàng, món ăn và Flash Sale của quán; hồ sơ quán còn giữ chỗ.
       {
         path: "nha-hang",
         element: <RequireAuth />,
@@ -99,7 +106,15 @@ const routes: RouteObject[] = [
               {
                 Component: MerchantLayout,
                 children: [
-                  { path: "ho-so", Component: MerchantProfilePlaceholder },
+                  { index: true, element: <Navigate to="/nha-hang/don-hang" replace /> },
+                  { path: "don-hang", Component: MerchantOrdersPage },
+                  { path: "don-hang/:id", Component: MerchantOrderPage },
+                  { path: "mon-an", Component: MerchantDishesPage },
+                  { path: "mon-an/them", Component: AddDishPage },
+                  { path: "mon-an/:id/sua", Component: EditDishPage },
+                  { path: "flash-sale", Component: MerchantFlashSalePage },
+                  { path: "flash-sale/dang-ky/:sessionId", Component: RegisterDishPage },
+                  { path: "ho-so", Component: MerchantProfilePage },
                   { path: "*", Component: NotFoundPage },
                 ],
               },

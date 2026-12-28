@@ -33,7 +33,8 @@ export function normalizePhone(value: string): string {
   return value.replace(/[\s.]/g, "")
 }
 
-function required(label: string, max: number) {
+/** Ô chữ bắt buộc; `label` viết thường, đứng giữa câu được. */
+export function requiredText(label: string, max: number) {
   return z
     .string()
     .refine((value) => value.trim().length > 0, `Nhập ${label}`)
@@ -44,16 +45,19 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** Số điện thoại bắt buộc: 0 và 9 chữ số, cho gõ khoảng trắng và dấu chấm. */
+export const phoneField = z
+  .string()
+  .refine((value) => normalizePhone(value).length > 0, "Nhập số điện thoại")
+  .refine((value) => normalizePhone(value).length === 0 || /^0\d{9}$/.test(normalizePhone(value)), PHONE_MESSAGE)
+
 /** Kiểm biểu mẫu đặt hàng ở giao diện (D106); server vẫn kiểm lại và lỗi của server gắn vào đúng ô. */
 export const checkoutSchema = z.object({
-  recipientName: required("họ tên người nhận", 100),
-  recipientPhone: z
-    .string()
-    .refine((value) => normalizePhone(value).length > 0, "Nhập số điện thoại")
-    .refine((value) => normalizePhone(value).length === 0 || /^0\d{9}$/.test(normalizePhone(value)), PHONE_MESSAGE),
-  deliveryStreet: required("địa chỉ", 255),
-  deliveryWard: required("phường / xã", 100),
-  deliveryProvince: required("tỉnh / thành phố", 100),
+  recipientName: requiredText("họ tên người nhận", 100),
+  recipientPhone: phoneField,
+  deliveryStreet: requiredText("địa chỉ", 255),
+  deliveryWard: requiredText("phường / xã", 100),
+  deliveryProvince: requiredText("tỉnh / thành phố", 100),
   deliveryNote: z.string().refine((value) => codePoints(value.trim()) <= 255, "Ghi chú tối đa 255 ký tự"),
 })
 

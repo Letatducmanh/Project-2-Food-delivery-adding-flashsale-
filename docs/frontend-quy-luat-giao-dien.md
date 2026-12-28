@@ -93,7 +93,7 @@ Khung `MerchantLayout` (thanh bên trái). Tiền tố `/nha-hang`. Merchant ch�
 | `/nha-hang/ho-so` | Trạng thái hồ sơ (chờ duyệt, bị từ chối kèm lý do, nộp lại) | UC07, UC22 |
 | `/nha-hang/tong-quan` | Tổng quan và báo cáo kinh doanh (lọc theo khoảng thời gian) | UC28 |
 | `/nha-hang/thong-tin` | Thông tin quán, giấy tờ cơ sở, loại hình, nút mở/tạm ngưng nhận đơn | UC22, UC23.1 |
-| `/nha-hang/thuc-don` | Danh mục và món ăn, trạng thái duyệt, còn/hết món, tải giấy tờ món | UC24, UC23.2 |
+| `/nha-hang/mon-an` | Danh mục và món ăn, trạng thái duyệt, còn/hết món, tải giấy tờ món | UC24, UC23.2 |
 | `/nha-hang/don-hang` | Đơn đến, xác nhận hoặc từ chối, cập nhật chuẩn bị, đang giao, đã giao | UC25, UC26 |
 | `/nha-hang/flash-sale` | Đăng ký món vào phiên: chọn phiên, giá sale, số suất, hạn mức mỗi khách; xem trạng thái duyệt hoặc bị gỡ | UC27 |
 | `/nha-hang/danh-gia` | Xem và phản hồi đánh giá (Could) | UC29 |

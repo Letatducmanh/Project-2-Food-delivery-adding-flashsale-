@@ -1,6 +1,5 @@
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, screen, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getAccessToken, resetSessionStoreForTests, setSession } from "@/features/auth/session/sessionStore"
@@ -112,13 +111,19 @@ async function advance(ms: number) {
   })
 }
 
+/** `user.click` chờ đồng hồ thật nên treo khi đồng hồ giả đứng yên; bấm rồi tự cho đồng hồ chạy. */
+async function click(element: HTMLElement) {
+  fireEvent.click(element)
+  await advance(20)
+}
+
 const paymentCalls = () => mock.calls.filter((call) => call.url.includes("/api/payment-service/"))
 const stepLabels = () => Array.from(document.querySelectorAll("ol[style] > li")).map((li) => li.textContent ?? "")
 const cancelButton = () => screen.queryByRole("button", { name: "Hủy đơn" })
 const payButton = () => screen.queryByRole("button", { name: /^Thanh toán/ })
 
 beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.useFakeTimers()
   resetSessionStoreForTests()
   setSession({ accessToken: "AT", refreshToken: "RT", user: customer })
   sessionStorage.clear()
@@ -153,11 +158,10 @@ describe("OrderDetailPage cụm A: COD, tải, lỗi (giữ 009)", () => {
   })
 
   it("lỗi tải đơn: ErrorState + 'Thử lại'", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     setup({ order: (nth) => (nth === 1 ? failure(503, "SERVICE_UNAVAILABLE") : ok(orderBody("PENDING_PAYMENT"))) })
     await advance(100)
     expect(screen.getByRole("alert")).toBeTruthy()
-    await user.click(screen.getByRole("button", { name: "Thử lại" }))
+    await click(screen.getByRole("button", { name: "Thử lại" }))
     await advance(100)
     expect(screen.getByRole("heading", { name: "Đơn DH-0061" })).toBeTruthy()
   })
@@ -194,29 +198,27 @@ describe("OrderDetailPage cụm B: đơn VNPAY chờ thanh toán", () => {
   })
 
   it("bấm 'Thanh toán': một POST payment-link, chuyển cổng", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     setup({ extra: [{ method: "POST", url: LINK_URL, respond: { status: 201, data: { orderId: 61, paymentStatus: "PENDING", amount: 105000, paymentUrl: FAKE_URL, expiresAt: "2026-12-16T09:40:00Z" } } }] })
     await advance(200)
-    await user.click(screen.getByRole("button", { name: "Thanh toán 105.000₫" }))
+    await click(screen.getByRole("button", { name: "Thanh toán 105.000₫" }))
     await advance(100)
     expect(mock.count("POST", LINK_URL)).toBe(1)
     expect(go).toHaveBeenCalledWith(FAKE_URL)
   })
 
   it("hủy đơn chờ thanh toán: hộp thoại đúng mô tả; xác nhận → 'Đã hủy', nút biến mất", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const cancelled = orderBody("CANCELLED", { cancelReason: "CUSTOMER_CANCELLED", cancelledAt: "2026-12-16T02:05:00Z" })
     setup({
       extra: [{ method: "POST", url: `${ORDER_URL}/cancel`, respond: ok(cancelled) }],
       payment: (nth) => (nth === 1 ? ok(paymentBody("PENDING", 480)) : ok(paymentBody("CANCELLED", null))),
     })
     await advance(200)
-    await user.click(cancelButton()!)
+    await click(cancelButton()!)
     await advance(50)
     const dialog = screen.getByRole("alertdialog")
     expect(within(dialog).getByText(/Đơn này chưa thanh toán nên bạn hủy được/)).toBeTruthy()
     expect(within(dialog).queryByText(/Quán chưa xác nhận/)).toBeNull()
-    await user.click(within(dialog).getByRole("button", { name: "Hủy đơn" }))
+    await click(within(dialog).getByRole("button", { name: "Hủy đơn" }))
     await advance(200)
     expect(mock.count("POST", `${ORDER_URL}/cancel`)).toBe(1)
     expect(screen.getByText("Đã hủy đơn")).toBeTruthy()
@@ -318,11 +320,10 @@ describe("OrderDetailPage cụm C: hết hạn, tự chuyển trạng thái, đ�
   })
 
   it("'Thanh toán' gặp 409 PAYMENT_NOT_PENDING: làm mới đơn và payments, ẩn nút", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     setup({ extra: [{ method: "POST", url: LINK_URL, respond: failure(409, "PAYMENT_NOT_PENDING") }] })
     await advance(200)
     const orderBefore = mock.count("GET", ORDER_URL)
-    await user.click(screen.getByRole("button", { name: "Thanh toán 105.000₫" }))
+    await click(screen.getByRole("button", { name: "Thanh toán 105.000₫" }))
     await advance(200)
     expect(mock.count("GET", ORDER_URL)).toBeGreaterThan(orderBefore)
     expect(payButton()).toBeNull()

@@ -35,6 +35,19 @@ export interface AuthInterceptorOptions {
 }
 
 /**
+ * Yêu cầu `responseType: "blob"` nhận cả thân lỗi dưới dạng `Blob`: đọc ra JSON để thấy `code`, nếu không thì `401` không
+ * làm mới được token. Đọc không được thì giữ nguyên thân.
+ */
+async function parseBlobErrorBody(error: unknown): Promise<void> {
+  if (!isAxiosError(error) || !(error.response?.data instanceof Blob)) return
+  try {
+    error.response.data = JSON.parse(await error.response.data.text())
+  } catch {
+    // Không phải JSON (trang lỗi của máy chủ trung gian): xử lý như lỗi không có thân.
+  }
+}
+
+/**
  * Gắn `Authorization: Bearer <token>` khi có token, yêu cầu không mang cờ `skipAuthRefresh` và
  * người gọi chưa tự đặt `Authorization`. Chuẩn hóa mọi lỗi thành `ApiError`.
  * Làm mới (contracts/api-client.md mục 3): CHỈ `401` có `code === "UNAUTHENTICATED"` của yêu cầu không có `skipAuthRefresh`
@@ -54,6 +67,7 @@ export function installAuthInterceptors({ getAccessToken, refresh, expire }: Aut
   const responseId = http.interceptors.response.use(
     (response) => response,
     async (error: unknown) => {
+      await parseBlobErrorBody(error)
       const apiError = normalizeAxiosError(error)
       const config = isAxiosError(error) ? error.config : undefined
       const needsRefresh =

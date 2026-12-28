@@ -1,5 +1,5 @@
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { getAccessToken, resetSessionStoreForTests, setSession } from "@/features/auth/session/sessionStore"
@@ -54,7 +54,7 @@ async function advance(ms: number) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.useFakeTimers()
   resetSessionStoreForTests()
   setSession({ accessToken: "AT", refreshToken: "RT", user: customer })
   focusManager.setFocused(true)
@@ -70,7 +70,8 @@ afterEach(() => {
 describe("useOrders: làm mới có điều kiện (D173)", () => {
   it("trang có đơn PENDING_PAYMENT: gọi lại mỗi 5 giây", async () => {
     const { result } = setup([row(1, "PENDING_PAYMENT"), row(2, "COMPLETED")])
-    await waitFor(() => expect(result.current.data).toBeDefined())
+    await advance(20)
+    expect(result.current.data).toBeDefined()
     expect(gets()).toBe(1)
     await advance(4900)
     expect(gets()).toBe(1)
@@ -82,21 +83,24 @@ describe("useOrders: làm mới có điều kiện (D173)", () => {
 
   it("trang không có đơn PENDING_PAYMENT: không làm mới (giữ hành vi 009)", async () => {
     const { result } = setup([row(1, "PENDING_CONFIRMATION", "COD"), row(2, "DELIVERING"), row(3, "CANCELLED")])
-    await waitFor(() => expect(result.current.data).toBeDefined())
+    await advance(20)
+    expect(result.current.data).toBeDefined()
     await advance(20_000)
     expect(gets()).toBe(1)
   })
 
   it("danh sách rỗng: không làm mới", async () => {
     const { result } = setup([])
-    await waitFor(() => expect(result.current.data).toBeDefined())
+    await advance(20)
+    expect(result.current.data).toBeDefined()
     await advance(20_000)
     expect(gets()).toBe(1)
   })
 
   it("tab ẩn: không làm mới dù có đơn chờ thanh toán", async () => {
     const { result } = setup([row(1, "PENDING_PAYMENT")])
-    await waitFor(() => expect(result.current.data).toBeDefined())
+    await advance(20)
+    expect(result.current.data).toBeDefined()
     act(() => focusManager.setFocused(false))
     await advance(20_000)
     expect(gets()).toBe(1)

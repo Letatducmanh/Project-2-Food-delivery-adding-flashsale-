@@ -3,7 +3,7 @@ export type Role = "CUSTOMER" | "MERCHANT" | "ADMIN"
 /** Khu mặc định theo thứ tự ưu tiên ADMIN → MERCHANT → CUSTOMER (contracts/ui-routes.md mục 2). */
 const HOME_BY_ROLE: ReadonlyArray<readonly [Role, string]> = [
   ["ADMIN", "/quan-tri/tong-quan"],
-  ["MERCHANT", "/nha-hang/ho-so"],
+  ["MERCHANT", "/nha-hang/don-hang"],
   ["CUSTOMER", "/"],
 ]
 
@@ -55,6 +55,11 @@ export function canAccess(path: string, roles: readonly string[] | null | undefi
 /** Người dùng có vai trò khách hàng (đặt món, giỏ, đơn). Chỉ để trải nghiệm. */
 export function isCustomer(roles: readonly string[] | null | undefined): boolean {
   return (roles ?? []).includes("CUSTOMER")
+}
+
+/** Người dùng có vai trò chủ nhà hàng. Chỉ để trải nghiệm. */
+export function isMerchant(roles: readonly string[] | null | undefined): boolean {
+  return (roles ?? []).includes("MERCHANT")
 }
 
 const ROLE_LABELS: Record<Role, string> = {

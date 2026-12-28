@@ -448,3 +448,109 @@ describe("commerceErrorMessage – mua Flash Sale (flashSale)", () => {
     )
   })
 })
+
+// 017: chủ quán xử lý đơn (specs/008-order-service/contracts/merchant-order-api.md) và nhận đơn (004 mục 8).
+describe("commerceErrorMessage – chủ quán xử lý đơn (merchantOrder)", () => {
+  const conflict = (details?: Record<string, unknown>) => httpErr(409, "INVALID_STATUS_TRANSITION", { details, serverMessage: "câu máy chủ" })
+
+  it.each([
+    [{ currentStatus: "CANCELLED" }, "Đơn này đã bị hủy nên không thao tác được nữa."],
+    [{ currentStatus: "CONFIRMED" }, 'Đơn đã ở trạng thái "Quán đã xác nhận".'],
+    [{ currentStatus: "COMPLETED" }, 'Đơn đã ở trạng thái "Hoàn tất".'],
+    [{ currentStatus: "LA_GI" }, "Đơn vừa đổi trạng thái."],
+    [{}, "Đơn vừa đổi trạng thái."],
+    [undefined, "Đơn vừa đổi trạng thái."],
+  ])("INVALID_STATUS_TRANSITION %o", (details, expected) => {
+    expect(commerceErrorMessage(conflict(details), "merchantOrder")).toBe(expected)
+  })
+
+  it("ORDER_NOT_FOUND và FORBIDDEN cùng một câu", () => {
+    const expected = "Không tìm thấy đơn này trong quán của bạn."
+    expect(commerceErrorMessage(httpErr(404, "ORDER_NOT_FOUND"), "merchantOrder")).toBe(expected)
+    expect(commerceErrorMessage(httpErr(403, "FORBIDDEN"), "merchantOrder")).toBe(expected)
+  })
+
+  it("VALIDATION_ERROR: câu của trường reason", () => {
+    const err = httpErr(400, "VALIDATION_ERROR", { fieldErrors: { khac: "Câu khác", reason: "Lý do từ 1 đến 255 ký tự" } })
+    expect(commerceErrorMessage(err, "merchantOrder")).toBe("Lý do từ 1 đến 255 ký tự")
+  })
+})
+
+describe("commerceErrorMessage – trạng thái nhận đơn (merchantRestaurant)", () => {
+  it("quán chưa duyệt, chưa có hồ sơ", () => {
+    expect(commerceErrorMessage(httpErr(409, "RESTAURANT_STATE_INVALID"), "merchantRestaurant")).toBe("Quán được duyệt rồi mới nhận đơn được.")
+    expect(commerceErrorMessage(httpErr(404, "RESTAURANT_NOT_FOUND"), "merchantRestaurant")).toBe("Bạn chưa khai hồ sơ quán.")
+  })
+
+  it("mất mạng, hết giờ chờ: cùng câu ở hai ngữ cảnh chủ quán; 5xx là câu chung", () => {
+    for (const context of ["merchantOrder", "merchantRestaurant"] as const) {
+      expect(commerceErrorMessage(network, context)).toBe("Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại.")
+      expect(commerceErrorMessage(timeout, context)).toBe("Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả.")
+      expect(commerceErrorMessage(httpErr(503, undefined), context)).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+    }
+  })
+})
+
+// 017 lượt 2: chủ quán đăng ký món Flash Sale (specs/013-fs-phien/contracts/merchant-api.md).
+describe("commerceErrorMessage – đăng ký món Flash Sale (merchantFlashSale)", () => {
+  it.each([
+    [404, "SESSION_NOT_FOUND", "Phiên này không còn nhận đăng ký."],
+    [409, "SESSION_NOT_SCHEDULED", "Phiên này không còn nhận đăng ký."],
+    [409, "ITEM_ALREADY_REGISTERED", "Món này đã được đăng ký trong phiên."],
+    [404, "DISH_NOT_FOUND", "Không đăng ký được món này. Món có thể vừa bị gỡ hoặc đang chờ duyệt lại."],
+    [503, "RESTAURANT_SERVICE_UNAVAILABLE", "Chưa kiểm tra được món. Thử lại sau ít phút."],
+  ])("%i %s", (status, code, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), "merchantFlashSale")).toBe(expected)
+  })
+
+  it("mất mạng, hết giờ chờ như merchantOrder; 5xx là câu chung", () => {
+    for (const error of [network, timeout]) {
+      expect(commerceErrorMessage(error, "merchantFlashSale")).toBe(commerceErrorMessage(error, "merchantOrder"))
+    }
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), "merchantFlashSale")).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+  })
+
+  it("mã mới là mã đã biết: ngữ cảnh khác không báo 'ngoài dự kiến'", () => {
+    for (const code of ["SESSION_NOT_FOUND", "SESSION_NOT_SCHEDULED", "ITEM_ALREADY_REGISTERED"]) {
+      expect(commerceErrorMessage(httpErr(409, code), "flashSale")).not.toBe("Có lỗi ngoài dự kiến, vui lòng thử lại")
+    }
+  })
+})
+
+// 017 lượt 3: món ăn và danh mục của quán (specs/005-thuc-don/contracts/menu-api.md).
+describe("commerceErrorMessage – món và danh mục của quán", () => {
+  it.each([
+    ["merchantDish", 409, "STALE_VERSION", "Món vừa thay đổi ở nơi khác. Kiểm tra lại rồi thử lần nữa."],
+    ["merchantDish", 409, "DISH_LOCKED", "Món đang chờ duyệt nên chưa sửa được."],
+    ["merchantDish", 409, "DISH_REMOVED", "Món đã bị gỡ nên không sửa được. Hãy tạo món mới."],
+    ["merchantDish", 404, "DISH_NOT_FOUND", "Không tìm thấy món này. Món có thể đã bị xóa."],
+    ["merchantDish", 413, "PAYLOAD_TOO_LARGE", "Ảnh quá lớn. Chọn ảnh tối đa 5 MB."],
+    ["merchantCategory", 409, "CATEGORY_NAME_TAKEN", "Đã có danh mục tên này."],
+    ["merchantCategory", 404, "CATEGORY_NOT_FOUND", "Danh mục này không còn nữa."],
+    ["merchantCategory", 409, "CATEGORY_LIST_CHANGED", "Danh mục vừa thay đổi ở nơi khác. Đã tải lại, hãy sắp xếp lại."],
+  ] as const)("%s %i %s", (context, status, code, expected) => {
+    expect(commerceErrorMessage(httpErr(status, code), context)).toBe(expected)
+  })
+
+  it.each(["merchantDish", "merchantCategory"] as const)("%s: mất mạng, hết giờ chờ như merchantOrder; 5xx là câu chung", (context) => {
+    for (const error of [network, timeout]) {
+      expect(commerceErrorMessage(error, context)).toBe(commerceErrorMessage(error, "merchantOrder"))
+    }
+    expect(commerceErrorMessage(httpErr(500, "INTERNAL_ERROR"), context)).toBe("Hệ thống đang bận, vui lòng thử lại sau")
+  })
+
+  it.each([
+    ["merchantDish", "categoryId"],
+    ["merchantCategory", "name"],
+  ] as const)("%s: lỗi theo ô lấy câu của máy chủ", (context, field) => {
+    const error = new ApiError({ kind: "http", message: "x", status: 400, code: "VALIDATION_ERROR", fieldErrors: { [field]: "Câu của ô" } })
+    expect(commerceErrorMessage(error, context)).toBe("Câu của ô")
+  })
+
+  it("mã mới là mã đã biết: ngữ cảnh khác không báo 'ngoài dự kiến'", () => {
+    const codes = ["STALE_VERSION", "DISH_LOCKED", "DISH_REMOVED", "PAYLOAD_TOO_LARGE", "CATEGORY_NAME_TAKEN", "CATEGORY_NOT_FOUND", "CATEGORY_LIST_CHANGED"]
+    for (const code of codes) {
+      expect(commerceErrorMessage(httpErr(409, code), "flashSale")).not.toBe("Có lỗi ngoài dự kiến, vui lòng thử lại")
+    }
+  })
+})
