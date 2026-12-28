@@ -428,6 +428,7 @@ describe("commerceErrorMessage – mua Flash Sale (flashSale)", () => {
     ["SOLD_OUT", 409, "Không còn đủ suất."],
     ["PURCHASE_BUSY", 503, "Đang có nhiều người mua cùng lúc. Thử lại sau vài giây."],
     ["RESERVATION_UNAVAILABLE", 503, "Chưa giữ được suất. Bấm lại để thử lần nữa."],
+    ["SERVICE_UNAVAILABLE", 503, "Hệ thống đang bận. Thử lại sau vài giây."],
     ["TOO_MANY_REQUESTS", 429, "Bạn bấm hơi nhanh. Chờ vài giây rồi thử lại."],
     [undefined, 429, "Bạn bấm hơi nhanh. Chờ vài giây rồi thử lại."],
   ] as const)("%s (%s)", (code, status, expected) => {
@@ -437,6 +438,10 @@ describe("commerceErrorMessage – mua Flash Sale (flashSale)", () => {
   it("mất mạng, hết giờ chờ", () => {
     expect(commerceErrorMessage(network, "flashSale")).toBe("Không kết nối được tới hệ thống. Kiểm tra mạng rồi bấm lại.")
     expect(commerceErrorMessage(timeout, "flashSale")).toBe("Hệ thống phản hồi quá chậm. Bấm lại để kiểm tra kết quả.")
+  })
+
+  it("503 không có mã: vẫn câu ngoài dự kiến", () => {
+    expect(commerceErrorMessage(httpErr(503, undefined), "flashSale")).toBe("Có lỗi ngoài dự kiến, vui lòng thử lại")
   })
 
   it("500 và mã lạ: câu ngoài dự kiến; hết phiên đăng nhập giữ câu chung", () => {

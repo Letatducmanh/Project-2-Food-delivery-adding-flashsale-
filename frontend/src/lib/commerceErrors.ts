@@ -306,6 +306,9 @@ function flashSaleMessage(error: ApiError): string | undefined {
       return "Đang có nhiều người mua cùng lúc. Thử lại sau vài giây."
     case "RESERVATION_UNAVAILABLE":
       return "Chưa giữ được suất. Bấm lại để thử lần nữa."
+    // Gateway: chưa kiểm được token vì Redis chậm, hoặc service phía sau đang tắt. Không nói là do đông người mua.
+    case "SERVICE_UNAVAILABLE":
+      return "Hệ thống đang bận. Thử lại sau vài giây."
     default:
       break
   }
