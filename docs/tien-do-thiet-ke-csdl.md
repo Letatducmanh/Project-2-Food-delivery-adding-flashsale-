@@ -1268,7 +1268,7 @@ Làm bằng prompt trực tiếp, không qua Spec Kit. Số liệu, ảnh và h�
 
 ### 27.2 Còn mở
 
-- `OrderDetailPage.test.tsx`, ca `PAYMENT_TIMEOUT`, đỏ chập chờn từ trước 016; tách thành việc riêng.
+- ~~`OrderDetailPage.test.tsx`, ca `PAYMENT_TIMEOUT`, đỏ chập chờn từ trước 016.~~ Đã sửa ở tính năng 017 (mục 29).
 - `scripts/clean-test-data.ps1` chưa xóa đơn, lượt giữ và phiên mẫu của khách tạm.
 - Hết suất, Redis lỗi và mất mạng khi giữ suất chỉ có test tự động, chưa kiểm trên hệ thống thật.
 
@@ -1293,3 +1293,23 @@ Làm bằng prompt trực tiếp, không qua Spec Kit. Số liệu, nhận xét 
 - Giới hạn tốc độ của đường mua chưa được chứng minh bằng load test (lần C chỉ có một 429).
 - Đề xuất chưa làm: chạy nhiều bản api-gateway, giảm chi phí kiểm token ở Gateway.
 - Dữ liệu của các lần chạy còn trong hệ thống, chưa dọn.
+
+## 29. Tính năng 017-giao-dien-chu-quan: giao diện chủ quán (2026-12-28)
+
+Làm bằng prompt trực tiếp, không qua Spec Kit, chia bốn lượt. Số liệu, ảnh và hạn chế: `docs/017-giao-dien-chu-quan/ket-qua.md`.
+
+### 29.1 Đã làm
+
+- Khu `/nha-hang` cho chủ quán: đơn hàng, món ăn và danh mục, đăng ký Flash Sale, hồ sơ quán, công tắc nhận đơn ở thanh trên.
+- Trang hỏi lại định kỳ (đơn hàng 5 giây, các trang khác 15 giây) và ngừng khi tab ẩn. Thao tác ghi không tự gửi lại. Gặp `STALE_VERSION` thì giữ nội dung đang nhập và tải lại dữ liệu.
+- Sửa lỗi dùng chung của frontend: thao tác ghi bị treo khi ngoại tuyến; token không được làm mới khi tải ảnh hoặc giấy tờ.
+- Backend, migration, Gateway và `docker-compose.yml` không đổi; không thêm gói npm, không thêm màu.
+- @@CHAY_DU2@@ Cả bốn lượt đã thử trên hệ thống thật.
+
+### 29.2 Còn mở
+
+- Backend chưa có cho chủ quán: danh sách đơn đã hoàn tất hoặc đã hủy, doanh thu, số suất Flash Sale đã bán, tìm kiếm món.
+- Hoàn tiền thất bại thì trang đơn của quán vẫn hiện "Đang hoàn tiền".
+- Hai tab cùng sửa hồ sơ quán: sau `STALE_VERSION`, lần lưu kế tiếp ghi đè thay đổi của tab kia mà trang không chỉ ra ô nào đã đổi.
+- Các trường hợp chưa thử trên hệ thống thật được liệt kê ở mục 5 của `ket-qua.md`.
+- Quán thử id 206 (tài khoản `chu.thu017`) còn trong hệ thống, đang tạm ngưng nhận đơn; dọn bằng `scripts/clean-test-data.ps1`.
