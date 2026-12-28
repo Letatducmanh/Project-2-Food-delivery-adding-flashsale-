@@ -141,10 +141,12 @@ function EditDishForm({ dish, backTo, onReloaded, onSaved }: EditDishFormProps) 
 
   return (
     <>
-      {dish.approvalStatus === "REJECTED" && dish.reviewNote ? (
+      {dish.approvalStatus === "REJECTED" ? (
         <Alert variant="destructive" role="note" className="gap-y-0">
           <CircleAlert aria-hidden="true" />
-          <AlertDescription className="break-words">Lý do: {dish.reviewNote}</AlertDescription>
+          <AlertDescription className="break-words">
+            {dish.reviewNote ? `Món bị từ chối. Lý do: ${dish.reviewNote}` : "Món bị từ chối."}
+          </AlertDescription>
         </Alert>
       ) : null}
       <DishForm

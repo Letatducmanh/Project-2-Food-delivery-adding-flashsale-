@@ -75,9 +75,13 @@ describe("mở trang sửa", () => {
     expect(screen.getByRole("link", { name: "Về danh sách món" }).getAttribute("href")).toBe(LIST)
   })
 
-  it("món bị từ chối: hiện lý do", async () => {
-    await renderMerchant(EDIT, [get(ok(REJECTED))])
-    expect(screen.getByText("Lý do: Ảnh món không rõ")).toBeTruthy()
+  it.each([
+    ["Ảnh món không rõ", "Món bị từ chối. Lý do: Ảnh món không rõ"],
+    [null, "Món bị từ chối."],
+    ["", "Món bị từ chối."],
+  ])("món bị từ chối, lý do %j: dải báo nói rõ món bị từ chối", async (reviewNote, text) => {
+    await renderMerchant(EDIT, [get(ok({ ...REJECTED, reviewNote }))])
+    expect(screen.getByText(text).closest('[role="note"]')).not.toBeNull()
     expect(box("Tên món").value).toBe("Phở gà")
   })
 
