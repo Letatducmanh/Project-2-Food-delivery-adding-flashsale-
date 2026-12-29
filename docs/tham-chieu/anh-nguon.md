@@ -7,7 +7,7 @@ Ghi nguồn mọi ảnh bên thứ ba được lưu trong dự án (theo `docs/f
 | `frontend/src/assets/logo-xe-may.png` | Pngtree, tệp gốc `pngtree-food-delivery-png-image_17145752` | Hình xe máy giao hàng dùng trong logo DishDy. Đã cắt bỏ chữ "Delivery". Người dùng (sinh viên) xác nhận đã có giấy phép sử dụng (2026-11-22). |
 | `frontend/public/favicon.svg` | Biểu tượng Soup của `lucide-react` (giấy phép ISC) | Favicon **tạm**, không phải ảnh bên thứ ba cần giấy phép riêng. |
 
-Chưa có ảnh món và ảnh quán nào (xem mục 9 của quy luật giao diện).
+Bốn món mẫu chưa có ảnh thật vì chưa tìm được ảnh đúng món với giấy phép mở: "Cơm niêu chay nấm đùi gà" và "Nước sấu đá" (quán 01), "Trà dâu tằm lắc" (quán 05), "Lẩu cá kèo lá giang (2 người)" (quán 07). Các món này dùng ảnh giữ chỗ.
 
 
 ## Ảnh quán và ảnh món mẫu (đợt 1: Quán 02 & Quán 01)
