@@ -32,8 +32,9 @@
   Ảnh món: nếu có scripts/seed/anh/<tên-món-không-dấu-nối-bằng-gạch>.jpg hoặc .png thì dùng; không thì sinh ảnh giữ chỗ trung
   tính (nền nhạt có tên món, JPEG). Xem scripts/seed/anh/README.md.
 
-  Ảnh và mô tả quán (tính năng 007, FR-017): quán 1–11 có logo 256×256 và ảnh bìa 1200×400 (ảnh giữ chỗ JPEG: nền nhạt, tên
-  quán, chữ "Ảnh giữ chỗ") cùng mô tả 1–3 câu, đặt qua PUT /restaurants/me/logo, /cover, /description sau khi quán đã duyệt và đã
+  Ảnh và mô tả quán (tính năng 007, FR-017): quán 1–11 có logo và ảnh bìa, lấy từ scripts/seed/anh/quan/quan-NN-logo.jpg và
+  quan-NN-bia.jpg; thiếu tệp nào thì sinh ảnh giữ chỗ cho tệp đó (JPEG 256×256 hoặc 1200×400: nền nhạt, tên quán, chữ "Ảnh giữ
+  chỗ"). Quán cũng có mô tả 1–3 câu. Ảnh và mô tả đặt qua PUT /restaurants/me/logo, /cover, /description sau khi quán đã duyệt và đã
   đặt tình trạng nhận đơn. Idempotent: đã có logo, ảnh bìa và đúng mô tả thì bỏ qua (chạy lại không đổi version). Quán 12 (PENDING)
   bị khóa nên cố ý không có ảnh và mô tả.
 
@@ -458,7 +459,7 @@ function Write-Plan {
     $real = ($rows | Measure-Object AnhThat -Sum).Sum
     Write-Host ''
     Write-Host ("Tổng: 12 tài khoản chủ quán, 12 quán (11 duyệt, 1 chờ duyệt), 24 giấy tờ giả, {0} món ({1} có ảnh thật trong scripts/seed/anh, {2} dùng ảnh giữ chỗ)." -f $total, $real, ($total - $real))
-    Write-Host 'Mỗi quán đã duyệt: Admin duyệt 2 giấy tờ rồi hồ sơ; chủ quán bật nhận đơn (quán 11 sau đó tạm ngưng); đặt logo 256×256, ảnh bìa 1200×400 (ảnh giữ chỗ) và mô tả nếu còn thiếu hoặc khác; tạo danh mục; tạo món; Admin duyệt, từ chối hoặc gỡ món theo ca biên.'
+    Write-Host 'Mỗi quán đã duyệt: Admin duyệt 2 giấy tờ rồi hồ sơ; chủ quán bật nhận đơn (quán 11 sau đó tạm ngưng); đặt logo, ảnh bìa nếu còn thiếu (ảnh trong scripts/seed/anh/quan, không có tệp thì ảnh giữ chỗ) và mô tả nếu còn thiếu hoặc khác; tạo danh mục; tạo món; Admin duyệt, từ chối hoặc gỡ món theo ca biên.'
     Write-Host 'Quán 12 (PENDING) bị khóa: cố ý không đặt ảnh và mô tả.'
     Write-Host ''
     foreach ($r in $Restaurants) {
@@ -744,16 +745,18 @@ function Set-Operating($Account, [string]$Status, [string]$Label) {
 # Logo, ảnh bìa, mô tả của quán (tính năng 007, FR-017). Idempotent: so hasLogo, hasCover, description với mong muốn và chỉ đặt
 # phần còn thiếu hoặc khác; chạy lần hai không ghi gì nên không đổi version. Luôn đọc lại GET /restaurants/me để lấy version
 # hiện tại ngay trước mỗi lần ghi. Trả danh sách việc đã làm.
+# Ảnh: dùng scripts/seed/anh/quan/quan-NN-logo.jpg và quan-NN-bia.jpg nếu có, không thì ảnh giữ chỗ.
 function Sync-RestaurantMedia($Account, $R, [string]$Label) {
     $done = New-Object System.Collections.Generic.List[string]
     $slots = @(
-        @{ Slot = 'logo'; Flag = 'hasLogo'; W = 256; H = 256; Text = 'logo' },
-        @{ Slot = 'cover'; Flag = 'hasCover'; W = 1200; H = 400; Text = 'ảnh bìa' }
+        @{ Slot = 'logo'; Flag = 'hasLogo'; W = 256; H = 256; Text = 'logo'; File = 'logo' },
+        @{ Slot = 'cover'; Flag = 'hasCover'; W = 1200; H = 400; Text = 'ảnh bìa'; File = 'bia' }
     )
     foreach ($s in $slots) {
         $rest = Get-MyRestaurant $Account
         if ($rest.($s.Flag)) { continue }
-        $img = New-RestaurantPlaceholder $R.Name $s.W $s.H
+        $real = Join-Path $seedImgDir ('quan/quan-{0:00}-{1}.jpg' -f $R.N, $s.File)
+        $img = $(if (Test-Path -LiteralPath $real) { $real } else { New-RestaurantPlaceholder $R.Name $s.W $s.H })
         $resp = Invoke-Multipart -Method PUT -Url "$rsGw/restaurants/me/$($s.Slot)" -Fields ([ordered]@{ version = [string]$rest.version }) -Files ([ordered]@{ image = @{ Path = $img; Type = 'image/jpeg' } }) -Account $Account
         Assert-Status $resp @(200) "Đặt $($s.Text) của $Label" | Out-Null
         $done.Add($s.Text)
