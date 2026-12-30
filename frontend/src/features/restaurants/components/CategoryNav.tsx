@@ -18,8 +18,9 @@ export function CategoryNav({ sections }: { sections: readonly MenuSection[] }) 
     const visible = new Set<string>()
     const lastId = sections[sections.length - 1]!.domId
     // Mục cuối ngắn không bao giờ lên tới đầu vùng đọc: đã cuộn tới đáy trang thì mục cuối là mục đang xem.
+    // Phải đã cuộn: trang ngắn không cuộn được luôn "ở đáy" nhưng vẫn đang xem từ mục đầu.
     const atBottom = () =>
-      window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+      window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
     const update = () => {
       if (atBottom()) {
         setActiveId(lastId)
@@ -28,6 +29,8 @@ export function CategoryNav({ sections }: { sections: readonly MenuSection[] }) 
       // Mục đầu tiên (theo thứ tự thực đơn) đang nằm trong vùng đọc là mục đang xem.
       const first = sections.find((section) => visible.has(section.domId))
       if (first) setActiveId(first.domId)
+      // Không mục nào trong vùng đọc mà mục đầu còn ở phía dưới: đang ở đầu trang.
+      else if (elements[0]!.getBoundingClientRect().top > 0) setActiveId(elements[0]!.id)
     }
     const observer = new IntersectionObserver(
       (entries) => {
